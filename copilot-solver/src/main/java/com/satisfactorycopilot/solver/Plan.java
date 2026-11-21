@@ -12,8 +12,11 @@ import java.util.Map;
  * Plan de production vérifié (D-11, D-16).
  * <ul>
  *   <li>{@code recipes} : dans l'ordre du catalogue ;</li>
- *   <li>{@code targets} : cibles que le plan satisfait effectivement (en T1, celles de la demande ; en T3, λ × cibles
- *       ou le mode maximiser) ; c'est contre elles que le vérificateur contrôle les bilans ;</li>
+ *   <li>{@code targets} : cibles que le plan satisfait effectivement, {@code scale} × cibles de la demande ; c'est
+ *       contre elles que le vérificateur contrôle les bilans ;</li>
+ *   <li>{@code scale} : λ, 1 pour un plan fixe atteint, &lt; 1 pour le plan partiel d'une demande infaisable (D-13),
+ *       le maximum trouvé en mode maximiser (D-14) ; {@code bottlenecks} : ce qui borne λ, vide pour un plan fixe
+ *       atteint ;</li>
  *   <li>{@code extraction} par source libre et {@code surplus} par item : seuls les débits non nuls y figurent ;</li>
  *   <li>{@code objectives} : valeur de chaque niveau de l'objectif, dans l'ordre des niveaux ;</li>
  *   <li>puissance moyenne au sens de {@link com.satisfactorycopilot.domain.PowerRange#average()}, à 100 % d'horloge
@@ -22,7 +25,8 @@ import java.util.Map;
  */
 public record Plan(List<RecipeUsage> recipes, Map<ItemId, Rate> targets, Map<ItemId, Rate> extraction,
                    Map<ItemId, Surplus> surplus, double sinkPointsPerMinute, double averagePowerMW, double machines,
-                   FlowGraph graph, List<Objective> objectives) implements PlanResult {
+                   FlowGraph graph, List<Objective> objectives, double scale, List<Bottleneck> bottlenecks)
+        implements PlanResult {
 
     public Plan {
         recipes = List.copyOf(recipes);
@@ -30,6 +34,7 @@ public record Plan(List<RecipeUsage> recipes, Map<ItemId, Rate> targets, Map<Ite
         extraction = copy(extraction);
         surplus = copy(surplus);
         objectives = List.copyOf(objectives);
+        bottlenecks = List.copyOf(bottlenecks);
     }
 
     private static <V> Map<ItemId, V> copy(Map<ItemId, V> map) {

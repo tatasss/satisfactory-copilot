@@ -89,7 +89,7 @@ Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme 
 | L-03 | `PÉNALISÉ` (D-04) : le surplus est autorisé, mais son total est minimisé par un critère ajouté automatiquement **en dernier niveau**. |
 | L-04 | Reproductibilité : la même requête donne le même plan, y compris quand plusieurs alternatives sont à égalité (R-03). |
 
-### T3 — Infaisabilité, mode maximiser, LP non borné (D-13, D-14, R-02)
+### T3 — Infaisabilité, mode maximiser, LP non borné (D-13, D-14, R-02) (implémentée)
 
 | # | Comportement |
 |---|--------------|
@@ -154,6 +154,29 @@ exception au ε par défaut) ; défauts de la première passe de nettoyage corri
 plans × 2 ε, aucune exception ; poussière résiduelle dans 4 plans sur 240 au ε par défaut, aucune à 1 %. Les gardes
 « niveau déjà optimal », « marge suivant les petites cibles » et « critère d'acceptation du nettoyage » ne sont pas
 distinguées par un test : les coûts réduits couvrent déjà les cas construits (mutations survivantes).
+
+### Notes de T3 (2026-11-21)
+
+Interfaces validées : `PlanMode` (FIXED par défaut, MAXIMISE) ; `Plan.scale` et `Plan.bottlenecks` ; `Infeasible`
+enrichie de `lambda`, `partial` et `bottlenecks` ; `Unbounded(targets, message)` dans le type scellé. Goulots par les
+duaux avec tests croisés (relâcher chaque goulot fait monter λ) ; plan à λ* × (1 − 1e-6) suivant les critères de la
+demande ; non borné par l'état UNBOUNDED et une garde λ > 1e9.
+
+Découvert pendant la tranche :
+- **Presolve** (sonde) : ojAlgo resserrait la borne implicite d'un plafond non saturé, qui captait le dual du vrai
+  goulot. Le LP de λ est résolu dans un environnement sans presolve ; les LP lexicographiques n'ont pas changé.
+- **Conditionnement** (balayage réel) : avec λ comme variable, une proportion de 10⁶ donnait λ = 0 et aucun goulot, et
+  10⁵ dérivait déjà de 0,2 %. La variable du modèle est λ × la plus grande cible (coefficients dans [−1, 0[) ; le
+  maximum ne dépend plus de l'échelle des proportions (test réel).
+- λ × la plus petite cible sous 1e-6/min : λ = 0 et pas de plan, dans les deux modes (comme l'aperçu validé pour le mode
+  maximiser) ; `Infeasible` impose λ = 0 ⇔ pas de plan partiel.
+
+Balayage réel (182 items, palier 9 + alternatives, deux modes) : aucune exception ; chaque demande infaisable nomme au
+moins un goulot ; les 91 maxima sont confirmés par le LP lexicographique, faisable à λ × (1 − 1e-4) et infaisable à
+λ × (1 + 1e-4). Mutations survivantes, de défense en profondeur : signe et saturation d'un plafond (l'une des deux
+gardes suffit, par les conditions d'optimalité), borne λ ≤ 1 en mode fixe (λ* < 1 dès que les cibles sont
+infaisables), garde λ > 1e9 (aucun cas où ojAlgo ne rend pas UNBOUNDED). Revue (Dylan Dog) en fin de fonctionnalité,
+avant la PR, selon la nouvelle règle de coût de `CLAUDE.md`.
 
 ## Vérification de fin (par tranche)
 

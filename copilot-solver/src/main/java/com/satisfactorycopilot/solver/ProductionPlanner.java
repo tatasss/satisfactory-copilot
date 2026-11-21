@@ -10,6 +10,7 @@ import org.ojalgo.optimisation.Variable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,8 +20,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Planificateur (D-01, étape 3 T1) : valide la demande, lance le diagnostic d'atteignabilité (S3-5), résout le
- * {@link LpModel} en minimisant les ressources pondérées (S3-2), puis fait vérifier chaque plan (D-16).
+ * Planificateur (D-01, étape 3) : valide la demande, lance le diagnostic d'atteignabilité (S3-5), résout le
+ * {@link LpModel} niveau par niveau (critères lexicographiques, T2), puis fait vérifier chaque plan (D-16). Si les
+ * cibles sont infaisables, ou en mode maximiser, un LP de λ donne la fraction atteignable et ses goulots (T3).
  * <p>
  * Tout suit l'ordre du catalogue ({@link GameCatalog#availableRecipes}, {@link GameCatalog#items()}), jamais celui
  * d'un {@code Set} (R-03).
@@ -55,6 +57,12 @@ public final class ProductionPlanner {
      */
     static final double ENTRY_DUST = 1e-3;
 
+    /** λ effectif = λ* × (1 − SCALE_MARGIN) : le plan à λ ne se résout pas sur le fil de l'optimum (T3). */
+    static final double SCALE_MARGIN = 1e-6;
+
+    /** Au-delà, λ est tenu pour non borné, même si le solveur n'a pas rendu l'état UNBOUNDED (R-02). */
+    static final double MAX_SCALE = 1e9;
+
     public PlanResult plan(GameCatalog catalog, PlanRequest request) {
         List<Recipe> recipes = catalog.availableRecipes(request.progression());
         List<Item> sources = catalog.freeSources();
@@ -64,12 +72,109 @@ public final class ProductionPlanner {
         if (unreachable.isPresent()) {
             return unreachable.get();
         }
+        if (request.mode() == PlanMode.FIXED) {
+            Optional<Plan> plan = lexicographic(catalog, request, recipes, sources, free, 1, List.of());
+            if (plan.isPresent()) {
+                return verified(catalog, request, plan.get());
+            }
+        }
+        return scaled(catalog, request, recipes, sources, free);
+    }
+
+    /**
+     * Facteur d'échelle (D-13, D-14) : maximise λ, nomme les goulots d'après les duaux, puis planifie λ × cibles avec
+     * les critères de la demande. Mode fixe : {@link Infeasible} avec le plan partiel ; mode maximiser : le plan.
+     */
+    private static PlanResult scaled(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
+                                     Set<ItemId> free) {
+        LpModel lp = LpModel.maxScale(catalog, request, recipes, sources, free);
+        Optimisation.Result result = lp.maximiseScale();
+        boolean unbounded = result.getState() == Optimisation.State.UNBOUNDED
+                || result.getState().isOptimal() && lp.lambda(result) > MAX_SCALE;
+        if (unbounded && request.mode() == PlanMode.MAXIMISE) {
+            List<ItemId> targets = List.copyOf(request.targets().keySet());
+            return new Unbounded(targets, "unbounded: no capped resource limits " + targets);
+        }
+        if (unbounded || !result.getState().isOptimal()) {
+            // λ ≤ 1 en mode fixe, et λ = 0 est toujours faisable : tout autre état est un bug.
+            throw new IllegalStateException("scale LP ended in state " + result.getState());
+        }
+        List<Bottleneck> bottlenecks = bottlenecks(catalog, request, free, lp, result);
+        double best = lp.lambda(result);
+        if (!Double.isFinite(best)) {
+            throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
+        }
+        double lambda = Math.max(0, best) * (1 - SCALE_MARGIN);
+        double smallest = request.targets().values().stream().mapToDouble(Rate::perMinute).min().orElseThrow();
+        if (lambda * smallest < PlanRequest.MIN_TARGET) {
+            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                    "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
+                            + bottlenecks, 0, Optional.empty(), bottlenecks);
+        }
+        Plan plan = verified(catalog, request, lexicographic(catalog, request.scaled(lambda), recipes, sources, free,
+                lambda, bottlenecks).orElseThrow(() -> new IllegalStateException("no plan at scale " + lambda)));
+        if (request.mode() == PlanMode.MAXIMISE) {
+            return plan;
+        }
+        return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
+                lambda, Optional.of(plan), bottlenecks);
+    }
+
+    /**
+     * Goulots du LP de λ, dans l'ordre du catalogue. Duaux au sens d'ojAlgo (variation de λ par unité de hausse de la
+     * limite active) : un plafond saturé dont le coût réduit est positif, un bilan strict dont le dual est positif
+     * (forcer un excédent, c'est-à-dire autoriser un surplus, ferait monter λ). Seuil relatif {@link #REDUCED_COST}.
+     */
+    private static List<Bottleneck> bottlenecks(GameCatalog catalog, PlanRequest request, Set<ItemId> free, LpModel lp,
+                                                Optimisation.Result result) {
+        Map<Object, Double> duals = new HashMap<>();
+        result.getDualValues().forEach(kp -> duals.merge(kp.getKey().left(), kp.doubleValue(), Double::sum));
+        if (duals.isEmpty() || result.getReducedGradient().isEmpty()) {
+            throw new IllegalStateException("scale LP gave no dual values: bottlenecks cannot be named");
+        }
+        org.ojalgo.structure.Access1D<?> reduced = result.getReducedGradient().get().get();
+        double scale = duals.values().stream().mapToDouble(Math::abs).max().orElse(0);
+        for (Variable e : lp.extraction.values()) {
+            scale = Math.max(scale, Math.abs(reduced.doubleValue(lp.model.indexOf(e))));
+        }
+        double threshold = REDUCED_COST * scale;
+        List<Bottleneck> bottlenecks = new ArrayList<>();
+        for (Item item : catalog.items()) {
+            Variable e = lp.extraction.get(item.id());
+            if (e != null) {
+                double cap = PlanRules.cap(item.id(), request).perMinute();
+                if (lp.value(e, result) >= cap - PlanVerifier.TOLERANCE * Math.max(1, cap)
+                        && reduced.doubleValue(lp.model.indexOf(e)) > threshold) {
+                    bottlenecks.add(new Bottleneck(Bottleneck.Kind.CAP, item.id()));
+                }
+            }
+            if (!lp.surplus.containsKey(item.id())
+                    && duals.getOrDefault(lp.balances.get(item.id()), 0.0) > threshold) {
+                bottlenecks.add(new Bottleneck(Bottleneck.Kind.FORBIDDEN_SURPLUS, item.id()));
+            }
+        }
+        return bottlenecks;
+    }
+
+    /** D-16 : un plan qui ne passe pas le vérificateur est un bug du solveur, jamais un résultat. */
+    private static Plan verified(GameCatalog catalog, PlanRequest request, Plan plan) {
+        List<String> violations = PlanVerifier.verify(catalog, request, plan);
+        if (!violations.isEmpty()) {
+            throw new IllegalStateException("solver produced an invalid plan: " + violations);
+        }
+        return plan;
+    }
+
+    /**
+     * Lexicographique (D-03, L-02) : un LP par niveau ; vide si le premier niveau est infaisable. L'optimum de chaque
+     * niveau est figé pour les suivants, et les recettes qui ne pourraient y entrer que comme poussière sont fixées à 0
+     * (revue de T2). Le plan porte {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
+     */
+    private static Optional<Plan> lexicographic(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
+            List<Item> sources, Set<ItemId> free, double scale, List<Bottleneck> bottlenecks) {
         double margin = FREEZE_ABSOLUTE * Math.min(1, request.targets().values().stream()
                 .mapToDouble(Rate::perMinute).min().orElse(1));
-
-        // Lexicographique (D-03, L-02) : un LP par niveau. L'optimum de chaque niveau est figé pour les suivants, et
-        // les recettes à 0 de coût réduit non nul (nulles dans tout optimum de ce niveau) sont fixées à 0 : les
-        // niveaux suivants ne peuvent plus dépenser la marge du figement en « poussière » (revue de T2).
         List<Level> levels = new ArrayList<>(request.criteria());
         Map<Level, Double> frozen = new LinkedHashMap<>();
         Map<Level, Double> optima = new LinkedHashMap<>();
@@ -91,12 +196,11 @@ public final class ProductionPlanner {
             }
             result = lp.minimise(level);
             if (k == 0 && result.getState() == Optimisation.State.INFEASIBLE) {
-                return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                        "no plan satisfies the targets within the caps and surplus policies");
+                return Optional.empty();
             }
             if (!result.getState().isOptimal()) {
                 // Échec numérique, état inattendu, ou niveau suivant infaisable malgré la tolérance (R-03) : un bug à
-                // signaler, pas une infaisabilité (non borné : T3).
+                // signaler, pas une infaisabilité. Critères ≥ 0 minimisés : jamais non borné.
                 throw new IllegalStateException("LP solver ended in state " + result.getState() + " at level " + level);
             }
             double optimum = lp.evaluate(level, result);
@@ -115,13 +219,7 @@ public final class ProductionPlanner {
         for (Level level : levels) {
             objectives.add(new Objective(level, lp.evaluate(level, result)));
         }
-        Plan plan = toPlan(catalog, request, lp, result, objectives);
-        List<String> violations = PlanVerifier.verify(catalog, request, plan);
-        if (!violations.isEmpty()) {
-            // D-16 : un plan qui ne passe pas le vérificateur est un bug du solveur, jamais un résultat.
-            throw new IllegalStateException("solver produced an invalid plan: " + violations);
-        }
-        return plan;
+        return Optional.of(toPlan(catalog, request, lp, result, objectives, scale, bottlenecks));
     }
 
     /**
@@ -229,7 +327,7 @@ public final class ProductionPlanner {
     }
 
     private static Plan toPlan(GameCatalog catalog, PlanRequest request, LpModel lp, Optimisation.Result result,
-                               List<Objective> objectives) {
+                               List<Objective> objectives, double scale, List<Bottleneck> bottlenecks) {
         List<RecipeUsage> usages = new ArrayList<>();
         double power = 0;
         double machines = 0;
@@ -264,7 +362,8 @@ public final class ProductionPlanner {
         }
         FlowGraph graph = FlowGraph.of(catalog.items().stream().map(Item::id).toList(), usages, extraction,
                 request.targets(), surplusRates);
-        return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives);
+        return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives,
+                scale, bottlenecks);
     }
 
     /** Ramène à 0 le bruit du solveur ; une valeur non finie est un bug du solveur. */

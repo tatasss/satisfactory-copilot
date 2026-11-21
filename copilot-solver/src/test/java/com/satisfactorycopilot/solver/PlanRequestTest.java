@@ -51,7 +51,7 @@ class PlanRequestTest {
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new PlanRequest(PLATES, Progression.of(), Map.of(), maxima("Ore", 100), nullPolicy,
-                        List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE))
+                        List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED))
                 .withMessageContaining("Desc_Ingot_C");
     }
 
@@ -126,5 +126,15 @@ class PlanRequestTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> plan(request.withSurplus(id("Ghost"), SurplusPolicy.ALLOWED)))
                 .withMessageContaining("Desc_Ghost_C");
+    }
+
+    @Test
+    void defaults_to_the_fixed_mode_and_can_maximise() {
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThat(request.mode()).isEqualTo(PlanMode.FIXED);
+        assertThat(request.withMode(PlanMode.MAXIMISE).mode()).isEqualTo(PlanMode.MAXIMISE);
+        assertThat(request.withMode(PlanMode.MAXIMISE).withCap(id("Ore"), Rate.perMinute(1)).mode())
+                .isEqualTo(PlanMode.MAXIMISE);
     }
 }

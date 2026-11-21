@@ -7,6 +7,8 @@ import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +42,7 @@ class PlanVerifierTest {
             usages.add(new RecipeUsage(recipe((String) recipeAndMachines[i]), n, (int) Math.ceil(n), 100));
         }
         Map<ItemId, Rate> extraction = ore == 0 ? Map.of() : Map.of(id("Ore"), Rate.perMinute(ore));
-        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of());
+        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
     }
 
     static List<String> verify(Plan plan) {
@@ -54,7 +56,7 @@ class PlanVerifierTest {
 
     static Plan with(Plan p, Map<ItemId, Surplus> surplus, double sinkPoints, double power, double machines) {
         return new Plan(p.recipes(), p.targets(), p.extraction(), surplus, sinkPoints, power, machines, p.graph(),
-                p.objectives());
+                p.objectives(), p.scale(), p.bottlenecks());
     }
 
     @Test
@@ -69,7 +71,7 @@ class PlanVerifierTest {
         Recipe forged = new Recipe(real.id(), real.name(), real.machine(), real.cycleSeconds(), List.of(),
                 real.products(), real.alternate(), real.unlockedBy(), real.power(), real.synthetic());
         Plan plan = new Plan(List.of(new RecipeUsage(forged, 1, 1, 100), new RecipeUsage(recipe("Recipe_Burn_C"), 1, 1, 100)),
-                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of());
+                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
 
         assertThat(verify(plan)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("catalog"));
     }
@@ -84,7 +86,7 @@ class PlanVerifierTest {
     void checks_the_targets_carried_by_the_plan() {
         Plan p = solved();
         Plan ghost = new Plan(p.recipes(), Map.of(id("Ghost"), Rate.perMinute(1)), p.extraction(), p.surplus(),
-                p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives());
+                p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives(), p.scale(), p.bottlenecks());
 
         assertThat(verify(ghost)).anyMatch(v -> v.contains("Desc_Ghost_C"))
                 .anyMatch(v -> v.contains("targets") && v.contains("request"));
@@ -116,7 +118,8 @@ class PlanVerifierTest {
                 .anyMatch(v -> v.contains("machines"));
         RecipeUsage refine = p.recipes().get(0);
         Plan badRounding = new Plan(List.of(new RecipeUsage(refine.recipe(), refine.machines(), 0, 100), p.recipes().get(1)),
-                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives());
+                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives(),
+                p.scale(), p.bottlenecks());
         assertThat(verify(badRounding)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("rounded"));
     }
 
@@ -124,7 +127,7 @@ class PlanVerifierTest {
     void checks_the_flow_graph() {
         Plan p = solved();
         Plan noGraph = new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
-                p.averagePowerMW(), p.machines(), new FlowGraph(List.of(), List.of()), List.of());
+                p.averagePowerMW(), p.machines(), new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
 
         assertThat(verify(noGraph)).anyMatch(v -> v.contains("graph"));
     }
@@ -189,6 +192,57 @@ class PlanVerifierTest {
 
     static Plan withObjectives(Plan p, List<Objective> objectives) {
         return new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
-                p.averagePowerMW(), p.machines(), p.graph(), objectives);
+                p.averagePowerMW(), p.machines(), p.graph(), objectives, p.scale(), p.bottlenecks());
+    }
+
+    // --- T3 : échelle et goulots ---
+
+    static Plan withScale(Plan p, Map<ItemId, Rate> targets, double scale, List<Bottleneck> bottlenecks) {
+        return new Plan(p.recipes(), targets, p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(),
+                p.machines(), p.graph(), p.objectives(), scale, bottlenecks);
+    }
+
+    @Test
+    void rejects_targets_that_are_not_the_scale_times_the_request() {
+        // L'échelle annoncée ne correspond pas aux cibles portées (ni aux bilans) : rejeté.
+        Plan p = solved();
+
+        assertThat(verify(withScale(p, p.targets(), 0.5, List.of()))).anyMatch(v -> v.contains("scale"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -1, 1.5, Double.NaN, Double.POSITIVE_INFINITY})
+    void rejects_a_scale_out_of_range_in_fixed_mode(double scale) {
+        // Mode fixe : 0 < λ ≤ 1 (λ < 1 pour un plan partiel, D-13). Cibles cohérentes avec λ quand il est fini : seule
+        // la plage est en faute.
+        Plan p = solved();
+        Map<ItemId, Rate> targets = Double.isFinite(scale) ? Map.of(id("Ingot"), Rate.perMinute(30 * scale)) : p.targets();
+
+        assertThat(verify(withScale(p, targets, scale, List.of()))).anyMatch(v -> v.contains("out of range"));
+    }
+
+    @Test
+    void accepts_a_scale_above_one_in_maximise_mode() {
+        // Mode maximiser : λ > 1 est le cas normal. Le plan à la main fait 30 lingots/min pour une proportion de 20 :
+        // λ = 1,5, cibles et bilans cohérents.
+        PlanRequest maximise = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(20)), Progression.of(),
+                REQUEST.mapMaxima()).withMode(PlanMode.MAXIMISE);
+        Plan p = solved();
+
+        assertThat(PlanVerifier.verify(CATALOG, maximise, withScale(p, p.targets(), 1.5, List.of()))).isEmpty();
+    }
+
+    @Test
+    void rejects_a_bottleneck_that_contradicts_the_request() {
+        // Un plafond sur un item qui n'est pas une source libre ; un bilan strict sur un item dont le surplus est permis ;
+        // un goulot en double.
+        Plan p = solved();
+        Bottleneck capOnJunk = new Bottleneck(Bottleneck.Kind.CAP, id("Junk"));
+        Bottleneck forbiddenOnJunk = new Bottleneck(Bottleneck.Kind.FORBIDDEN_SURPLUS, id("Junk"));
+        Bottleneck ore = new Bottleneck(Bottleneck.Kind.CAP, id("Ore"));
+
+        assertThat(verify(withScale(p, p.targets(), 1, List.of(capOnJunk)))).anyMatch(v -> v.contains("bottleneck"));
+        assertThat(verify(withScale(p, p.targets(), 1, List.of(forbiddenOnJunk)))).anyMatch(v -> v.contains("bottleneck"));
+        assertThat(verify(withScale(p, p.targets(), 1, List.of(ore, ore)))).anyMatch(v -> v.contains("bottleneck"));
     }
 }

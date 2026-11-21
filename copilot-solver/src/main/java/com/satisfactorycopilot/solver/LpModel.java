@@ -3,6 +3,7 @@ package com.satisfactorycopilot.solver;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import org.ojalgo.optimisation.Expression;
 import org.ojalgo.optimisation.ExpressionsBasedModel;
@@ -28,13 +29,30 @@ import java.util.Set;
  * Chaque niveau de l'objectif ({@link Criterion}, {@link SurplusPenalty}) est une {@link Expression} à part, dont les
  * coefficients sont gardés pour l'évaluer. Les niveaux déjà optimisés sont figés en bornes supérieures (D-03, L-02) :
  * le modèle est reconstruit pour chaque niveau. Les valeurs se lisent par {@link Variable}, jamais par position.
+ * <p>
+ * Mode λ ({@link #maxScale}, T3) : une variable λ ≥ 0 multiplie les cibles, Σ net·n + e − s − cible × λ = 0, et on
+ * maximise λ (borné à 1 en mode fixe, D-13 ; sans borne en mode maximiser, D-14). La variable du modèle est
+ * λ' = λ × la plus grande cible, de coefficients −cible / plus grande ∈ [−1, 0[ : avec λ lui-même, une cible de
+ * 10⁶/min donnait λ ≈ 10⁻³ et le solveur rendait 0 (dérive de 0,2 % dès 10⁵, balayage de T3). Lire λ par
+ * {@link #lambda}. Ce modèle-là est résolu sans
+ * presolve : les duaux nomment les goulots, et le presolve d'ojAlgo resserre des bornes implicites (un plafond non
+ * saturé captait le dual du vrai goulot, sonde de T3).
  */
 final class LpModel {
 
     /** Millionièmes de la carte : unité du critère des ressources pondérées. */
     static final double PPM = 1e6;
 
-    final ExpressionsBasedModel model = new ExpressionsBasedModel();
+    /** Environnement sans presolve, pour le seul mode λ : ses duaux doivent être ceux du modèle tel qu'il est écrit. */
+    private static final Optimisation.Environment WITHOUT_PRESOLVE = withoutPresolve();
+
+    final ExpressionsBasedModel model;
+    /** λ' = λ × {@link #norm} en mode λ, sinon {@code null}. */
+    final Variable scale;
+    /** Plus grande cible en mode λ (1 sinon) : λ = λ' / norm. */
+    private final double norm;
+    /** Bilan de chaque item, dans l'ordre du catalogue (duaux du mode λ). */
+    final Map<ItemId, Expression> balances = new LinkedHashMap<>();
     final Map<Recipe, Variable> machines = new LinkedHashMap<>();
     final Map<ItemId, Variable> extraction = new LinkedHashMap<>();
     final Map<ItemId, Variable> surplus = new LinkedHashMap<>();
@@ -47,6 +65,23 @@ final class LpModel {
      */
     LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources, Set<ItemId> free,
             Map<Level, Double> frozen, Set<Recipe> excluded) {
+        this(catalog, request, recipes, sources, free, frozen, excluded, false);
+    }
+
+    /** Modèle du facteur d'échelle λ, à maximiser par {@link #maximiseScale()}. */
+    static LpModel maxScale(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
+                            Set<ItemId> free) {
+        return new LpModel(catalog, request, recipes, sources, free, Map.of(), Set.of(), true);
+    }
+
+    private LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
+                    Set<ItemId> free, Map<Level, Double> frozen, Set<Recipe> excluded, boolean scaled) {
+        model = scaled ? WITHOUT_PRESOLVE.newModel() : new ExpressionsBasedModel();
+        norm = scaled ? request.targets().values().stream().mapToDouble(Rate::perMinute).max().orElse(1) : 1;
+        scale = scaled ? model.newVariable("lambda").lower(0) : null;
+        if (scaled && request.mode() == PlanMode.FIXED) {
+            scale.upper(norm);
+        }
         Map<Variable, Double> weighted = new LinkedHashMap<>();
         Map<Variable, Double> power = new LinkedHashMap<>();
         Map<Variable, Double> count = new LinkedHashMap<>();
@@ -89,7 +124,16 @@ final class LpModel {
                     penalty.put(s, 1.0);
                 }
             }
-            balance.level(PlanRules.target(item.id(), request));
+            double target = PlanRules.target(item.id(), request);
+            if (scaled) {
+                if (target != 0) {
+                    balance.set(scale, -target / norm);
+                }
+                balance.level(0);
+            } else {
+                balance.level(target);
+            }
+            balances.put(item.id(), balance);
         }
         levels.put(Criterion.WEIGHTED_RESOURCES, weighted);
         levels.put(Criterion.POWER, power);
@@ -114,6 +158,17 @@ final class LpModel {
         return model.minimise();
     }
 
+    /** λ d'une solution du mode λ. */
+    double lambda(Optimisation.Result result) {
+        return value(scale, result) / norm;
+    }
+
+    /** Maximise λ (mode λ seulement). */
+    Optimisation.Result maximiseScale() {
+        scale.weight(1);
+        return model.maximise();
+    }
+
     /** Valeur d'un niveau pour une solution, dans son unité. */
     double evaluate(Level level, Optimisation.Result result) {
         return levels.get(level).entrySet().stream().mapToDouble(e -> e.getValue() * value(e.getKey(), result)).sum();
@@ -121,5 +176,11 @@ final class LpModel {
 
     double value(Variable variable, Optimisation.Result result) {
         return result.doubleValue(model.indexOf(variable));
+    }
+
+    private static Optimisation.Environment withoutPresolve() {
+        Optimisation.Environment environment = Optimisation.newEnvironment();
+        environment.clearPresolvers();
+        return environment;
     }
 }

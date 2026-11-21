@@ -62,7 +62,7 @@ final class Reachability {
                     .filter(in -> !reachable.contains(in)).forEach(toVisit::add));
         }
         List<ItemId> missingSources = catalog.items().stream().map(Item::id).filter(missing::contains).toList();
-        return Optional.of(new Infeasible(Infeasible.Reason.UNREACHABLE, unreachable, missingSources,
+        return Optional.of(Infeasible.unreachable(unreachable, missingSources,
                 message(catalog, unreachable, missingSources)));
     }
 

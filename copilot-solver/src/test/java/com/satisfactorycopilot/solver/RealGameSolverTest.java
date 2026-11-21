@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * Solveur sur les vraies données du jeu installé (S-11). Ignoré si {@code SATISFACTORY_DOCS_DIR} n'est pas défini
@@ -65,6 +66,35 @@ class RealGameSolverTest {
             assertThat(plan.recipes()).anyMatch(u -> u.recipe().alternate());
         });
         assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void the_maximum_does_not_depend_on_the_scale_of_the_proportions() {
+        // T3 : sans normalisation du LP de λ, une proportion de 10⁶ donnait λ = 0 (aucun goulot) et 10⁵ dérivait de 0,2 %.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        ItemId part = ItemId.of("Desc_SpaceElevatorPart_5_C");
+        double reference = 0;
+        for (double proportion : new double[] {1, 1e3, 1e6}) {
+            PlanRequest request = PlanRequest.of(Map.of(part, Rate.perMinute(proportion)), new Progression(unlocked),
+                    MapMaxima.load()).withMode(PlanMode.MAXIMISE);
+
+            Plan plan = (Plan) new ProductionPlanner().plan(catalog, request);
+
+            double maximum = plan.scale() * proportion;
+            if (proportion == 1) {
+                reference = maximum;
+            }
+            assertThat(maximum).as("proportion %s", proportion).isCloseTo(reference, within(1e-6 * reference));
+            assertThat(plan.bottlenecks()).isNotEmpty();
+        }
+        // Mode fixe à 10⁶/min : infaisable, plan partiel au même maximum, vérifié.
+        PlanRequest fixed = PlanRequest.of(Map.of(part, Rate.perMinute(1e6)), new Progression(unlocked), MapMaxima.load());
+        Infeasible infeasible = (Infeasible) new ProductionPlanner().plan(catalog, fixed);
+        assertThat(infeasible.lambda() * 1e6).isCloseTo(reference, within(1e-6 * reference));
+        assertThat(PlanVerifier.verify(catalog, fixed, infeasible.partial().orElseThrow())).isEmpty();
     }
 
     @Test

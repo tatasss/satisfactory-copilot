@@ -15,11 +15,12 @@ import java.util.Set;
 /**
  * Demande de plan (S-01) : cibles (unités/min), progression du joueur, plafonds d'extraction explicites, maxima de
  * la carte (poids de rareté et plafond par défaut d'une source libre, D-08b), surcharges de politique de surplus,
- * critères lexicographiques ordonnés (L-01) et tolérance relative de leur figement (L-02, S3-6).
+ * critères lexicographiques ordonnés (L-01), tolérance relative de leur figement (L-02, S3-6) et mode (D-14) : en mode
+ * {@link PlanMode#MAXIMISE}, les cibles sont des proportions.
  */
 public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Map<ItemId, Rate> caps,
                           Map<ItemId, Rate> mapMaxima, Map<ItemId, SurplusPolicy> surplus,
-                          List<Criterion> criteria, double freezeTolerance) {
+                          List<Criterion> criteria, double freezeTolerance, PlanMode mode) {
 
     /**
      * Plus petite cible acceptée, en unités/min : en deçà, elle se perdrait dans la tolérance du vérificateur
@@ -43,6 +44,7 @@ public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Ma
         mapMaxima = copy(mapMaxima, "mapMaxima");
         surplus = copy(surplus, "surplus");
         criteria = List.copyOf(Objects.requireNonNull(criteria, "criteria"));
+        Objects.requireNonNull(mode, "mode");
         targets.forEach((item, rate) -> require(rate.perMinute() >= MIN_TARGET, "target", item, rate));
         caps.forEach((item, rate) -> require(rate.perMinute() >= 0, "cap", item, rate));
         mapMaxima.forEach((item, rate) -> require(rate.perMinute() > 0, "map maximum", item, rate));
@@ -69,28 +71,40 @@ public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Ma
 
     public static PlanRequest of(Map<ItemId, Rate> targets, Progression progression, Map<ItemId, Rate> mapMaxima) {
         return new PlanRequest(targets, progression, Map.of(), mapMaxima, Map.of(),
-                List.of(Criterion.WEIGHTED_RESOURCES), DEFAULT_FREEZE_TOLERANCE);
+                List.of(Criterion.WEIGHTED_RESOURCES), DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED);
     }
 
     public PlanRequest withCap(ItemId item, Rate cap) {
         Map<ItemId, Rate> next = new LinkedHashMap<>(caps);
         next.put(item, cap);
-        return new PlanRequest(targets, progression, next, mapMaxima, surplus, criteria, freezeTolerance);
+        return new PlanRequest(targets, progression, next, mapMaxima, surplus, criteria, freezeTolerance, mode);
     }
 
     public PlanRequest withSurplus(ItemId item, SurplusPolicy policy) {
         Map<ItemId, SurplusPolicy> next = new LinkedHashMap<>(surplus);
         next.put(item, policy);
-        return new PlanRequest(targets, progression, caps, mapMaxima, next, criteria, freezeTolerance);
+        return new PlanRequest(targets, progression, caps, mapMaxima, next, criteria, freezeTolerance, mode);
     }
 
     /** Critères dans l'ordre lexicographique : le premier est optimisé d'abord, puis figé (D-03). */
     public PlanRequest withCriteria(Criterion... ordered) {
-        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, List.of(ordered), freezeTolerance);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, List.of(ordered), freezeTolerance,
+                mode);
     }
 
     public PlanRequest withFreezeTolerance(double epsilon) {
-        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, epsilon);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, epsilon, mode);
+    }
+
+    public PlanRequest withMode(PlanMode next) {
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, next);
+    }
+
+    /** Même demande en mode fixe, cibles multipliées par λ : la demande du plan à λ (D-13, D-14). */
+    PlanRequest scaled(double lambda) {
+        Map<ItemId, Rate> next = new LinkedHashMap<>();
+        targets.forEach((item, rate) -> next.put(item, Rate.perMinute(rate.perMinute() * lambda)));
+        return new PlanRequest(next, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, PlanMode.FIXED);
     }
 
     /** Copie ordonnée ; une clé ou une valeur nulle serait lue plus loin comme une absence : refusée. */

@@ -16,6 +16,7 @@ import com.satisfactorycopilot.solver.FlowGraph.TargetNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +46,46 @@ public final class PlanVerifier {
     private PlanVerifier() {
     }
 
+    /**
+     * λ (T3) : fini et positif, au plus 1 en mode fixe ; cibles du plan = λ × cibles de la demande ; goulots
+     * cohérents avec la demande (un plafond sur une source libre, un bilan strict sur un item sans surplus permis, sans
+     * doublon). Que λ soit maximal, ou que les goulots soient les bons, n'est pas vérifié (pas l'optimalité).
+     */
+    private static void checkScale(GameCatalog catalog, PlanRequest request, Plan plan, Set<ItemId> free,
+                                   List<String> violations) {
+        double scale = plan.scale();
+        if (!(scale > 0) || !Double.isFinite(scale) || request.mode() == PlanMode.FIXED && scale > 1) {
+            violations.add("plan scale " + scale + " is out of range for the " + request.mode() + " mode");
+            return;
+        }
+        if (!plan.targets().keySet().equals(request.targets().keySet())) {
+            violations.add("plan targets " + plan.targets().keySet() + " differ from the request targets "
+                    + request.targets().keySet());
+        }
+        request.targets().forEach((item, rate) -> {
+            double expected = rate.perMinute() * scale;
+            Rate carried = plan.targets().get(item);
+            if (carried != null && Math.abs(carried.perMinute() - expected) > tolerance(expected)) {
+                violations.add("plan target of " + item + " " + carried.perMinute() + " is not the scale " + scale
+                        + " times the request target " + rate.perMinute());
+            }
+        });
+        Set<Bottleneck> seen = new HashSet<>();
+        for (Bottleneck b : plan.bottlenecks()) {
+            if (!seen.add(b)) {
+                violations.add("bottleneck " + b + " is listed twice");
+            }
+            boolean consistent = switch (b.kind()) {
+                case CAP -> free.contains(b.item());
+                case FORBIDDEN_SURPLUS -> catalog.item(b.item())
+                        .map(i -> PlanRules.policy(i, request, free) == SurplusPolicy.FORBIDDEN).orElse(false);
+            };
+            if (!consistent) {
+                violations.add("bottleneck " + b + " contradicts the request");
+            }
+        }
+    }
+
     /** Violations du plan, vide s'il est correct. */
     public static List<String> verify(GameCatalog catalog, PlanRequest request, Plan plan) {
         List<String> violations = new ArrayList<>();
@@ -52,9 +93,7 @@ public final class PlanVerifier {
                 .collect(Collectors.toSet());
         Set<ItemId> free = catalog.freeSources().stream().map(Item::id).collect(Collectors.toSet());
 
-        if (!plan.targets().equals(request.targets())) {
-            violations.add("plan targets " + plan.targets() + " differ from the request targets " + request.targets());
-        }
+        checkScale(catalog, request, plan, free, violations);
         plan.targets().keySet().stream().filter(id -> catalog.item(id).isEmpty())
                 .forEach(id -> violations.add("target " + id + " is not a catalog item"));
 
