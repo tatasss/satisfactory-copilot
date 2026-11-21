@@ -41,13 +41,13 @@ public final class ProductionPlanner {
     static final double FREEZE_ABSOLUTE = 1e-6;
 
     /**
-     * Passe de nettoyage, en complément des coûts réduits : recettes sous {@link #DUST} × le plus grand nombre de
-     * machines du plan, acceptée seulement si le dernier niveau ne se dégrade pas de plus de {@link #CLEANUP_SLACK}
-     * (relatif) ; sinon on revient au plan d'origine.
+     * Passe de nettoyage, en complément des coûts réduits (T5) : recettes sous {@link #DUST} × le plus grand nombre de
+     * machines du plan. Le plan nettoyé est retenu seulement si le premier niveau reste sous sa borne figée d'origine et
+     * si chaque niveau suivant reste sous sa valeur d'origine × (1 + {@link #CLEANUP_SLACK}) + marge ; sinon on revient
+     * au plan d'origine.
      */
     static final double DUST = 1e-4;
-    static final double CLEANUP_SLACK = 1e-4;
-    static final int MAX_CLEANUP_PASSES = 3;
+    static final double CLEANUP_SLACK = 1e-3;
 
     /** Seuil relatif d'un coût réduit non nul (prototype de la revue de T2). */
     static final double REDUCED_COST = 1e-9;
@@ -275,43 +275,61 @@ public final class ProductionPlanner {
     }
 
     /**
-     * Passe de nettoyage (au moins deux niveaux) : force à 0 les recettes infimes et minimise de nouveau le dernier
-     * niveau. Les niveaux précédents restent figés, relâchés de {@link #CLEANUP_SLACK} : leurs bornes incluent sinon
-     * le gain infime de la poussière, et un plan sans poussière les dépasserait (solution dégénérée, revue de T2). Le
-     * résultat n'est retenu que si chaque niveau reste sous son optimum × (1 + {@link #CLEANUP_SLACK}) + marge, le
-     * dernier comparé au plan d'origine ; sinon, on garde le plan d'origine.
+     * Passe de nettoyage (au moins deux niveaux, T5) : la poussière est forcée à 0 et le lexicographique est rejoué sur
+     * le <b>support du plan</b>, les recettes à 0 restant à 0 (N-01), avec la même règle que la boucle principale pour un
+     * niveau déjà nul. Sans cette restriction, retirer une
+     * poussière en faisait entrer une autre. Le gradient réduit d'ojAlgo ne suffit pas à l'écarter en amont : sous
+     * dégénérescence, il vaut 0 pour des recettes au vrai coût d'entrée (relevé de T5).
+     * <p>
+     * Le plan nettoyé n'est retenu que si son premier niveau reste sous sa borne figée d'origine (N-02) et si chaque
+     * niveau suivant reste sous sa valeur dans le plan d'origine × (1 + {@link #CLEANUP_SLACK}) + marge (N-03) ;
+     * sinon, on garde le plan d'origine. Chaque niveau rejoué est figé au plus à cette limite, pour que le plan final la
+     * respecte aussi. Un critère secondaire peut donc rendre ce que la poussière lui faisait gagner sur la marge du
+     * figement. Limite : si retirer la poussière demande une recette à 0 dans le plan d'origine, le rejeu est infaisable
+     * et la poussière reste.
      */
     private static Map.Entry<LpModel, Optimisation.Result> cleanup(GameCatalog catalog, PlanRequest request,
             List<Recipe> recipes, List<Item> sources, Set<ItemId> free, List<Level> levels, Map<Level, Double> optima,
             Set<Recipe> fixed, double margin, LpModel lp, Optimisation.Result result) {
-        Level last = levels.get(levels.size() - 1);
-        Map<Level, Double> reference = new LinkedHashMap<>(optima);
-        reference.put(last, lp.evaluate(last, result));
-        Map<Level, Double> earlier = new LinkedHashMap<>();
-        optima.forEach((level, optimum) -> {
-            if (level != last) {
-                earlier.put(level, optimum * (1 + request.freezeTolerance() + CLEANUP_SLACK) + margin);
+        Set<Recipe> dust = dust(lp, result);
+        if (dust.isEmpty()) {
+            return Map.entry(lp, result);
+        }
+        Set<Recipe> excluded = new HashSet<>(fixed);
+        excluded.addAll(dust);
+        lp.machines.forEach((recipe, n) -> {
+            if (lp.value(n, result) <= ZERO) {
+                excluded.add(recipe);
             }
         });
-        Set<Recipe> excluded = new HashSet<>(fixed);
-        LpModel current = lp;
-        Optimisation.Result currentResult = result;
-        for (int pass = 0; pass < MAX_CLEANUP_PASSES; pass++) {
-            Set<Recipe> dust = dust(current, currentResult);
-            if (dust.isEmpty()) {
-                return Map.entry(current, currentResult);
+        Map<Level, Double> frozen = new LinkedHashMap<>();
+        LpModel cleaned = null;
+        Optimisation.Result cleanedResult = null;
+        for (int k = 0; k < levels.size(); k++) {
+            Level level = levels.get(k);
+            if (k > 0 && cleaned.evaluate(level, cleanedResult) <= margin) {
+                // Même règle que la boucle principale : un niveau déjà nul n'est pas résolu, son objectif identiquement
+                // nul laisserait les niveaux précédents dériver jusqu'à leur limite (second avis de T5).
+                frozen.put(level, margin);
+                continue;
             }
-            excluded.addAll(dust);
-            LpModel cleaned = new LpModel(catalog, request, recipes, sources, free, earlier, excluded);
-            Optimisation.Result cleanedResult = cleaned.minimise(last);
-            if (!cleanedResult.getState().isOptimal() || reference.entrySet().stream().anyMatch(e ->
-                    cleaned.evaluate(e.getKey(), cleanedResult) > e.getValue() * (1 + CLEANUP_SLACK) + margin)) {
+            cleaned = new LpModel(catalog, request, recipes, sources, free, frozen, excluded);
+            cleanedResult = cleaned.minimise(level);
+            if (!cleanedResult.getState().isOptimal()) {
                 return Map.entry(lp, result);
             }
-            current = cleaned;
-            currentResult = cleanedResult;
+            double value = cleaned.evaluate(level, cleanedResult);
+            double limit = k == 0
+                    ? optima.get(level) * (1 + request.freezeTolerance()) + margin
+                    : lp.evaluate(level, result) * (1 + CLEANUP_SLACK) + margin;
+            if (value > limit) {
+                return Map.entry(lp, result);
+            }
+            // Figé au plus à sa limite : sinon les niveaux suivants dépensent la nouvelle marge et le plan final la
+            // dépasse (revue de T5 : jusqu'à +0,9 % à ε = 1 %).
+            frozen.put(level, Math.min(value * (1 + request.freezeTolerance()) + margin, limit));
         }
-        return Map.entry(current, currentResult);
+        return Map.entry(cleaned, cleanedResult);
     }
 
     /** Poussière : recettes utilisées sous {@link #DUST} × le plus grand nombre de machines du plan. */

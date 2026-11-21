@@ -190,6 +190,105 @@ class LexicographicTest {
     }
 
     @Test
+    void the_cleanup_never_trades_the_first_level_for_dust() {
+        // T5 (N-02) : 3 000 lingots/min et 30 Gear/min. GearA (1 Ingot + 1 Rare → 1 Gear) est bridée par un plafond de
+        // 0,05 Rare/min : 0,0017 machine contre ≈ 102 fonderies, de la poussière (1,6e-5 × la plus grande). Sans elle,
+        // GearB (2 Ingot → 1 Gear) coûte 0,05 minerai de plus, +1,6e-5 relatif sur le premier niveau : sous l'ancienne
+        // tolérance du nettoyage, mais au-delà de ε. Le premier niveau ne cède jamais plus que sa borne figée.
+        GameCatalog catalog = new Fixture().raw("Ore").raw("Rare").solid("Ingot", 2).solid("Gear", 3)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_GearA_C", 2, of("Ingot", 1, "Rare", 1), of("Gear", 1))
+                .recipe("Recipe_GearB_C", 2, of("Ingot", 2), of("Gear", 1))
+                .build();
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(3000), id("Gear"), Rate.perMinute(30)),
+                        Progression.of(), maxima("Ore", 100_000, "Rare", 1e9))
+                .withCap(id("Rare"), Rate.perMinute(0.05))
+                .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.MACHINES);
+
+        Plan plan = plan(catalog, request);
+
+        assertThat(recipes(plan)).containsExactly("Recipe_Ingot_C", "Recipe_GearA_C", "Recipe_GearB_C");
+        assertThat(plan.extraction().get(id("Ore")).perMinute()).isCloseTo(3059.95, within(1e-3));
+    }
+
+    @Test
+    void the_replayed_cleanup_does_not_compound_the_freeze_of_the_first_level() {
+        // Revue de T5 (I1) : le rejeu refigeait le premier niveau à sa propre valeur × (1 + ε), et le niveau suivant
+        // dépensait cette nouvelle marge : premier niveau final à +0,22 % de sa borne d'origine (ε = 2 %). GearA, bridée
+        // par 0,05 Rare/min, est la poussière ; GearB (600 Ingot → 1 Gear) la remplace ; IngotFast (1,1 Ore, 0,2 s)
+        // échange du minerai contre des machines.
+        GameCatalog catalog = new Fixture().raw("Ore").raw("Rare").raw("Rock").solid("Ingot", 2).solid("Gear", 3)
+                .solid("Plate", 1)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_IngotFast_C", 0.2, of("Ore", 1.1), of("Ingot", 1))
+                .recipe("Recipe_GearA_C", 2, of("Ingot", 1, "Rare", 1), of("Gear", 1))
+                .recipe("Recipe_GearB_C", 2, of("Ingot", 600), of("Gear", 1))
+                .recipe("Recipe_Plate_C", 2, of("Rock", 1), of("Plate", 1))
+                .build();
+        double epsilon = 0.02;
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(3000), id("Gear"), Rate.perMinute(15),
+                        id("Plate"), Rate.perMinute(90_000)), Progression.of(),
+                        maxima("Ore", 1e5, "Rare", 1e9, "Rock", 1e12))
+                .withCap(id("Rare"), Rate.perMinute(0.05)).withFreezeTolerance(epsilon);
+
+        Plan plan = plan(catalog, request.withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.MACHINES));
+        double optimum = plan(catalog, request).objectives().get(0).value();
+
+        assertThat(plan.objectives().get(0).value()).isLessThanOrEqualTo(optimum * (1 + epsilon + 1e-9) + 1e-6);
+    }
+
+    /**
+     * Revue de T5 (second avis) : GearA (1 Ingot + 1 Rare → 1 Gear en 0,1 s) est bridée par 0,05 Rare/min, soit 8,3e-5
+     * machine contre ≈ 100 fonderies, de la poussière ; GearB (1 Ingot → 1 Gear, cycle donné) fait le reste des 15
+     * Gear/min. IngotFast (1,1 Ore, 0,2 s) échange du minerai contre des machines dans la marge ε = 2 %.
+     */
+    static GameCatalog fastAndCappedGears(double gearBCycle) {
+        return new Fixture().raw("Ore").raw("Rare").raw("Rock").solid("Ingot", 2).solid("Gear", 3)
+                .solid("Plate", 1).solid("Slag", 3)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_IngotFast_C", 0.2, of("Ore", 1.1), of("Ingot", 1))
+                .recipe("Recipe_GearA_C", 0.1, of("Ingot", 1, "Rare", 1), of("Gear", 1))
+                .recipe("Recipe_GearB_C", gearBCycle, of("Ingot", 1), of("Gear", 1))
+                .recipe("Recipe_Plate_C", 2, of("Rock", 1), of("Plate", 1))
+                .build();
+    }
+
+    static PlanRequest gearsAtTwoPercent() {
+        return PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(3000), id("Gear"), Rate.perMinute(15),
+                        id("Plate"), Rate.perMinute(900)), Progression.of(), maxima("Ore", 1e5, "Rare", 1e9, "Rock", 1e12))
+                .withCap(id("Rare"), Rate.perMinute(0.05)).withFreezeTolerance(0.02)
+                .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.MACHINES);
+    }
+
+    @Test
+    void the_cleanup_removes_dust_when_it_costs_little_on_the_later_levels() {
+        // N-01 : sans GearA, GearB (2 s) fait 0,05 Gear/min de plus pour +1,7e-3 machine, +1,5e-5 sur MACHINES.
+        Plan plan = plan(fastAndCappedGears(2), gearsAtTwoPercent());
+
+        assertThat(recipes(plan)).doesNotContain("Recipe_GearA_C");
+    }
+
+    @Test
+    void the_cleanup_keeps_dust_whose_removal_costs_more_than_a_thousandth_on_a_later_level() {
+        // N-03 : GearB lente (200 s), les mêmes 0,05 Gear/min coûtent 0,17 machine, +0,15 % sur MACHINES.
+        Plan plan = plan(fastAndCappedGears(200), gearsAtTwoPercent());
+
+        assertThat(recipes(plan)).contains("Recipe_GearA_C");
+    }
+
+    @Test
+    void a_level_already_at_zero_does_not_move_the_cleaned_plan() {
+        // Second avis de T5 : le rejeu résolvait aussi la pénalité nulle (Slag PENALIZED, jamais produit), dont l'objectif
+        // identiquement nul laissait le niveau MACHINES dériver jusqu'à sa limite (+0,1 %).
+        PlanRequest request = gearsAtTwoPercent();
+
+        Plan without = plan(fastAndCappedGears(2), request);
+        Plan penalized = plan(fastAndCappedGears(2), request.withSurplus(id("Slag"), SurplusPolicy.PENALIZED));
+
+        assertThat(penalized.recipes()).isEqualTo(without.recipes());
+    }
+
+    @Test
     void a_level_already_at_zero_does_not_move_the_plan() {
         // D3 : Slag est PENALIZED mais aucune recette n'en produit : la pénalité vaut déjà 0, le niveau n'est pas
         // résolu et le plan est celui du seul niveau des ressources.
