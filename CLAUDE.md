@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A solver (planned, not yet written) will work on top of that model. Java 21 multi-module Maven build. Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
+Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A linear-programming solver (`copilot-solver`, step 3, being built slice by slice) computes production plans on top of that model. Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+, so the project and the CI moved from 21 to 25). Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
 
 ## Commands
 
@@ -18,7 +18,7 @@ Use the Maven wrapper (Maven 3.9.16). `mvn` is not on PATH on this machine. Use 
 ./mvnw -pl copilot-domain test -Dtest='RecipeTest#computes_ingredient_rates_at_full_clock'   # one method
 ```
 
-`RealGameDataTest` loads the real installed game data. It is skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder (which holds `en-US.json` and `fr.json`). Run it after a game patch to catch format changes. Its thresholds (recipe/machine counts) were recorded on the 2026-11-20 game version.
+`RealGameDataTest` loads the real installed game data. It is skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder (which holds `en-US.json` and `fr.json`). Run it after a game patch to catch format changes. Its thresholds (recipe/machine counts) were recorded on the 2026-11-20 game version. `RealGameSolverTest` (in `copilot-solver`) is gated the same way: it plans 10 Computers/min at tier 9 on the real data.
 
 Tests use JUnit 5 + AssertJ, with `snake_case` method names that describe the behavior.
 
@@ -32,6 +32,12 @@ Tests use JUnit 5 + AssertJ, with `snake_case` method names that describe the be
 - La description de PR résume la spec, les choix faits et le résultat de la code review.
 - Ne jamais merger une PR : c'est moi qui merge.
 
+## Coût
+- Petite tâche (< 3 fichiers, pas de logique métier) : pas de sous-agents, pas de roundtable, implémentation directe en TDD.
+- Lancer Dylan Dog une seule fois à la fin de la fonctionnalité, pas après chaque tâche.
+- Ne jamais lire en entier les fichiers Docs.json du jeu (10 Mo) : utiliser les fixtures de test.
+- Lancer Maven en mode silencieux (mvn -q verify) et ne montrer que les erreurs.
+
 ## Architecture
 
 Hexagonal split, enforced by the module boundaries:
@@ -43,9 +49,9 @@ Hexagonal split, enforced by the module boundaries:
   - `Item.rawResource` marks the items extracted from the map (`FGResourceDescriptor`). They are **not** all free sources for the solver: water also has a synthetic extraction recipe (D-09). `Item.sinkable` says whether an item can go into the AWESOME Sink.
     - The adapter sets both. `sinkable` = solid with sink points > 0, an inference that matches all real items: the game has no sinkable field.
     - `sinkPoints` alone is not a sinkability signal: fluids have points but are never sinkable, and the domain rejects a sinkable fluid.
-  - `Schematic` (id, name, `SchematicType` with 8 values, tier ≥ 0, unlocked automated recipes, granted schematics, `event` for FICSMAS) is the unit of player progression (D-05).
+  - `Schematic` (id, name, `SchematicType` with 8 values, tier ≥ 0, unlocked automated recipes, granted schematics, `event` for FICSMAS, `starting`) is the unit of player progression (D-05). `starting` is set by the adapter (never an event schematic).
     - `tier` only means something for milestones.
-    - Available recipes need the transitive closure over `grantedSchematics`. That closure belongs to the progression layer.
+    - Progression lives in the domain (S3-3): `Progression` (unlocked schematic ids, `Progression.upToTier(catalog, n)` = milestones ≤ n + tutorials, never events) and `GameCatalog.closure(progression)` (unlocked + starting schematics, closed over `grantedSchematics`, cycle-safe, unknown id → IAE) and `availableRecipes(progression)`, both in catalog order. Real data: 11 / 16 / 46 / 128 automated recipes at tiers 0 / 2 / 5 / 9.
     - Each `Recipe` carries its provenance in `unlockedBy`.
     - `GameCatalog` checks that the provenance is consistent both ways: a schematic lists a recipe exactly when the recipe lists the schematic.
     - It also checks that `alternate` is true exactly when an `ALTERNATE` schematic unlocks the recipe.
@@ -98,6 +104,28 @@ Hexagonal split, enforced by the module boundaries:
 - No build recipe, several build recipes, or a build recipe that nothing unlocks is a format error.
 - The synthetic recipe is added after the unlock guards.
 - `GameCatalog.freeSources()` gives the raw resources that no synthetic recipe produces. Those are the solver's free sources (12 real ones, water excluded).
+
+**Starting schematic (step 3).** The adapter flags as `starting` the `EST_Custom`, non-event, ungranted schematic that unlocks at least one automated recipe (real: `Schematic_StartingRecipes_C` only; the other ungranted Custom schematics are AWESOME Shop, partner and FICSMAS content with no automated recipe). More than one candidate is a format error ("at most one"); `RealGameDataTest` requires exactly the real one.
+
+**Map maxima (D-08b).** `src/main/resources/map-maxima.json` holds the theoretical map maximum of each free source (all nodes at 250 % clock, sourced from the wiki, survey date 2026-11-21) with its assumptions and sources. `MapMaxima.load()` reads it into `Map<ItemId, Rate>` in file order, fail-loud (non-positive or non-numeric value, duplicate or blank id, trailing JSON, empty table). `RealGameDataTest` checks that its keys are exactly `freeSources()` (R-07).
+
+- **`copilot-solver`**: depends on `copilot-domain` and ojAlgo (58.0.0, MIT, no dependencies); `copilot-gamedata` only in test scope. The caller passes the catalog and the map maxima.
+  - `ProductionPlanner.plan(catalog, PlanRequest)` returns a sealed `PlanResult`: `Plan`, `Infeasible` (`UNREACHABLE` from the pre-LP reachability diagnostic, which names the items without source and the targets locked by the progression; `LP_INFEASIBLE`) or `Unbounded`. Any other solver state, a non-finite value or a plan rejected by the verifier is an `IllegalStateException` (a bug, never a result). Invalid requests (unknown item, cap on a non-free source, ALLOWED or PENALIZED on a free source, free source without map maximum, target < 1e-6/min, null entries, empty or duplicated criteria, ε outside [1e-6, 0.5]) are `IllegalArgumentException`.
+  - `LpModel`: variables nᵣ ≥ 0 per available recipe, eₛ ∈ [0, cap] per free source (cap defaults to the map maximum), sᵢ ≥ 0 surplus **only** for ALLOWED or PENALIZED items; balance Σ net·n + e − s = target. Each objective level is a separate `Expression` with its coefficients kept for evaluation: `WEIGHTED_RESOURCES` in ppm of the map (Σ e / max × 10⁶), `POWER` (Σ n × min, average or max MW at 100 %, by `PlanRequest.powerBasis`, default `AVERAGE`, T4), `MACHINES` (Σ n), and `SURPLUS_PENALTY` (Σ penalized surplus, pieces and m³ added as-is). Values are read through `Variable`s, never by position.
+  - Lexicographic solve (T2, D-03): `PlanRequest.criteria` (ordered, default `[WEIGHTED_RESOURCES]`, no duplicate) and `freezeTolerance` ε ∈ [1e-6, 0.5] (default 1e-6). One LP rebuilt per level; level k is frozen at opt × (1 + ε) + margin, margin = 1e-6 × min(1, smallest target) in the level's unit. `SURPLUS_PENALTY` is added last when an item is PENALIZED, so PENALIZED is a tie-breaker, not a soft cost. A level already ≤ margin on the current solution is not re-solved.
+  - Dust (review of T2): later levels tend to spend the freeze slack on tiny fractions of recipes. (1) After each level, a recipe at 0 whose possible entry within the slack (slack / reduced cost) is below 10⁻³ × the largest machine count is fixed at 0 (exact lexicographic at the default ε; a chosen ε such as 1 % still allows real trade-offs). (2) With ≥ 2 levels, a cleanup pass forces recipes below 10⁻⁴ × the largest machine count to 0 and re-minimises the last level, earlier levels relaxed by 10⁻⁴; the result is kept only if every level stays within 10⁻⁴ of its optimum, otherwise the original plan is kept. Real data: no exception over 240 plans × 2 ε; leftover dust in 4 of 240 plans at the default ε (≤ 1e-5 of the largest count), 0 at ε = 1 %.
+  - Scale λ (T3, D-13/D-14/R-02): `PlanRequest.mode` is `FIXED` (default) or `MAXIMISE` (targets are proportions). When fixed targets are infeasible, or in maximise mode, a separate LP maximises λ with Σ net·n + e − s − target·λ = 0 (λ ≤ 1 in fixed mode). Its variable is λ × the largest target (coefficients in [−1, 0)): with λ itself, a 10⁶/min target gave λ = 0. It is solved **without ojAlgo's presolve**, whose implied-bound tightening moved the dual from the true bottleneck to an unsaturated cap.
+    - Bottlenecks (`Bottleneck`, CAP or FORBIDDEN_SURPLUS), from the duals in ojAlgo's convention (change of λ per unit increase of the active limit): a saturated cap whose reduced cost is positive, a balance without surplus variable whose dual is positive (allowing a surplus would raise λ). Catalog order, relative threshold 1e-9. A degenerate optimum names at least one of the tied constraints.
+    - The plan at λ: λ_eff = λ* × (1 − 1e-6), then the whole lexicographic pipeline on λ_eff × targets (`PlanRequest.scaled`). If that is infeasible (λ* overestimated when targets span many orders of magnitude, final review), it retries at λ* × (1 − 1e-4), (1 − 1e-2), 0.5, 0.1; the reported λ is the verified plan's, so it may underestimate λ* there. A λ LP that is not optimal (λ = 0 is always feasible, so a numerical breakdown) gives `Infeasible` λ = 0 without bottleneck, never an exception. Fixed mode → `Infeasible(LP_INFEASIBLE, lambda, partial, bottlenecks)`; maximise mode → the `Plan` (`scale` = λ, `bottlenecks`). If λ_eff × the smallest target is below 1e-6/min, nothing is usable: λ = 0 and no plan, bottlenecks still named (`Infeasible` enforces λ = 0 ⇔ no partial plan).
+    - `Unbounded` (maximise only; `UNBOUNDED` state, or a guard on the rate λ × the largest target > 1e9/min, not on λ, which depends on the scale of the proportions) names all targets: λ is shared, so it is unbounded only when every target is. Real data: only `Desc_QuantumEnergy_C`.
+    - Real-data sweep (182 items, tier 9 + alternates, both modes): no exception, every infeasible request names a bottleneck, and the 91 maxima are confirmed by the lexicographic LP (λ × (1 ± 1e-4) feasible below, infeasible above).
+  - Surplus policy (`PlanRules`, shared with the verifier because it is the request's rule): free source → always FORBIDDEN (S3-4, ALLOWED or PENALIZED on one is an `IllegalArgumentException`); otherwise the caller's override, else ALLOWED if sinkable, FORBIDDEN if not.
+  - Verifier tolerances: balances 1e-6 × max(1, magnitude), except a missed target, checked at 1e-6 relative + 1e-7 absolute (10 % of the smallest target; an empty plan no longer satisfies a 1e-6/min target; solver noise up to 1.6e-8 seen on real data). `RecipeUsage.roundedMachines` is a `long`; noise just above an integer k (≤ 1e-9 relative) rounds to k.
+  - `NetRates.perMachine` is the single net-coefficient helper of the LP and the graph (R-09). `PlanVerifier` deliberately does **not** use it: it recomputes quantity × 60 / cycle from the catalog's recipes (never the ones the plan carries), so a conversion or sign bug shared with the LP is caught (D-16, R-01). It checks targets, caps, surplus policy, availability, finiteness, and everything the plan reports (surplus, sink points, power, machines, rounding, graph conservation, scale and bottlenecks: 0 < λ, λ ≤ 1 in fixed mode, targets = λ × request targets, a CAP on a free source, a FORBIDDEN_SURPLUS on a FORBIDDEN item, no duplicate; not that λ is maximal).
+  - `Plan` carries its effective targets (λ × the request's; λ = `scale`, 1 for a reached fixed plan), recipe usages with the proposal ⌈n⌉ machines at x %, extraction, `Surplus` per item with its sink points, totals and a `FlowGraph` (producers feed consumers pro rata; cycles allowed).
+  - `Plan.objectives` lists each level's value in level order; the verifier recomputes the level list and the values (not optimality).
+  - Power (T4, W-01/W-02): `Plan.power` is a `PlanPower` with `atFullClock` (the LP's Σ n × [min, max], an upper bound, D-11) and `clocked` (Σ of each `RecipeUsage.clockedPower`). The proposal clock is n / ⌈n⌉ × 100, capped at 100 %, rounded **up** to 4 decimals (the game's precision, so the rate is never missed) and at least 1 % (the game's floor: a tiny recipe runs with a small excess). Clocked power = ⌈n⌉ × P × (x / 100)^1.321928 (`RecipeUsage.CLOCK_EXPONENT`, wiki "Tutorial:Advanced clock speed" and "Clock speed", survey 2026-11-21; 1.6 before 0.7). Applying it to both bounds of a variable-power machine is an **unsourced assumption** (open point in `CONTEXT.md`). The verifier recomputes it with its own formula, checks the clock (in [1, 100], covers n within 2e-9 relative, the noise that rounding absorbs, at most one 1e-4 step above unless at 1 %) and the POWER level in the request's basis. Real data: 92 plans × 3 bases, no exception; the clocked power is 31 % to 99.7 % of the LP's.
+  - Known limit: a recipe cycle with no external entry is reported UNREACHABLE although a steady-state LP could run it.
 
 Power lives on the recipe: `Recipe.power()` is a `PowerRange` [min, max] MW at 100% clock, and `average()` is the in-game mean (D-10). `Machine.powerMW` stays the game's nominal value, which is 0 for the 3 variable-power machines.
 - For a fixed machine the range is [P, P]. The recipe's own variable fields are ignored, which covers 2 real anomalies.

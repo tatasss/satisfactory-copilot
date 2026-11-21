@@ -15,15 +15,19 @@
         <module>copilot-domain</module>
         <!-- Adaptateur : lit les Docs.json du jeu et les traduit vers le domaine. -->
         <module>copilot-gamedata</module>
+        <!-- Solveur : programmation linéaire (ojAlgo) sur le domaine ; ne dépend pas de l'adaptateur. -->
+        <module>copilot-solver</module>
     </modules>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <junit.version>5.13.4</junit.version>
         <assertj.version>3.27.3</assertj.version>
         <jackson.version>2.19.2</jackson.version>
+        <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
+        <ojalgo.version>58.0.0</ojalgo.version>
     </properties>
 
     <dependencyManagement>
@@ -32,6 +36,16 @@
                 <groupId>com.satisfactorycopilot</groupId>
                 <artifactId>copilot-domain</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-gamedata</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.ojalgo</groupId>
+                <artifactId>ojalgo</artifactId>
+                <version>${ojalgo.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.junit</groupId>

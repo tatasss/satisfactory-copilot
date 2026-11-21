@@ -96,8 +96,9 @@ public final class DocsCatalogLoader {
         Map<String, Set<SchematicId>> pumpUnlockers = new HashMap<>();
         docs.waterPumps().forEach(pump -> pumpUnlockers.put(pump.className(), extractorUnlockers(pump, docs)));
         Set<SchematicId> waterUnlockers = pumpUnlockers.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        Set<SchematicId> starting = startingSchematics(docs.schematics(), automatedIds);
         List<Schematic> schematics = docs.schematics().stream()
-                .map(s -> schematic(s, automatedIds, waterUnlockers, localizedNames)).toList();
+                .map(s -> schematic(s, automatedIds, waterUnlockers, starting, localizedNames)).toList();
         // Recettes synthétiques ajoutées APRÈS les gardes E-12, B-24, B-24b : elles ne viennent pas du jeu (E-18).
         List<Recipe> all = new ArrayList<>(automated);
         docs.waterPumps().forEach(pump -> all.add(rejectedByDomain(pump.className(),
@@ -202,9 +203,31 @@ public final class DocsCatalogLoader {
         return unlockers;
     }
 
+    /**
+     * Schematic de démarrage (acquis d'office) : un {@code EST_Custom} hors événement, qu'aucun schematic n'accorde, et
+     * qui débloque au moins une recette automatisée. Réel (2026-11-21) : {@code Schematic_StartingRecipes_C} seul ; les
+     * autres CUSTOM non accordés (boutique AWESOME, contenus partenaires, FICSMAS non marqués) n'ont aucune recette
+     * automatisée. Garde « au plus un » : un second candidat signale un changement de format.
+     */
+    private static Set<SchematicId> startingSchematics(List<DecodedDocs.DecodedSchematic> schematics,
+                                                       Set<RecipeId> automated) {
+        Set<String> granted = schematics.stream().flatMap(s -> s.grantedSchematics().stream()).collect(Collectors.toSet());
+        List<String> candidates = schematics.stream()
+                .filter(s -> s.type() == SchematicType.CUSTOM && s.relevantEvents().isBlank())
+                .filter(s -> !granted.contains(s.className()))
+                .filter(s -> s.unlockedRecipes().stream().map(RecipeId::of).anyMatch(automated::contains))
+                .map(DecodedDocs.DecodedSchematic::className).toList();
+        if (candidates.size() > 1) {
+            throw new GameDataFormatException("Several starting schematics (ungranted, non-event EST_Custom unlocking"
+                    + " automated recipes), the game has only one: " + candidates);
+        }
+        return candidates.stream().map(SchematicId::of).collect(Collectors.toSet());
+    }
+
     /** Les recettes manuelles et cosmétiques débloquées ne sont pas au catalogue : seules les automatisées sont reprises. */
     private static Schematic schematic(DecodedDocs.DecodedSchematic raw, Set<RecipeId> automated,
-                                       Set<SchematicId> waterUnlockers, Map<String, String> names) {
+                                       Set<SchematicId> waterUnlockers, Set<SchematicId> starting,
+                                       Map<String, String> names) {
         Set<RecipeId> unlocked = raw.unlockedRecipes().stream().map(RecipeId::of).filter(automated::contains)
                 .collect(Collectors.toCollection(HashSet::new));
         if (waterUnlockers.contains(SchematicId.of(raw.className()))) {
@@ -214,7 +237,7 @@ public final class DocsCatalogLoader {
                 name(raw.className(), raw.displayName(), names), raw.type(),
                 raw.techTier(), unlocked,
                 raw.grantedSchematics().stream().map(SchematicId::of).collect(Collectors.toSet()),
-                !raw.relevantEvents().isBlank()));
+                !raw.relevantEvents().isBlank(), starting.contains(SchematicId.of(raw.className()))));
     }
 
     private static Recipe toRecipe(DecodedDocs.DecodedRecipe raw, Map<ItemId, Item> items, Map<MachineId, Machine> machinesById,

@@ -1,0 +1,23 @@
+{
+  "gameVersionDate": "2026-11-21",
+  "sources": [
+    "https://satisfactory.wiki.gg/wiki/Resource_node",
+    "https://satisfactory.wiki.gg/wiki/Nitrogen_Gas",
+    "https://satisfactory.wiki.gg/wiki/Resource_Well_Pressurizer"
+  ],
+  "assumptions": "Maximum théorique : tous les nœuds de la carte à 250 % d'horloge. Foreuse Mk3 300/600/1200 par min (impur/normal/pur, le pur égale le plafond du tapis Mk6), extracteur de pétrole 150/300/600 m³/min, puits 75/150/300 m³/min par nœud satellite. Pétrole = 9 900 (nœuds) + 2 700 (puits). Unités : par minute pour les solides, m³/min pour les fluides. L'eau n'y figure pas (recette synthétique, D-09).",
+  "maxima": {
+    "Desc_OreIron_C": 92100,
+    "Desc_OreCopper_C": 36900,
+    "Desc_Stone_C": 69300,
+    "Desc_Coal_C": 42300,
+    "Desc_OreGold_C": 15000,
+    "Desc_RawQuartz_C": 13500,
+    "Desc_Sulfur_C": 10800,
+    "Desc_OreBauxite_C": 12300,
+    "Desc_OreUranium_C": 2100,
+    "Desc_SAM_C": 10200,
+    "Desc_LiquidOil_C": 12600,
+    "Desc_NitrogenGas_C": 12000
+  }
+}

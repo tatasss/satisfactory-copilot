@@ -1,8 +1,11 @@
 package com.satisfactorycopilot.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +98,44 @@ public final class GameCatalog {
                 .flatMap(r -> r.products().stream().map(ItemAmount::item))
                 .collect(Collectors.toSet());
         return rawResources().stream().filter(item -> !synthesized.contains(item.id())).toList();
+    }
+
+    /** Schematics de démarrage ({@link Schematic#starting()}), acquis sans rien débloquer, dans l'ordre du catalogue. */
+    public List<Schematic> startingSchematics() {
+        return schematics.values().stream().filter(Schematic::starting).toList();
+    }
+
+    /**
+     * Schematics débloqués par la progression, augmentés des schematics de démarrage et fermés sur les accords ({@link Schematic#grantedSchematics()}),
+     * dans l'ordre du catalogue. Le parcours garde un ensemble de visités : les accords peuvent former un cycle.
+     */
+    public List<Schematic> closure(Progression progression) {
+        List<SchematicId> unknown = progression.unlocked().stream().filter(id -> !schematics.containsKey(id))
+                .sorted(java.util.Comparator.comparing(SchematicId::value)).toList();
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("Unknown schematics in progression: " + unknown);
+        }
+        Set<SchematicId> visited = new HashSet<>();
+        Deque<SchematicId> toVisit = new ArrayDeque<>(progression.unlocked());
+        startingSchematics().forEach(s -> toVisit.add(s.id()));
+        while (!toVisit.isEmpty()) {
+            SchematicId id = toVisit.pop();
+            if (visited.add(id)) {
+                toVisit.addAll(schematics.get(id).grantedSchematics());
+            }
+        }
+        return schematics.values().stream().filter(s -> visited.contains(s.id())).toList();
+    }
+
+    /**
+     * Recettes disponibles pour la progression : celles qu'au moins un schematic de la fermeture débloque, dans
+     * l'ordre du catalogue. La recette synthétique de l'eau suit la même règle (provenance de l'extracteur).
+     */
+    public List<Recipe> availableRecipes(Progression progression) {
+        Set<SchematicId> closure = closure(progression).stream().map(Schematic::id).collect(Collectors.toSet());
+        return recipes.values().stream()
+                .filter(r -> r.unlockedBy().stream().anyMatch(closure::contains))
+                .toList();
     }
 
     public Collection<Machine> machines() {

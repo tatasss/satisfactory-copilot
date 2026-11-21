@@ -20,9 +20,11 @@ import java.util.Set;
  *                          2026-11-21 n'ont ni auto-accord ni cycle, mais rien ne les interdit : une fermeture
  *                          transitive (progression, D-07) doit garder un ensemble de schematics déjà visités
  * @param event           lié à un événement saisonnier (FICSMAS) ; la progression décidera de l'exclure (R-04)
+ * @param starting        acquis d'office, sans rien débloquer (réel : {@code Schematic_StartingRecipes_C}). C'est
+ *                        l'adaptateur qui le pose : le domaine n'infère rien du format du jeu. Jamais un événement
  */
 public record Schematic(SchematicId id, String name, SchematicType type, int tier, Set<RecipeId> unlockedRecipes,
-                        Set<SchematicId> grantedSchematics, boolean event) {
+                        Set<SchematicId> grantedSchematics, boolean event, boolean starting) {
 
     public Schematic {
         Objects.requireNonNull(id, "id");
@@ -33,5 +35,8 @@ public record Schematic(SchematicId id, String name, SchematicType type, int tie
         }
         unlockedRecipes = Set.copyOf(Objects.requireNonNull(unlockedRecipes, "unlockedRecipes"));
         grantedSchematics = Set.copyOf(Objects.requireNonNull(grantedSchematics, "grantedSchematics"));
+        if (starting && event) {
+            throw new IllegalArgumentException(id + ": a starting schematic cannot be an event schematic");
+        }
     }
 }
