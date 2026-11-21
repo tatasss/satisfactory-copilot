@@ -3,6 +3,7 @@ package com.satisfactorycopilot.gamedata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,6 +48,33 @@ class UnrealStructParserTest {
                 .hasMessageContaining("Parsed 1 of 2");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5", "12abc"})
+    void fails_loudly_instead_of_truncating_an_amount_that_is_not_an_integer(String amount) {
+        String raw = "((ItemClass=\"/Game/Desc_Cable.Desc_Cable_C'\",Amount=" + amount + "))";
+
+        assertThatThrownBy(() -> UnrealStructParser.parseItemAmounts(raw))
+                .isInstanceOf(GameDataFormatException.class);
+    }
+
+    @Test
+    void reports_an_overflowing_amount_as_a_format_error() {
+        String huge = "((ItemClass=\"/Game/Desc_Cable.Desc_Cable_C'\",Amount=99999999999999999999))";
+
+        assertThatThrownBy(() -> UnrealStructParser.parseItemAmounts(huge))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("99999999999999999999");
+    }
+
+    @Test
+    void fails_loudly_when_the_key_spacing_changes_instead_of_returning_nothing() {
+        String spaced = "((ItemClass = \"/Game/Desc_Cable.Desc_Cable_C'\",Amount=8))";
+
+        assertThatThrownBy(() -> UnrealStructParser.parseItemAmounts(spaced))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Parsed 0 of 1");
+    }
+
     @Test
     void extracts_class_names_from_produced_in() {
         String producedIn = "(\"/Game/FactoryGame/Buildable/Factory/ManufacturerMk1/Build_ManufacturerMk1.Build_ManufacturerMk1_C\","
@@ -55,6 +83,15 @@ class UnrealStructParserTest {
 
         assertThat(UnrealStructParser.parseClassNames(producedIn)).containsExactly(
                 "Build_ManufacturerMk1_C", "BP_WorkBenchComponent_C", "FGBuildableAutomatedWorkBench");
+    }
+
+    @Test
+    void fails_loudly_when_a_non_empty_class_list_yields_no_name() {
+        // Sinon mProducedIn ou mUnlocks.mRecipes deviendraient vides sans bruit (alternatives perdues).
+        String unquoted = "(/Game/Recipes/Recipe_X.Recipe_X_C,/Game/Recipes/Recipe_Y.Recipe_Y_C)";
+
+        assertThatThrownBy(() -> UnrealStructParser.parseClassNames(unquoted))
+                .isInstanceOf(GameDataFormatException.class);
     }
 
     @Test

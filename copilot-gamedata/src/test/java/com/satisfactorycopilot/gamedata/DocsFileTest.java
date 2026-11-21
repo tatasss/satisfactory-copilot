@@ -48,6 +48,21 @@ class DocsFileTest {
     }
 
     @Test
+    void rejects_a_group_whose_classes_key_is_missing_or_renamed() {
+        String renamed = "[{\"NativeClass\":\"/Script/FactoryGame.FGRecipe'\",\"Klasses\":[]}]";
+
+        assertThatThrownBy(() -> DocsFile.parse(renamed.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Classes");
+    }
+
+    @Test
+    void rejects_trailing_content_after_the_root_array() {
+        assertThatThrownBy(() -> DocsFile.parse((JSON + "garbage").getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(GameDataFormatException.class);
+    }
+
+    @Test
     void rejects_a_non_array_root() {
         assertThatThrownBy(() -> DocsFile.parse("{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(GameDataFormatException.class);

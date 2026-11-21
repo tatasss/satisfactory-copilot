@@ -13,11 +13,14 @@ import com.satisfactorycopilot.domain.RecipeId;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -29,8 +32,9 @@ import java.util.stream.Stream;
  */
 public final class DocsCatalogLoader {
 
-    static final Set<String> MACHINE_NATIVE_CLASSES =
-            Set.of("FGBuildableManufacturer", "FGBuildableManufacturerVariablePower");
+    /** Ordre significatif : il fixe l'ordre de {@code catalog.machines()}. */
+    static final List<String> MACHINE_NATIVE_CLASSES =
+            List.of("FGBuildableManufacturer", "FGBuildableManufacturerVariablePower");
 
     /** Le jeu stocke les fluides en litres, le domaine travaille en m³. */
     static final double LITERS_PER_CUBIC_METER = 1000.0;
@@ -55,26 +59,45 @@ public final class DocsCatalogLoader {
         Map<String, String> names = localized.map(DocsCatalogLoader::displayNames).orElse(Map.of());
 
         Map<ItemId, Item> items = items(docs, names);
-        List<Machine> machines = machines(docs, names);
+        List<Machine> machines = requireNonEmpty(machines(docs, names), "machine");
         Set<MachineId> machineIds = machines.stream().map(Machine::id).collect(Collectors.toSet());
         Set<String> alternates = alternateRecipeClassNames(docs);
 
         List<Recipe> recipes = new ArrayList<>();
         for (JsonNode node : docs.classes("FGRecipe")) {
-            toRecipe(node, items, machineIds, alternates, names).ifPresent(recipes::add);
+            withContext(node, () -> toRecipe(node, items, machineIds, alternates, names)).ifPresent(recipes::add);
         }
-        return new GameCatalog(items.values(), machines, recipes);
+        List<Recipe> automated = requireNonEmpty(recipes, "automated recipe");
+        return rejectedByDomain("Inconsistent catalog", () -> new GameCatalog(items.values(), machines, automated));
+    }
+
+    /**
+     * Le domaine signale ses invariants violés par {@link IllegalArgumentException}. Lue depuis les fichiers
+     * du jeu, une telle donnée est une erreur de format, qu'on rapporte avec la classe concernée.
+     */
+    private static <T> T rejectedByDomain(String context, Supplier<T> construction) {
+        try {
+            return construction.get();
+        } catch (IllegalArgumentException e) {
+            throw new GameDataFormatException(context + ": " + e.getMessage(), e);
+        }
+    }
+
+    private static <T> T withContext(JsonNode node, Supplier<T> construction) {
+        return rejectedByDomain(node.path("ClassName").asText(), construction);
     }
 
     private static Map<ItemId, Item> items(DocsFile docs, Map<String, String> names) {
-        Map<ItemId, Item> items = new HashMap<>();
+        Map<ItemId, Item> items = new LinkedHashMap<>();
         docs.allClasses()
                 .filter(node -> node.has("mForm"))
                 .forEach(node -> toForm(node.path("mForm").asText()).ifPresent(form -> {
                     String className = node.path("ClassName").asText();
-                    Item item = new Item(ItemId.of(className), name(node, names), form,
-                            node.path("mResourceSinkPoints").asInt(0));
-                    items.putIfAbsent(item.id(), item);
+                    Item item = withContext(node, () -> new Item(ItemId.of(className), name(node, names), form,
+                            parseInt(node, "mResourceSinkPoints", 0)));
+                    if (items.putIfAbsent(item.id(), item) != null) {
+                        throw new GameDataFormatException("Item declared twice: " + item.id());
+                    }
                 }));
         return items;
     }
@@ -82,10 +105,10 @@ public final class DocsCatalogLoader {
     private static List<Machine> machines(DocsFile docs, Map<String, String> names) {
         return MACHINE_NATIVE_CLASSES.stream()
                 .flatMap(nativeClass -> docs.classes(nativeClass).stream())
-                .map(node -> new Machine(
+                .map(node -> withContext(node, () -> new Machine(
                         MachineId.of(node.path("ClassName").asText()),
                         name(node, names),
-                        parseDouble(node, "mPowerConsumption")))
+                        parseDouble(node, "mPowerConsumption"))))
                 .toList();
     }
 
@@ -104,6 +127,7 @@ public final class DocsCatalogLoader {
         List<MachineId> producedIn = UnrealStructParser.parseClassNames(node.path("mProducedIn").asText("")).stream()
                 .map(MachineId::of)
                 .filter(machineIds::contains)
+                .distinct()
                 .toList();
         if (producedIn.isEmpty()) {
             return Optional.empty(); // établi manuel, build gun, cosmétique... pas de la production automatisée
@@ -169,6 +193,27 @@ public final class DocsCatalogLoader {
         } catch (NumberFormatException e) {
             throw new GameDataFormatException(node.path("ClassName").asText() + "." + field + " is not a number: " + raw, e);
         }
+    }
+
+    /** Champ absent : {@code defaultValue}. Champ présent mais non entier : erreur de format. */
+    private static int parseInt(JsonNode node, String field, int defaultValue) {
+        if (!node.has(field)) {
+            return defaultValue;
+        }
+        String raw = node.path(field).asText();
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw new GameDataFormatException(node.path("ClassName").asText() + "." + field + " is not an integer: " + raw, e);
+        }
+    }
+
+    /** Un renommage de native class ou de champ par un patch viderait silencieusement le catalogue. */
+    private static <T extends Collection<?>> T requireNonEmpty(T values, String kind) {
+        if (values.isEmpty()) {
+            throw new GameDataFormatException("No " + kind + " found: has the game data format changed?");
+        }
+        return values;
     }
 
     private static Stream<JsonNode> stream(JsonNode array) {

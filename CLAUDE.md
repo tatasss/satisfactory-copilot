@@ -22,6 +22,10 @@ Use the Maven wrapper (Maven 3.9.16). `mvn` is not on PATH on this machine. Use 
 
 Tests use JUnit 5 + AssertJ, with `snake_case` method names that describe the behavior.
 
+## Workflow
+- Ne jamais commencer une implémentation sans une spec validée explicitement par moi.
+- Après un roundtable, s'arrêter et attendre mon feu vert.
+
 ## Architecture
 
 Hexagonal split, enforced by the module boundaries:

@@ -1,5 +1,6 @@
 package com.satisfactorycopilot.gamedata;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -20,7 +21,8 @@ import java.util.stream.Stream;
  */
 final class DocsFile {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final Map<String, List<JsonNode>> classesByNativeClass;
 
@@ -49,8 +51,12 @@ final class DocsFile {
         Map<String, List<JsonNode>> byNativeClass = new LinkedHashMap<>();
         for (JsonNode group : root) {
             String nativeClass = shortNativeClass(group.path("NativeClass").asText());
+            JsonNode groupClasses = group.path("Classes");
+            if (!groupClasses.isArray()) {
+                throw new GameDataFormatException("Group " + nativeClass + " has no \"Classes\" array");
+            }
             List<JsonNode> classes = byNativeClass.computeIfAbsent(nativeClass, k -> new ArrayList<>());
-            group.path("Classes").forEach(classes::add);
+            groupClasses.forEach(classes::add);
         }
         return new DocsFile(byNativeClass);
     }
