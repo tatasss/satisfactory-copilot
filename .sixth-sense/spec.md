@@ -235,6 +235,19 @@ Elevator Part 4 garde des recettes juste sous le seuil (≈ 9e-5 × la plus gran
 Écartés : un LP de test d'entrée par recette (0,4 s par demande, poussière cyclique restante) ; les seuils seuls
 (16 → 9, premier niveau dégradé de 3,3e-4).
 
+Revue (Dylan Dog, puis second avis Opus), défauts confirmés et corrigés :
+1. Le rejeu refigeait chaque niveau à sa propre valeur × (1 + ε) : les niveaux suivants dépensaient cette marge et le
+   plan final dépassait les limites de N-02 et N-03 (jusqu'à +0,9 % à ε = 1 %). Chaque niveau rejoué est figé au plus
+   à sa limite.
+2. Le rejeu résolvait aussi un niveau déjà nul (pénalité sans surplus) : son objectif identiquement nul laissait le
+   niveau précédent dériver jusqu'à sa limite (+0,1 %). Même règle que la boucle principale.
+3. Aucun test hors données réelles ne faisait aboutir un nettoyage : ajout d'un cas accepté et d'un cas refusé par
+   N-03 (les mutants « nettoyage désactivé » et « sans N-03 » sont tués).
+Notés sans correction : le rejeu infaisable quand retirer la poussière demande une recette hors support (documenté) ;
+le filtre par coûts réduits, antérieur, peut exclure un vrai compromis face à une recette énorme ; un plan nettoyé
+n'est pas réexaminé pour une nouvelle poussière. Contre-épreuve : 8 000 demandes aléatoires réelles, 2 exceptions,
+déjà présentes sur `master` et hors nettoyage (points ouverts de `CONTEXT.md`).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

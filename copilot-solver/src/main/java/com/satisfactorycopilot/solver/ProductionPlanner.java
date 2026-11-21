@@ -42,8 +42,9 @@ public final class ProductionPlanner {
 
     /**
      * Passe de nettoyage, en complément des coûts réduits (T5) : recettes sous {@link #DUST} × le plus grand nombre de
-     * machines du plan. Le plan nettoyé est retenu seulement si chaque niveau après le premier reste sous sa valeur
-     * d'origine × (1 + {@link #CLEANUP_SLACK}) ; sinon on revient au plan d'origine.
+     * machines du plan. Le plan nettoyé est retenu seulement si le premier niveau reste sous sa borne figée d'origine et
+     * si chaque niveau suivant reste sous sa valeur d'origine × (1 + {@link #CLEANUP_SLACK}) + marge ; sinon on revient
+     * au plan d'origine.
      */
     static final double DUST = 1e-4;
     static final double CLEANUP_SLACK = 1e-3;
@@ -274,8 +275,9 @@ public final class ProductionPlanner {
     }
 
     /**
-     * Passe de nettoyage (au moins deux niveaux, T5) : la poussière est forcée à 0 et le lexicographique complet est
-     * rejoué sur le <b>support du plan</b>, les recettes à 0 restant à 0 (N-01). Sans cette restriction, retirer une
+     * Passe de nettoyage (au moins deux niveaux, T5) : la poussière est forcée à 0 et le lexicographique est rejoué sur
+     * le <b>support du plan</b>, les recettes à 0 restant à 0 (N-01), avec la même règle que la boucle principale pour un
+     * niveau déjà nul. Sans cette restriction, retirer une
      * poussière en faisait entrer une autre. Le gradient réduit d'ojAlgo ne suffit pas à l'écarter en amont : sous
      * dégénérescence, il vaut 0 pour des recettes au vrai coût d'entrée (relevé de T5).
      * <p>
@@ -305,6 +307,12 @@ public final class ProductionPlanner {
         Optimisation.Result cleanedResult = null;
         for (int k = 0; k < levels.size(); k++) {
             Level level = levels.get(k);
+            if (k > 0 && cleaned.evaluate(level, cleanedResult) <= margin) {
+                // Même règle que la boucle principale : un niveau déjà nul n'est pas résolu, son objectif identiquement
+                // nul laisserait les niveaux précédents dériver jusqu'à leur limite (second avis de T5).
+                frozen.put(level, margin);
+                continue;
+            }
             cleaned = new LpModel(catalog, request, recipes, sources, free, frozen, excluded);
             cleanedResult = cleaned.minimise(level);
             if (!cleanedResult.getState().isOptimal()) {
