@@ -1,229 +1,154 @@
-# Spec — Robustesse de l'adaptateur `copilot-gamedata` (D-15, étape 1)
+# Spec — Étape 2 : enrichissement du domaine pour le solveur (D-15, étape 2)
 
-- Statut : **validée le 2026-11-21 — implémentée (B-01 à B-14), `mvnw verify` vert avec données réelles**
-- Branche : `fix/adapter-robustness`
-- Sources : D-15 (`CONTEXT.md`), revue Dylan Dog + second avis Opus du 2026-11-21
+- Statut : **validée le 2026-11-21**
+- Branche : `feat/domain-enrichment` (depuis `master` @ `f270c39`, PR #1 mergée)
+- Spec précédente : `.sixth-sense/specs/etape-1-robustesse.md`
+- Sources : `CONTEXT.md` (D-04 révisé, D-05 à D-07, D-09, D-10, D-15, R-04, R-05), hors-périmètres des addenda 1 à 3 de l'étape 1, relevé des données réelles du 2026-11-21
 
 ## Objectif
 
-Après un patch du jeu, un changement de format doit **faire échouer le chargement bruyamment**, avec une
-`GameDataFormatException` et un message qui situe le problème. Le chargement ne doit jamais produire un
-catalogue silencieusement incomplet ou faux. Le résultat du chargement doit aussi être **déterministe**.
+Donner au `GameCatalog` tout ce dont `copilot-solver` aura besoin et que l'étape 1 a identifié comme manquant. Il y a cinq manques :
 
-## Contraintes
+1. Savoir quels items sont des **ressources brutes** (D-09).
+2. Savoir quels items sont **sinkables** (D-04).
+3. Connaître la **puissance [min, max] de chaque recette** (D-10).
+4. Connaître les **schematics et leurs déblocages**, pour la progression (D-05 à D-07).
+5. Disposer de la **recette synthétique de l'eau** (D-09).
 
-- **Aucune API publique ne change** : `DocsCatalogLoader.load(...)` garde ses signatures, le domaine n'est pas modifié.
-- Toute erreur de format sort sous forme de `GameDataFormatException`, jamais `NumberFormatException`,
-  `IllegalArgumentException` ou une autre exception brute.
-- Le catalogue réel du jeu doit toujours se charger : `RealGameDataTest` passe avec `SATISFACTORY_DOCS_DIR`
-  pointant sur l'installation locale.
-- Les tests s'appuient sur du JSON construit en mémoire par le helper de test `Docs`, sans nouvelle fixture fichier.
+Le décodage des Docs.json passe d'abord à des **records Jackson**, pour absorber ces nouveaux champs sans multiplier les gardes écrites à la main.
 
-## Comportements et critères d'acceptation
+## Décisions prises (2026-11-21)
 
-Légende : ✅ implémenté et testé · ⬜ à faire
+| ID | Décision |
+|----|----------|
+| S2-1 | Le décodage se fait par **records Jackson**, un par classe du jeu. La validation de forme (champ requis, type, monde fermé) a lieu au décodage. Le mapping vers le domaine travaille sur des records déjà valides. |
+| S2-2 | **`Item.sinkable` = solide ET `mResourceSinkPoints` > 0.** Cette règle corrige la révision de D-04, qui disait « radioactif ⇒ non sinkable » : les données la contredisent, puisque l'uranium, les cellules et les barres de combustible ont des points. |
+| S2-3 | **`Recipe.alternate`** garde sa sémantique actuelle : la recette est débloquée par un schematic `EST_Alternate`, ce qui donne 109 recettes. En plus, la recette porte sa **provenance** : l'ensemble des schematics qui la débloquent. |
+| S2-4 | Un **Schematic** porte un id, un nom, un type (monde fermé de 8 valeurs), un palier, les recettes débloquées et un drapeau d'événement (FICSMAS). Les dépendances et les coûts sont reportés. |
 
-### Données absentes ou renommées
+## Relevé des données réelles (en-US.json, 2026-11-21)
 
-| # | Situation | Résultat attendu | État |
-|---|-----------|------------------|------|
-| B-01 | Aucune machine `FGBuildableManufacturer` / `…VariablePower`, par exemple parce que la classe native a été renommée | `GameDataFormatException` « No machine found… » | ✅ |
-| B-02 | Aucune recette retenue : `FGRecipe` absent, ou tous les `mProducedIn` hors machines | `GameDataFormatException` « No automated recipe found… » | ✅ |
-| B-03 | Un groupe dont la clé `Classes` est absente, renommée ou n'est pas un tableau | `GameDataFormatException` qui nomme le groupe | ✅ |
-| B-04 | Du contenu après le tableau JSON racine | `GameDataFormatException` (Jackson `FAIL_ON_TRAILING_TOKENS`) | ✅ |
+- **Ressources brutes** (`FGResourceDescriptor`, 13 au total) :
+  - liquides : pétrole, eau ;
+  - gaz : azote ;
+  - solides : fer, charbon, cuivre, calcaire, quartz, SAM, bauxite, or, soufre, uranium.
+- **Sinkable selon S2-2** :
+  - Les 14 fluides ont des points (eau : 5) mais **aucun n'est sinkable**.
+  - Les solides à 0 point ou sans le champ ne sont pas sinkables : déchets nucléaires et de plutonium, cellules et pastilles de plutonium, uranium non fissile, ficsonium et ses barres, power slugs et éclats, pièces de créatures, baies, noix, champignons, protéine alien, cartouches FICSMAS, WAT1 et WAT2.
+- **Puissance variable** :
+  - 3 machines à puissance variable : Hadron Collider, Converter et Quantum Encoder, toutes avec `mPowerConsumption = 0`.
+  - 43 recettes y sont produites. Elles ont toutes `mVariablePowerConsumptionConstant` et `Factor`, avec quatre paires de valeurs : (100, 300), (250, 500), (0, 2000), (500, 1000).
+  - Les recettes des machines **fixes** ont (0, 1). Il y a 2 anomalies, `Recipe_SpaceElevatorPart_10_C` (Blender) et `_11_C` (Manufacturer), qui ont (500, 1000) : ces valeurs sont **ignorées**, et c'est la puissance de la machine qui fait foi.
+- **Extracteur d'eau** : `FGBuildableWaterPump` contient 1 classe, `Build_WaterPump_C`. Elle consomme 20 MW, avec `mExtractCycleTime` = 1 s, `mItemsPerCycle` = 2000 L (soit 2 m³, donc **120 m³/min**) et `mAllowedResources` = `Desc_Water_C` uniquement.
+- **Schematics** (574 au total) :
+  - `mType` prend 8 valeurs : Custom 93, Tutorial 6, ResourceSink 173, MAM 120, Milestone 42, HardDrive 1, Customization 30, Alternate 109.
+  - `mTechTier` va de 0 à 9.
+  - `mRelevantEvents` vaut `(EV_Christmas)` sur 17 schematics et est vide sur les autres.
+  - Les entrées de `mUnlocks` relèvent de **23 classes**. Seules `BP_UnlockRecipe_C` (399) et `BP_UnlockBlueprints_C` (1) portent `mRecipes`.
+- **Déblocages** :
+  - Les 291 recettes automatisées sont **toutes** débloquées par au moins un schematic.
+  - 15 d'entre elles ne le sont que par un schematic FICSMAS (cannes en sucre, feux d'artifice, boules de Noël…).
+  - 109 sont débloquées par un schematic `EST_Alternate`.
+  - 110 sont nommées `Recipe_Alternate_*`, dont 4 débloquées par la MAM ou Custom. Par ailleurs, 3 recettes accompagnent un disque dur sans porter ce nom : Packaged/Unpackage Turbofuel et Pure Aluminum Ingot.
 
-Un catalogue sans items n'a pas de règle dédiée. Il échoue déjà, parce que toute recette référence alors un item inconnu.
+## Tranches
 
-### Doublons
+Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre compte : T1 conditionne le reste.
 
-| # | Situation | Résultat attendu | État |
-|---|-----------|------------------|------|
-| B-05 | Le même `ClassName` d'item est déclaré deux fois, dans le même groupe ou dans des groupes différents | `GameDataFormatException` « Item declared twice: X ». Avant, le premier gagnait sans bruit, et un fluide déclaré d'abord comme solide échappait au /1000. | ✅ |
-| B-10 | La même machine est listée deux fois dans `mProducedIn` | Tolérée, comptée une seule fois (`distinct`). Deux machines **différentes** restent une erreur. | ✅ |
+### T1 — Décodage par records, sans changement de comportement
 
-### Parsing des chaînes Unreal
+| # | Comportement |
+|---|--------------|
+| E-01 | Chaque classe lue est décodée vers un record : item, machine fixe, machine variable, recette, schematic, entrée de déblocage. Les champs requis selon le relevé sont déclarés requis, et un type inattendu (tableau ou objet à la place d'une chaîne) est rejeté par Jackson. |
+| E-02 | Les ~134 tests existants passent **sans modification de leurs assertions**, à l'exception du texte exact des messages d'erreur (voir E-03). On ne touche qu'au branchement des tests : décodage d'un côté, mapping de l'autre. |
+| E-03 | Une erreur de décodage reste une `GameDataFormatException`. Son message contient le **fichier** et le **chemin JSON** (par exemple `fr.json: [3].Classes[12].mDisplayName`), ce qui ferme la limite « erreur du fichier localisé non nommée » de l'étape 1. |
+| E-04 | La validation des classes requises se fait en dehors de `map()`. Les tests de mapping construisent leurs records directement, sans les substituts du helper `Docs`. Les tests de décodage continuent d'écrire du JSON. |
 
-| # | Situation | Résultat attendu | État |
-|---|-----------|------------------|------|
-| B-06 | `Amount` qui n'est pas un entier (`1.5`, `12abc`) | `GameDataFormatException`, au lieu de tronquer en 1 ou 12 | ✅ |
-| B-07 | Espacement de clé modifié (`ItemClass = "…"`) | `GameDataFormatException` « Parsed 0 of 1 ». Le compteur de clés est plus tolérant que l'extracteur, donc il détecte la variante. | ✅ |
-| B-08 | `Amount` hors de la plage d'un `long` | `GameDataFormatException` « Amount out of range », au lieu de `NumberFormatException` | ✅ |
-| B-09 | Liste de classes non vide qui ne contient aucun nom entre guillemets | `GameDataFormatException`. `""`, une chaîne blanche ou `()` restent une liste vide. | ✅ |
+### T2 — Ressources brutes et sinkable
 
-### Valeurs numériques et exceptions du domaine
+| # | Comportement |
+|---|--------------|
+| E-05 | `Item.rawResource` est vrai si et seulement si l'item vient de `FGResourceDescriptor` (13 dans les données réelles). `GameCatalog.rawResources()` les liste. |
+| E-06 | `Item.sinkable` = forme `SOLID` et `sinkPoints` > 0 (S2-2). |
+| E-07 | `CONTEXT.md` est corrigé : la révision de D-04 et le glossaire (« sinkable ») suivent S2-2, et D-09 renvoie à E-05. |
 
-| # | Situation | Résultat attendu | État |
-|---|-----------|------------------|------|
-| B-11 | `mResourceSinkPoints` présent mais non entier | `GameDataFormatException`. Absent, il vaut toujours 0. | ✅ |
-| B-12 | Le domaine rejette une donnée lue : `Amount=0`, `mProduct` vide, puissance `NaN`, sinkPoints négatif, machine ou recette en double dans `GameCatalog` | `GameDataFormatException` qui enveloppe l'`IllegalArgumentException` (la cause est conservée) et nomme la classe du jeu concernée quand elle est connue | ✅ |
+### T3 — Schematics et déblocages (implémentée)
 
-### Déterminisme
+| # | Comportement |
+|---|--------------|
+| E-08 | Le domaine gagne `SchematicId`, `SchematicType` (8 valeurs) et `Schematic` (id, nom, type, palier de 0 à 9, recettes débloquées, `event`). `GameCatalog` les indexe et vérifie que chaque recette débloquée existe dans le catalogue. Une recette manuelle débloquée n'est pas reprise. |
+| E-09 | **Monde fermé sur `mType`** : une valeur hors des 8 connues → `GameDataFormatException` qui nomme le schematic et la valeur. |
+| E-10 | **Monde fermé sur la `Class` des entrées de déblocage** : `BP_UnlockRecipe_C` et `BP_UnlockBlueprints_C` **exigent** `mRecipes`. Les 21 autres classes connues sont ignorées. Une classe inconnue → `GameDataFormatException`. |
+| E-11 | `Recipe.unlockedBy()` renvoie les schematics qui débloquent la recette (provenance, S2-3). `Recipe.alternate` = au moins un de ces schematics est de type `ALTERNATE`. |
+| E-12 | **Invariant de déblocage**, dans l'adaptateur : toute recette automatisée **lue du jeu** doit être débloquée par au moins un schematic, sinon `GameDataFormatException`. Les recettes synthétiques (T5) en sont exemptées. Cet invariant détecte une perte **partielle** des déblocages, ce que les gardes B-24 et B-24b de l'étape 1 ne font pas. Ces deux gardes restent en place. |
+| E-13 | `Schematic.event` est vrai si `mRelevantEvents` n'est pas vide (17 schematics FICSMAS). Le domaine ne filtre rien : c'est la progression (D-07) qui décidera de les exclure par défaut (R-04). |
 
-| # | Situation | Résultat attendu | État |
-|---|-----------|------------------|------|
-| B-13 | Ordre de `catalog.machines()` et de `catalog.items()` | Stable d'une exécution à l'autre. Machines : `FGBuildableManufacturer` puis `…VariablePower`, chacune dans l'ordre du fichier. Items : ordre du fichier. Implémentation : `List.of` au lieu de `Set.of`, `LinkedHashMap` au lieu de `HashMap`. | ✅ |
+### T3b — Schematics accordés par d'autres schematics (addendum, revue de T3, 2026-11-21 — implémenté)
 
-### Tests manquants sur du comportement existant
+- Statut : **validé le 2026-11-21**
+- Origine : second avis Opus sur T3, vérifié sur les données réelles. E-10 ignorait la classe `BP_UnlockSchematic_C`, alors qu'elle porte **130 liens** du type « ce schematic en accorde un autre », tous vers des schematics `EST_Custom` cachés.
+  - Exemple : `Schematic_9-1_C` (palier 9) accorde `Schematic_9-1-1_C`, qui porte les 19 recettes du Converter.
+  - Sans ces liens, cocher une milestone ne donne pas ses recettes cachées, et R-04 reste insoluble.
+- Décision : les accords entrent dans T3 avant son commit. La provenance reste stockée des deux côtés, et `GameCatalog` en vérifie la cohérence.
 
-Ces cas devraient passer au vert dès leur écriture. Ils verrouillent le comportement actuel contre une régression.
+| # | Comportement |
+|---|--------------|
+| E-21 | `BP_UnlockSchematic_C` forme une troisième famille de classes de déblocage, à côté des classes qui débloquent des recettes et des classes ignorées. Elle **exige** `mSchematics`, une liste Unreal. Sur les données réelles, les 44 entrées l'ont. |
+| E-22 | Monde fermé sur les cibles : chaque nom de `mSchematics` doit être un `ClassName` de `FGSchematic`, sinon `GameDataFormatException` qui nomme le schematic et la cible. |
+| E-23 | `Schematic.grantedSchematics` (`Set<SchematicId>`). `GameCatalog` vérifie que chaque cible existe. |
+| E-24 | `RealGameDataTest` vérifie trois choses : il y a 130 liens d'accord ; `Schematic_9-1_C` accorde `Schematic_9-1-1_C` ; ce dernier débloque les 19 recettes du Converter. |
 
-| # | Comportement verrouillé | État |
-|---|--------------------------|------|
-| B-14a | Une recette produite dans une machine `FGBuildableManufacturerVariablePower` est retenue | ✅ |
-| B-14b | Une recette listant deux machines différentes → `GameDataFormatException` | ✅ |
-| B-14c | Une recette qui référence un item inconnu → `GameDataFormatException` | ✅ |
-| B-14d | Une forme d'item inconnue (`RF_PLASMA`) → `GameDataFormatException` | ✅ |
-| B-14e | Un nom absent du fichier localisé → repli sur le nom anglais | ✅ |
-| B-14f | La conversion /1000 s'applique aussi aux gaz (`RF_GAS`), pas seulement aux liquides | ✅ |
+Notes de la revue de T3b (non bloquantes, pour la PR) :
+- les cibles en double dans `mSchematics` sont fusionnées sans bruit ;
+- un `mSchematics` porté par une classe qui n'accorde pas de schematics, ou un `mRecipes` porté par `BP_UnlockSchematic_C`, est ignoré. Aucun cas dans les données réelles.
 
-## Hors périmètre (renvoyé à l'étape 2, enrichissement du domaine, ou plus tard)
+Hors périmètre : calculer la fermeture transitive des accords et les « recettes disponibles » pour une progression. C'est le rôle de la couche progression (D-07), et le domaine fournit les données. Les schematics accordés au démarrage, comme `Schematic_StartingRecipes_C` qu'aucun schematic n'accorde, seront traités par la progression.
 
-- Tout changement du domaine : `Rate` -0.0 et cohérence `equals`/`compareTo`/`isCloseTo`, `Rate.TOLERANCE`, messages des NPE sur éléments null, overflow de `fromCycle`.
-- Les nouveaux attributs nécessaires au solveur : ressource brute, `sinkable`, puissance [min, max] par recette, provenance des déblocages, recette synthétique pour l'eau (D-04 révisé, D-05, D-09, D-10).
-- La tolérance de `Double.parseDouble` (suffixes `d`/`f`, hexadécimal) : comportement JDK documenté, impact négligeable.
-- Les noms d'affichage vides : on les garde tels quels.
-- Le signalement bruyant du skip de `RealGameDataTest` en CI : il n'y a pas encore de CI.
+### T4 — Puissance par recette (implémentée)
 
-## Vérification de fin
+| # | Comportement |
+|---|--------------|
+| E-14 | `Recipe.power()` renvoie un `PowerRange(minMW, maxMW)`, avec `average()` = (min + max) / 2. Le domaine valide : valeurs finies, ≥ 0, min ≤ max. |
+| E-15 | Pour une machine fixe, l'intervalle vaut [puissance de la machine, puissance de la machine], et les champs variables de la recette sont ignorés (cas des 2 anomalies du relevé). |
+| E-16 | Pour une machine variable, l'intervalle vaut [constant, constant + factor], et ces deux champs sont **requis**. `Machine.powerMW` reste la puissance nominale du jeu (0 pour ces machines). |
 
-1. `./mvnw verify` : toute la suite passe.
-2. `RealGameDataTest` lancé avec `SATISFACTORY_DOCS_DIR` sur l'installation locale passe, et il est **exécuté**, pas skippé, d'après le rapport surefire.
-3. Chaque comportement ⬜ passe par son propre cycle RED → GREEN, sauf B-14, qui verrouille du comportement existant (voir plus haut).
+### T5 — Recette synthétique de l'eau (implémentée)
 
----
-
-# Addendum 1 — Pertes silencieuses restantes (revue du 2026-11-21)
-
-- Statut : **validé le 2026-11-21 — implémenté (B-15 à B-20), `mvnw verify` vert avec données réelles**
-- Origine : second avis Opus sur le commit `37a5e2e` (constats 1 et 2, Importants) et constats mineurs des deux passes.
-
-## Problème
-
-Les gardes B-01/B-02 sont **globales**. Si une seule classe native disparaît, ou si un champ change de type, le
-chargement réussit avec un catalogue incomplet ou faux :
-
-- Renommer `FGBuildableManufacturerVariablePower` fait disparaître 3 machines et leurs recettes, mais il reste 8 machines, donc rien ne se déclenche.
-- Un nom inconnu dans `mProducedIn` est traité comme un établi manuel, et la recette disparaît sans erreur.
-- Avec Jackson, `asText("")` renvoie `""` quand le champ est devenu un tableau ou un objet. Si `mIngredients` change de type, toutes les recettes perdent leurs ingrédients sans erreur, et le vérificateur D-16 ne le voit pas, puisqu'il relit le même catalogue.
-
-## Relevé sur les données réelles (en-US.json, 2026-11-21)
-
-- Classes natives lues : `FGRecipe` (872), `FGSchematic` (574), `FGItemDescriptor` (122), `FGResourceDescriptor` (13), `FGBuildableManufacturer` (8), `FGBuildableManufacturerVariablePower` (3).
-- Noms qui ne sont pas des machines dans `mProducedIn` : `BP_BuildGun_C`, `FGBuildGun`, `BP_WorkBenchComponent_C`,
-  `BP_WorkshopComponent_C`, `FGBuildableAutomatedWorkBench`, `Build_AutomatedWorkBench_C`. Il n'y en a pas d'autres.
-- `mIngredients` est une chaîne JSON dans les 872 recettes.
-
-## Comportements
-
-| # | Situation | Résultat attendu |
-|---|-----------|------------------|
-| B-15 | Une des **classes natives requises** est absente ou n'a aucune classe. Liste : `FGRecipe`, `FGSchematic`, `FGItemDescriptor`, `FGResourceDescriptor`, `FGBuildableManufacturer`, `FGBuildableManufacturerVariablePower` | `GameDataFormatException` qui nomme la classe manquante. Cette règle remplace la garde globale B-01 sur les machines (B-02 sur les recettes automatisées reste) et couvre aussi un `FGSchematic` renommé. |
-| B-16 | `mProducedIn` contient un nom qui n'est ni une machine connue ni l'un des 6 noms non automatisés relevés ci-dessus (une liste fixe, écrite dans le code) | `GameDataFormatException` qui nomme la recette et le nom inconnu. Une recette qui ne liste **que** des noms non automatisés reste ignorée, comme aujourd'hui. |
-| B-17 | Un champ texte lu par l'adaptateur (`ClassName`, `mDisplayName`, `mForm`, `mIngredients`, `mProduct`, `mProducedIn`, `mManufactoringDuration`, `mPowerConsumption`, `mResourceSinkPoints`, `mType`, `mRecipes`) est présent mais n'est pas une chaîne JSON | `GameDataFormatException` qui nomme la classe et le champ. Absent : on garde la règle actuelle de chaque champ (vide ou valeur par défaut). |
-| B-18 | `parseItemAmounts` reçoit une entrée non vide, autre que `()`, qui ne contient aucune clé `ItemClass` (ex. `"None"`, clé renommée) | `GameDataFormatException`, symétrique de B-09. |
-| B-19 | Message d'un refus de `GameCatalog` | Le préfixe ne doit plus être doublé (« Inconsistent catalog: Inconsistent catalog: … »). |
-| B-20 | Trous de tests relevés par la revue | Tests ajoutés : `Classes` non tableau (`{}`, chaîne) ; `""`, `()` et une chaîne blanche restent vides pour les deux parseurs ; `mResourceSinkPoints` absent → 0 ; doublon d'item **dans un même groupe** ; espace ou CRLF après le tableau racine accepté ; nom du groupe présent dans le message B-03. |
-
-## Choix d'implémentation pour B-17
-
-Accesseurs typés `requiredText(node, field)` et `optionalText(node, field, défaut)`, utilisés à chaque lecture.
-L'alternative est de lier chaque classe native à un record avec Jackson (`@JsonCreator`, `required = true`).
-Ce serait plus systématique, mais cela réécrit le loader. Ce choix est **renvoyé à la spec de l'étape 2**,
-qui ajoute une dizaine de champs.
-
-## Hors périmètre de l'addendum (renvoyé à la spec de l'étape 2)
-
-- Agréger toutes les erreurs du chargement au lieu de s'arrêter à la première.
-- Garder la classe native d'origine des machines (fixe ou variable, pour D-10) et des items (`FGResourceDescriptor`, pour D-09).
-- Corriger la fixture `Docs.machine()`, qui donne 4 MW aux machines à puissance variable.
-- Réécrire le helper `Docs` en builder sur `ObjectNode`.
-- Prévoir un parseur de listes d'énumérations non quotées (`mAllowedResourceForms: "(RF_SOLID)"`), distinct de `parseClassNames`.
-- Classer les classes natives supplémentaires qui portent des items à `mForm` (munitions, équipements, véhicules…) : elles ne sont pas requises par B-15.
+| # | Comportement |
+|---|--------------|
+| E-17 | `FGBuildableWaterPump` devient une classe native requise. `Build_WaterPump_C` devient une `Machine` fixe (« Water Extractor », 20 MW). |
+| E-18 | Le loader génère une recette synthétique `Synthetic_WaterExtraction_C`. Elle produit `Desc_Water_C`, avec mItemsPerCycle / 1000 m³ par cycle de `mExtractCycleTime` s, soit 120 m³/min avec les données réelles. Elle est produite dans `Build_WaterPump_C`, sans ingrédient, non alternative, avec la puissance [20, 20]. **Révisé (revue de T3)** : sa provenance est celle de l'extracteur. `unlockedBy` = les schematics qui débloquent la recette de construction de l'extracteur (`Schematic_3-1_C` dans les données réelles), et ces schematics la listent aussi dans `unlockedRecipes`, pour la cohérence vérifiée par `GameCatalog`. Elle est construite **après** les gardes E-12, B-24 et B-24b, ou exclue d'elles, puisqu'elle ne vient pas du jeu. **Règle pour trouver la recette de construction (décision du 2026-11-21)** : la recette `FGRecipe` dont `mProduct` contient le descripteur du bâtiment, c'est-à-dire `Build_X_C` → `Desc_X_C` selon la convention du jeu (réel : `Recipe_WaterPump_C`, fabriquée au build gun). Si aucune recette ne correspond, ou plusieurs, ou si aucun schematic ne la débloque, c'est une `GameDataFormatException`. `synthetic` est un booléen de `Recipe`, et le domaine refuse qu'une recette soit à la fois synthétique et alternative. |
+| E-19 | Si `mAllowedResources` ne vaut pas exactement `Desc_Water_C`, c'est une `GameDataFormatException` : un patch qui rendrait l'extracteur multi-ressource doit être vu. |
+| E-20 | La recette synthétique est **marquée comme telle** (`Recipe.synthetic()`), pour que l'affichage et la progression puissent la reconnaître. |
 
 ## Vérification de fin
 
-La même que pour l'étape 1 : `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté** sur l'installation locale et passe.
+- `./mvnw verify` est vert.
+- `RealGameDataTest` est **exécuté** et vérifie en plus :
+  - 13 ressources brutes ;
+  - aucun fluide sinkable ;
+  - 109 alternatives ;
+  - les 43 recettes à puissance variable ont un intervalle non dégénéré (max > min) ;
+  - l'eau synthétique donne 120 m³/min ;
+  - toutes les recettes automatisées lues du jeu sont débloquées ;
+  - 574 schematics.
+- `CLAUDE.md` est mis à jour : décodage par records, nouveaux attributs, fin de la mention « Variable-power machines currently have powerMW = 0… not modeled yet ».
+- Revue de code, commit sur `feat/domain-enrichment`, puis PR, conformément à `CLAUDE.md`.
 
----
+## Hors périmètre
 
-# Addendum 2 — Champs absents et déblocages (revue du 2026-11-21, addendum 1 non commité)
+- **Le preset « tout jusqu'au palier N » et la progression elle-même** (D-07). Ils appartiennent à la couche progression ou solveur. Le domaine fournit seulement le palier, le type et le drapeau `event`.
+- Les **dépendances** entre schematics et les **coûts** (S2-4).
+- L'extraction des minerais, du pétrole et des gaz (foreuses, puits, fracking) : ce sont des sources sans coût selon D-09. L'extraction réelle viendra de la sauvegarde (D-08).
+- `copilot-savegame`, `copilot-solver`, la table des maxima de la carte (D-08b).
+- La puissance réelle en sous-cadençage (exposant ≈ 1,32, voir D-11) : c'est l'affaire du solveur.
+- Le message redondant `GameCatalog: Inconsistent catalog: […]`, sauf si T3 touche ce code de toute façon.
 
-- Statut : **validé le 2026-11-21 — implémenté (B-21 à B-26), `mvnw verify` vert avec données réelles**
-- Origine : revue de l'addendum 1. Constat Important d'Opus (un champ absent est lu comme `""`) et constat Important de la chasse (`mUnlocks` non typé).
-- **Écart reconnu** : l'addendum 1 prévoyait deux accesseurs, `requiredText` et `optionalText`. L'implémentation n'en a qu'un, `text()`, qui renvoie `""` pour un champ absent. C'était conforme à la ligne B-17 du tableau, mais pas au choix de conception validé. C'est cet écart qui laisse passer le renommage d'un champ.
+## Notes de revue de T1 pour les tranches suivantes (à valider en abordant chaque tranche)
 
-## Problème
-
-- Si un patch **renomme un champ**, par exemple `mIngredients`, `text()` lit `""` et les 291 recettes se chargent sans ingrédient. `RealGameDataTest` passe quand même. Même effet pour `mDisplayName` (noms vides), `mType` (alternatives perdues) et `mProducedIn` (recettes perdues une à une).
-- Si `mUnlocks` devient une chaîne ou `null`, il n'y a rien à parcourir, et les 109 schematics d'alternative ne marquent plus aucune recette. Si `mRecipes` est renommé, ou si la valeur `EST_Alternate` change, l'effet est le même.
-
-## Relevé sur les données réelles (en-US.json, 2026-11-21)
-
-| Classes | Champs lus | Présence |
-|---------|-----------|----------|
-| Items (`mForm` ≠ `RF_INVALID`, 195) | `ClassName`, `mDisplayName` | 195/195 |
-| | `mResourceSinkPoints` | **191/195**, donc optionnel |
-| Machines (11) | `ClassName`, `mDisplayName`, `mPowerConsumption` | 11/11 |
-| Recettes (872) | `ClassName`, `mDisplayName`, `mIngredients`, `mProduct`, `mProducedIn`, `mManufactoringDuration` | 872/872 |
-| Schematics (574) | `ClassName`, `mType`, `mUnlocks` | 574/574. `mUnlocks` est toujours un tableau d'objets. |
-| Entrées de `mUnlocks` (672) | `mRecipes` | **400/672**, donc optionnel : cela dépend du type de déblocage |
-| Schematics `EST_Alternate` | — | 109, dont 107 ont au moins un `mRecipes` |
-
-## Comportements
-
-| # | Situation | Résultat attendu |
-|---|-----------|------------------|
-| B-21 | Un champ **requis** est absent. Les champs requis sont tous ceux du relevé, sauf `mResourceSinkPoints` et `mRecipes`, et sauf `mForm`, dont l'absence veut simplement dire « ce n'est pas un item ». Pour un item `RF_INVALID`, seuls ses champs à lui sont requis. | `GameDataFormatException` qui nomme la classe et le champ. |
-| B-22 | Un champ **optionnel** est absent : `mResourceSinkPoints`, `mRecipes` dans une entrée de déblocage, `mDisplayName` dans le fichier **localisé** | Comportement actuel : 0, liste vide, repli sur le nom anglais. |
-| B-23 | `mUnlocks` est présent mais n'est pas un tableau, ou l'une de ses entrées n'est pas un objet | `GameDataFormatException` qui nomme le schematic. |
-| B-24 | Le fichier contient des schematics `EST_Alternate`, mais aucune recette du catalogue n'est marquée alternative | `GameDataFormatException`. Cette garde globale rattrape `mRecipes` renommé ou une structure de déblocage changée. **Elle ne voit pas une valeur `EST_Alternate` renommée** : c'est B-24b (addendum 3) qui couvre ce cas. |
-| B-25 | Dans `DocsFile`, `NativeClass` n'est pas une chaîne, ou une entrée de `Classes` n'est pas un objet | `GameDataFormatException` qui nomme le groupe ou sa position. |
-| B-26 | Tests | Une variante « **champ supprimé** » du test paramétré B-17 pour chaque champ requis, plus un cas pour chacun de B-22 à B-25. |
-
-## Choix d'implémentation
-
-Deux accesseurs sur le loader :
-- `requiredText(node, field)` lève une erreur si le champ est absent ou n'est pas une chaîne ;
-- `optionalText(node, field)` renvoie `""` si le champ est absent et lève une erreur s'il n'est pas une chaîne.
-
-`text()` disparaît. Un accesseur `objects(node, field)` lit `mUnlocks` comme un tableau d'objets. `CLAUDE.md` sera corrigé : la phrase « Every text field is read through `text()` » deviendra exacte avec ces nouveaux noms.
-
-## Hors périmètre (renvoyé à la spec de l'étape 2)
-
-- **Monde fermé sur `mType`** (8 valeurs réelles : ResourceSink, MAM, Alternate, Custom, Milestone, Customization, Tutorial, HardDrive) et sur la **classe des entrées de déblocage** (23 classes réelles). Une fois ce monde fermé en place, `mRecipes` pourra devenir requis pour les classes qui débloquent des recettes.
-- **Invariant de déblocage** : toute recette automatisée doit être débloquée par au moins un schematic. C'est vrai aujourd'hui dans les données réelles.
-- Ce que veut dire « alternative » : débloquée par disque dur, ou nommée `Recipe_Alternate_*` ? 4 recettes `Recipe_Alternate_*` sont débloquées par la MAM ou un schematic Custom.
-- Sortir la validation des classes requises de `map()` pour que les tests de mapping se passent de substituts, et réécrire le helper `Docs` en builder.
-- Des invariants globaux sur les données réelles dans `RealGameDataTest`, par exemple au plus une recette automatisée sans ingrédient.
-- Le message redondant `GameCatalog: Inconsistent catalog: […]` : il vient du domaine, qui ne change pas à cette étape.
-- Une mauvaise valeur dans un fichier localisé fait échouer tout le chargement (choix « fail loud » assumé). Un fichier localisé vide retombe sur l'anglais en silence.
-
-## Vérification de fin
-
-`./mvnw verify` est vert. `RealGameDataTest` est **exécuté** sur l'installation locale et passe. Ensuite : revue de code, commit sur `fix/adapter-robustness`, puis **PR GitHub** conformément à `CLAUDE.md`. C'est toi qui pousses et merges.
-
----
-
-# Addendum 3 — Suites de la revue de l'addendum 2 (2026-11-21)
-
-- Statut : **validé le 2026-11-21 — implémenté (B-24b, B-27 à B-29), `mvnw verify` vert avec données réelles**
-- Origine : second avis Opus sur l'addendum 2, plus les faiblesses de tests relevées par la chasse. Choix faits le 2026-11-21 : second signal pour B-24, plus les trois correctifs mineurs.
-- **Écart reconnu** : B-24 affirme attraper une « nouvelle valeur de `mType` ». C'est faux tel qu'implémenté. Si `EST_Alternate` est renommé, aucun schematic n'est « déclaré », la garde ne se déclenche jamais, et on obtient 0 alternative sans aucune erreur.
-
-## Comportements
-
-| # | Situation | Résultat attendu |
-|---|-----------|------------------|
-| B-24b | Le catalogue contient des recettes automatisées nommées `Recipe_Alternate_*`, mais aucune n'est marquée alternative, par exemple parce que la valeur `EST_Alternate` a été renommée | `GameDataFormatException`. Ce signal ne dépend ni de `mType` ni de `mUnlocks` et complète B-24. La Javadoc et la ligne B-24 sont corrigées pour dire ce que chaque signal couvre. |
-| B-27 | Une erreur de format est levée en lisant un fichier (`DocsFile.read`), qu'il s'agisse du fichier de structure ou du fichier localisé | Le message contient le chemin du fichier, et la cause d'origine est conservée. |
-| B-28 | `mRecipes` d'une entrée de déblocage, dans **n'importe quel** schematic (pas seulement `EST_Alternate`), n'est pas une chaîne ou ne se parse pas | `GameDataFormatException`. Les recettes débloquées sont lues pour tous les schematics, et les alternatives en sont un filtre. Le littéral `EST_Alternate` n'apparaît plus qu'à un seul endroit. |
-| B-29 | Tests renforcés | (a) La variante « champ supprimé » est appliquée **par sorte de classe** (items, machines, recettes, schematics) : le champ est retiré d'un seul groupe, pour que `ClassName` et `mDisplayName` soient vérifiés sur les machines et les recettes. (b) Les tests B-25 vérifient le nom ou la position du groupe dans le message. |
-
-## Hors périmètre (renvoyé à la spec de l'étape 2)
-
-- Le **binding Jackson vers des records**, avec propriétés requises, sous-types sur la `Class` des déblocages et chemin JSON dans les erreurs. C'est une alternative aux accesseurs écrits à la main. À trancher **avant** de concevoir le builder `Docs`, qui deviendrait inutile si le décodage passe à des records.
-- Le reste des points déjà listés dans le hors-périmètre de l'addendum 2.
-
-## Vérification de fin
-
-`./mvnw verify` est vert. `RealGameDataTest` est exécuté et passe. Ensuite : revue de code, commit, puis PR.
+- **T2** : `DocsItem` ne porte pas sa classe native. E-05 aura besoin de savoir quels items viennent de `FGResourceDescriptor`, via un composant hors JSON ou un ensemble `rawResourceNames` dans `DecodedDocs`. Il faudrait aussi une garde globale contre un `mResourceSinkPoints` renommé (« aucun solide n'a de points » = changement de format), sans quoi `sinkable` deviendrait faux partout sans bruit.
+- **T3** : le décodeur écarte les recettes manuelles sans en garder trace. Le mapping ne peut donc pas distinguer un déblocage qui pointe vers une recette manuelle (légitime) d'un déblocage qui pointe vers une recette inexistante. Il faut ajouter à `DecodedDocs` les noms des recettes manuelles, pour fermer le monde des cibles de déblocage. Le monde fermé sur la `Class` des entrées de déblocage se fait par un champ `Class` requis dans `DocsUnlock`, validé dans le décodeur. Pas de `@JsonTypeInfo`.
+- **T4** : la vérification « champs de puissance variable requis » se fait dans le décodeur, après la lecture de `Header`, en lui passant séparément les noms des machines variables.
+- **T5 (revue de T2)** : les **sources libres** du solveur sont les ressources brutes **qui ne sont produites par aucune recette synthétique**, c'est-à-dire toutes sauf l'eau. Il faut une requête `GameCatalog` pour les obtenir, fondée sur `Recipe.synthetic()` (E-20). R-07 (« chaque ressource brute figure dans la table des maxima de la carte ») porte sur cet ensemble, pas sur `rawResources()`, puisque l'eau n'a pas de maximum de carte.
+- **T5 (revue de T4)** : E-18 ne dit pas **comment trouver** la recette de construction de l'extracteur. Les recettes manuelles sont écartées sans que leur `mProduct` soit lu, et ce produit est `Desc_WaterPump_C`, un descripteur de bâtiment, pas `Build_WaterPump_C`. Il faut une règle explicite et une garde : aucun schematic trouvé ⇒ `GameDataFormatException`, sans quoi l'eau deviendrait inatteignable en silence. Second point : ajouter un booléen `synthetic` à côté d'`alternate` crée deux booléens positionnels voisins faciles à inverser, et autorise l'état invalide synthétique + alternative. À trancher en abordant T5.
+- **T5** : l'extracteur d'eau a son propre record (par exemple `DocsWaterPump`) dans `DecodedDocs`, séparé de `fixedMachines`.

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -20,7 +21,16 @@ class RecipeTest {
                 RecipeId.of("Recipe_Plastic_C"), "Plastic", MachineId.of("Build_OilRefinery_C"), 6.0,
                 List.of(new ItemAmount(CRUDE_OIL, 3)),
                 List.of(new ItemAmount(PLASTIC, 2), new ItemAmount(HEAVY_OIL_RESIDUE, 1)),
-                false);
+                false, Set.of(), new PowerRange(30, 30), false);
+    }
+
+    @Test
+    void rejects_a_recipe_that_is_both_synthetic_and_alternate() {
+        // Une recette synthétique n'existe pas dans le jeu : aucun disque dur ne peut la débloquer (E-20).
+        assertThatIllegalArgumentException().isThrownBy(() -> new Recipe(RecipeId.of("Synthetic_WaterExtraction_C"), "Water",
+                        MachineId.of("Build_WaterPump_C"), 1, List.of(), List.of(new ItemAmount(CRUDE_OIL, 2)), true, Set.of(),
+                        new PowerRange(20, 20), true))
+                .withMessageContaining("synthetic");
     }
 
     @Test
@@ -52,7 +62,7 @@ class RecipeTest {
     @Test
     void is_immutable_even_if_the_source_list_changes() {
         List<ItemAmount> products = new ArrayList<>(List.of(new ItemAmount(PLASTIC, 2)));
-        Recipe recipe = new Recipe(RecipeId.of("R"), "R", MachineId.of("M"), 6, List.of(), products, false);
+        Recipe recipe = new Recipe(RecipeId.of("R"), "R", MachineId.of("M"), 6, List.of(), products, false, Set.of(), new PowerRange(30, 30), false);
 
         products.clear();
 
@@ -63,7 +73,7 @@ class RecipeTest {
     void allows_recipes_without_ingredients() {
         // Il en existe une dans le jeu (Converter)
         Recipe recipe = new Recipe(RecipeId.of("R"), "R", MachineId.of("M"), 6, List.of(),
-                List.of(new ItemAmount(PLASTIC, 1)), false);
+                List.of(new ItemAmount(PLASTIC, 1)), false, Set.of(), new PowerRange(30, 30), false);
 
         assertThat(recipe.ingredientRates()).isEmpty();
     }
@@ -71,7 +81,7 @@ class RecipeTest {
     @Test
     void rejects_a_recipe_without_products() {
         assertThatIllegalArgumentException().isThrownBy(() ->
-                new Recipe(RecipeId.of("R"), "R", MachineId.of("M"), 6, List.of(), List.of(), false));
+                new Recipe(RecipeId.of("R"), "R", MachineId.of("M"), 6, List.of(), List.of(), false, Set.of(), new PowerRange(30, 30), false));
     }
 
     @Test
