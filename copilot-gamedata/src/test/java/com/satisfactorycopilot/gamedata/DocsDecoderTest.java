@@ -2,6 +2,7 @@ package com.satisfactorycopilot.gamedata;
 
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.SchematicType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,7 +94,8 @@ class DocsDecoderTest {
                 List.of(),
                 List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),
                         List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_M_C"), "2.000000")),
-                List.of());
+                List.of(new DecodedDocs.DecodedSchematic("Schematic_A_C", "A", SchematicType.MILESTONE, 1, "",
+                        List.of("Recipe_B_C"), List.of())));
 
         GameCatalog catalog = DocsCatalogLoader.map(decoded, Map.of());
 

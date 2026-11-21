@@ -1,8 +1,13 @@
 package com.satisfactorycopilot.domain;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.satisfactorycopilot.domain.RecipeTest.CRUDE_OIL;
 import static com.satisfactorycopilot.domain.RecipeTest.HEAVY_OIL_RESIDUE;
@@ -22,7 +27,7 @@ class GameCatalogTest {
 
     @Test
     void indexes_recipes_by_every_item_they_produce() {
-        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()));
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of());
 
         assertThat(catalog.recipesProducing(PLASTIC)).extracting(Recipe::id)
                 .containsExactly(RecipeId.of("Recipe_Plastic_C"));
@@ -33,14 +38,14 @@ class GameCatalogTest {
     @Test
     void lists_raw_resources_only() {
         // Le pétrole est produit par aucune recette ici, mais c'est l'attribut qui compte (D-09), pas le graphe.
-        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()));
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of());
 
         assertThat(catalog.rawResources()).extracting(Item::id).containsExactly(CRUDE_OIL);
     }
 
     @Test
     void resolves_references_by_id() {
-        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()));
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of());
 
         assertThat(catalog.item(PLASTIC)).map(Item::sinkPoints).hasValue(75);
         assertThat(catalog.machine(REFINERY.id())).hasValue(REFINERY);
@@ -52,27 +57,77 @@ class GameCatalogTest {
         List<Item> withoutResidue = ITEMS.subList(0, 2);
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new GameCatalog(withoutResidue, List.of(REFINERY), List.of(RecipeTest.plastic())))
+                .isThrownBy(() -> new GameCatalog(withoutResidue, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of()))
                 .withMessageContaining("unknown item Desc_HeavyOilResidue_C");
     }
 
     @Test
     void refuses_a_recipe_referencing_an_unknown_machine() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new GameCatalog(ITEMS, List.of(), List.of(RecipeTest.plastic())))
+                .isThrownBy(() -> new GameCatalog(ITEMS, List.of(), List.of(RecipeTest.plastic()), List.of()))
                 .withMessageContaining("unknown machine Build_OilRefinery_C");
     }
 
     @Test
     void refuses_duplicate_ids() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new GameCatalog(ITEMS, List.of(REFINERY, REFINERY), List.of()))
+                .isThrownBy(() -> new GameCatalog(ITEMS, List.of(REFINERY, REFINERY), List.of(), List.of()))
                 .withMessageContaining("Duplicate machine");
+    }
+
+    // --- Provenance des recettes (étape 2, T3) : cohérente dans les deux sens ---
+
+    static final SchematicId HARD_DRIVE = SchematicId.of("Schematic_Alt_C");
+    static final SchematicId MILESTONE = SchematicId.of("Schematic_5-1_C");
+    static final RecipeId PLASTIC_RECIPE = RecipeId.of("Recipe_Plastic_C");
+
+    static Recipe plasticUnlockedBy(boolean alternate, SchematicId... unlockedBy) {
+        Recipe p = RecipeTest.plastic();
+        return new Recipe(p.id(), p.name(), p.machine(), p.cycleSeconds(), p.ingredients(), p.products(),
+                alternate, Set.of(unlockedBy));
+    }
+
+    static Schematic schematic(SchematicId id, SchematicType type, RecipeId... unlocks) {
+        return new Schematic(id, id.value(), type, 1, Set.of(unlocks), Set.of(), false);
+    }
+
+    @Test
+    void accepts_a_consistent_provenance() {
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(plasticUnlockedBy(true, HARD_DRIVE, MILESTONE)),
+                List.of(schematic(HARD_DRIVE, SchematicType.ALTERNATE, PLASTIC_RECIPE), schematic(MILESTONE, SchematicType.MILESTONE, PLASTIC_RECIPE)));
+
+        assertThat(catalog.schematic(HARD_DRIVE)).map(Schematic::type).hasValue(SchematicType.ALTERNATE);
+    }
+
+    static Stream<Arguments> inconsistent_provenances() {
+        return Stream.of(
+                Arguments.of("unknown schematic", plasticUnlockedBy(false, MILESTONE), List.of(), "unknown schematic"),
+                Arguments.of("schematic does not list the recipe", plasticUnlockedBy(false, MILESTONE),
+                        List.of(schematic(MILESTONE, SchematicType.MILESTONE)), "does not unlock"),
+                Arguments.of("recipe does not list the schematic", plasticUnlockedBy(false),
+                        List.of(schematic(MILESTONE, SchematicType.MILESTONE, PLASTIC_RECIPE)), "unlockedBy"),
+                Arguments.of("schematic unlocks an unknown recipe", plasticUnlockedBy(false),
+                        List.of(schematic(MILESTONE, SchematicType.MILESTONE, RecipeId.of("Recipe_Ghost_C"))), "unknown recipe"),
+                Arguments.of("alternate without hard drive", plasticUnlockedBy(true, MILESTONE),
+                        List.of(schematic(MILESTONE, SchematicType.MILESTONE, PLASTIC_RECIPE)), "alternate"),
+                Arguments.of("hard drive but not alternate", plasticUnlockedBy(false, HARD_DRIVE),
+                        List.of(schematic(HARD_DRIVE, SchematicType.ALTERNATE, PLASTIC_RECIPE)), "alternate"),
+                Arguments.of("grants an unknown schematic", plasticUnlockedBy(false, MILESTONE),
+                        List.of(new Schematic(MILESTONE, "M", SchematicType.MILESTONE, 5, Set.of(PLASTIC_RECIPE),
+                                Set.of(SchematicId.of("Schematic_Ghost_C")), false)), "grants unknown schematic"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("inconsistent_provenances")
+    void refuses_an_inconsistent_provenance(String label, Recipe recipe, List<Schematic> schematics, String expected) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new GameCatalog(ITEMS, List.of(REFINERY), List.of(recipe), schematics))
+                .withMessageContaining(expected);
     }
 
     @Test
     void exposes_read_only_collections() {
-        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()));
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of());
 
         assertThat(catalog.items()).hasSize(3);
         assertThatThrownBy(() -> catalog.items().clear())

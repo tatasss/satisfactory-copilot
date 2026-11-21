@@ -9,12 +9,14 @@ import com.satisfactorycopilot.domain.Machine;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +34,6 @@ import java.util.stream.Stream;
  * machine, recettes alternatives déclarées via les schematics.
  */
 public final class DocsCatalogLoader {
-
-    /** Type ({@code mType}) des schematics de disque dur qui débloquent les alternatives. */
-    static final String ALTERNATE_SCHEMATIC_TYPE = "EST_Alternate";
 
     /** Préfixe de nom des recettes alternatives dans le jeu ; second signal de B-24b, indépendant des schematics. */
     static final String ALTERNATE_RECIPE_PREFIX = "Recipe_Alternate_";
@@ -75,15 +74,18 @@ public final class DocsCatalogLoader {
                 .map(m -> machine(m, localizedNames))
                 .toList();
         Set<MachineId> machineIds = machines.stream().map(Machine::id).collect(Collectors.toSet());
-        Set<String> alternates = alternateRecipeClassNames(docs.schematics());
+        Map<String, List<DecodedDocs.DecodedSchematic>> unlockers = unlockers(docs.schematics());
 
         List<Recipe> recipes = new ArrayList<>();
         for (DecodedDocs.DecodedRecipe recipe : docs.automatedRecipes()) {
-            recipes.add(rejectedByDomain(recipe.className(), () -> toRecipe(recipe, items, machineIds, alternates, localizedNames)));
+            recipes.add(rejectedByDomain(recipe.className(), () -> toRecipe(recipe, items, machineIds, unlockers, localizedNames)));
         }
         List<Recipe> automated = requireNonEmpty(recipes, "automated recipe");
         requireAlternatesWhenDeclared(docs.schematics(), automated);
-        return rejectedByDomain("GameCatalog", () -> new GameCatalog(items.values(), machines, automated));
+        requireEveryRecipeUnlocked(automated);
+        Set<RecipeId> automatedIds = automated.stream().map(Recipe::id).collect(Collectors.toSet());
+        List<Schematic> schematics = docs.schematics().stream().map(s -> schematic(s, automatedIds, localizedNames)).toList();
+        return rejectedByDomain("GameCatalog", () -> new GameCatalog(items.values(), machines, automated, schematics));
     }
 
     /**
@@ -121,30 +123,33 @@ public final class DocsCatalogLoader {
                 parseDouble(raw.className(), "mPowerConsumption", raw.powerConsumption())));
     }
 
-    /** Les recettes alternatives sont celles débloquées par un schematic de type EST_Alternate (disques durs). */
-    private static Set<String> alternateRecipeClassNames(List<DecodedDocs.DecodedSchematic> schematics) {
-        return unlockingSchematicTypes(schematics).entrySet().stream()
-                .filter(entry -> entry.getValue().contains(ALTERNATE_SCHEMATIC_TYPE))
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toSet());
+    /**
+     * Pour chaque recette débloquée, les schematics qui la débloquent (provenance, E-11). Lu pour <em>tous</em> les
+     * schematics (B-28) : un format cassé doit se voir partout, et la progression (D-05) a besoin de tous les déblocages.
+     */
+    private static Map<String, List<DecodedDocs.DecodedSchematic>> unlockers(List<DecodedDocs.DecodedSchematic> schematics) {
+        Map<String, List<DecodedDocs.DecodedSchematic>> unlockers = new HashMap<>();
+        for (DecodedDocs.DecodedSchematic schematic : schematics) {
+            schematic.unlockedRecipes().forEach(recipe -> unlockers.computeIfAbsent(recipe, k -> new ArrayList<>()).add(schematic));
+        }
+        return unlockers;
     }
 
-    /**
-     * Pour chaque recette débloquée, les types ({@code mType}) des schematics qui la débloquent. Lu pour
-     * <em>tous</em> les schematics (B-28) : un format cassé doit se voir partout.
-     */
-    private static Map<String, Set<String>> unlockingSchematicTypes(List<DecodedDocs.DecodedSchematic> schematics) {
-        Map<String, Set<String>> types = new HashMap<>();
-        for (DecodedDocs.DecodedSchematic schematic : schematics) {
-            schematic.unlockedRecipes()
-                    .forEach(recipe -> types.computeIfAbsent(recipe, k -> new HashSet<>()).add(schematic.type()));
-        }
-        return types;
+    /** Les recettes manuelles et cosmétiques débloquées ne sont pas au catalogue : seules les automatisées sont reprises. */
+    private static Schematic schematic(DecodedDocs.DecodedSchematic raw, Set<RecipeId> automated, Map<String, String> names) {
+        Set<RecipeId> unlocked = raw.unlockedRecipes().stream().map(RecipeId::of).filter(automated::contains)
+                .collect(Collectors.toSet());
+        return rejectedByDomain(raw.className(), () -> new Schematic(SchematicId.of(raw.className()),
+                name(raw.className(), raw.displayName(), names), raw.type(),
+                raw.techTier(), unlocked,
+                raw.grantedSchematics().stream().map(SchematicId::of).collect(Collectors.toSet()),
+                !raw.relevantEvents().isBlank()));
     }
 
     private static Recipe toRecipe(DecodedDocs.DecodedRecipe raw, Map<ItemId, Item> items, Set<MachineId> machineIds,
-                                   Set<String> alternates, Map<String, String> names) {
+                                   Map<String, List<DecodedDocs.DecodedSchematic>> unlockers, Map<String, String> names) {
         String className = raw.className();
+        List<DecodedDocs.DecodedSchematic> by = unlockers.getOrDefault(className, List.of());
         // Les bâtiments inconnus et les recettes manuelles ont déjà été écartés au décodage (B-16).
         List<MachineId> producedIn = raw.producedIn().stream()
                 .map(MachineId::of)
@@ -161,7 +166,9 @@ public final class DocsCatalogLoader {
                 parseDouble(className, "mManufactoringDuration", raw.manufacturingDuration()),
                 amounts(raw.ingredients(), items, className),
                 amounts(raw.product(), items, className),
-                alternates.contains(className));
+                // Alternative = débloquée par un disque dur (S2-3), et la provenance complète est conservée.
+                by.stream().anyMatch(sch -> sch.type() == SchematicType.ALTERNATE),
+                by.stream().map(sch -> SchematicId.of(sch.className())).collect(Collectors.toSet()));
     }
 
     private static List<ItemAmount> amounts(List<RawItemAmount> raw, Map<ItemId, Item> items, String recipe) {
@@ -233,7 +240,7 @@ public final class DocsCatalogLoader {
         if (recipes.stream().anyMatch(Recipe::alternate)) {
             return;
         }
-        if (schematics.stream().anyMatch(s -> ALTERNATE_SCHEMATIC_TYPE.equals(s.type()))) {
+        if (schematics.stream().anyMatch(s -> s.type() == SchematicType.ALTERNATE)) {
             throw new GameDataFormatException("EST_Alternate schematics exist but no automated recipe is alternate: "
                     + "has the unlock format (mUnlocks / mRecipes) changed?");
         }
@@ -253,6 +260,19 @@ public final class DocsCatalogLoader {
         if (solids && items.stream().noneMatch(i -> i.form() == ItemForm.SOLID && i.sinkPoints() > 0)) {
             throw new GameDataFormatException("Solid items exist but none has sink points: "
                     + "has mResourceSinkPoints been renamed?");
+        }
+    }
+
+    /**
+     * Invariant de déblocage (E-12) : toute recette automatisée lue du jeu est débloquée par au moins un schematic
+     * (vrai pour les 291 recettes réelles). Détecte une perte <em>partielle</em> des déblocages, que les gardes
+     * globales B-24/B-24b ne voient pas.
+     */
+    private static void requireEveryRecipeUnlocked(List<Recipe> recipes) {
+        List<RecipeId> orphans = recipes.stream().filter(r -> r.unlockedBy().isEmpty()).map(Recipe::id).toList();
+        if (!orphans.isEmpty()) {
+            throw new GameDataFormatException("Automated recipes unlocked by no schematic: " + orphans
+                    + ": has the unlock format changed?");
         }
     }
 

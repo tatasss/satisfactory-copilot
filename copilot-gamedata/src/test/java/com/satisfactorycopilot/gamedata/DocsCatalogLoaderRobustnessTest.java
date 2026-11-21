@@ -4,6 +4,8 @@ import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -13,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.satisfactorycopilot.gamedata.Docs.amounts;
@@ -38,7 +41,7 @@ class DocsCatalogLoaderRobustnessTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"FGRecipe", "FGSchematic", "FGItemDescriptor", "FGResourceDescriptor",
-            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower"})
+            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower", "FGCustomizationRecipe"})
     void fails_when_a_required_native_class_is_missing_for_example_after_a_rename(String nativeClass) {
         String[] renamed = Arrays.stream(Docs.complete())
                 .map(g -> g.replace("FactoryGame." + nativeClass + "'", "FactoryGame." + nativeClass + "Renamed'"))
@@ -83,8 +86,8 @@ class DocsCatalogLoaderRobustnessTest {
     }
 
     /** Schematic d'alternative réaliste, pour que mType et mRecipes soient réellement lus. */
-    static final String ALTERNATE_SCHEMATIC = group("FGSchematic", "{\"ClassName\":\"Schematic_Alt_C\",\"mType\":\"EST_Alternate\","
-            + "\"mUnlocks\":[{\"mRecipes\":\"(\\\"/Game/Recipes/Recipe_B.Recipe_B_C'\\\")\"}]}");
+    static final String ALTERNATE_SCHEMATIC = group("FGSchematic",
+            Docs.schematic("Schematic_Alt_C", "EST_Alternate", Docs.recipeUnlock("Recipe_B_C")));
 
     @ParameterizedTest
     @ValueSource(strings = {"ClassName", "mDisplayName", "mForm", "mIngredients", "mProduct", "mProducedIn",
@@ -121,7 +124,8 @@ class DocsCatalogLoaderRobustnessTest {
     @ValueSource(strings = {"\"mUnlocks\":\"(x)\",", "\"mUnlocks\":null,", "\"mUnlocks\":{},", "\"mUnlocks\":[\"x\"],", ""})
     void rejects_unlocks_that_are_not_an_array_of_objects_or_are_missing(String unlocks) {
         // Sinon le parcours ne voit rien et aucune recette n'est marquée alternative, sans bruit (B-23).
-        String schematic = group("FGSchematic", "{" + unlocks + "\"ClassName\":\"Schematic_Alt_C\",\"mType\":\"EST_Alternate\"}");
+        String schematic = group("FGSchematic", "{" + unlocks + "\"ClassName\":\"Schematic_Alt_C\",\"mDisplayName\":\"Alt\","
+                + "\"mType\":\"EST_Alternate\",\"mTechTier\":\"1\",\"mRelevantEvents\":\"\"}");
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
                 .isInstanceOf(GameDataFormatException.class)
@@ -131,9 +135,10 @@ class DocsCatalogLoaderRobustnessTest {
 
     @Test
     void fails_when_alternate_schematics_exist_but_no_recipe_ends_up_alternate() {
-        // Garde globale (B-24) : mRecipes renommé ou structure d'unlock changée. Une valeur EST_Alternate
-        // renommée n'est PAS vue ici : c'est le second signal B-24b (test suivant).
-        String renamedRecipes = ALTERNATE_SCHEMATIC.replace("\"mRecipes\"", "\"mRecipesRenamed\"");
+        // Garde globale (B-24). mRecipes renommé est attrapé plus tôt par le monde fermé des déblocages (E-10) ; reste
+        // le cas des déblocages de disque dur reclassés dans une classe CONNUE sans recettes. Une valeur EST_Alternate
+        // remplacée par un autre type connu n'est PAS vue ici : c'est le second signal B-24b (test suivant).
+        String renamedRecipes = ALTERNATE_SCHEMATIC.replace("\"Class\":\"BP_UnlockRecipe_C\"", "\"Class\":\"BP_UnlockInfoOnly_C\"");
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], renamedRecipes)))
                 .isInstanceOf(GameDataFormatException.class)
@@ -141,9 +146,10 @@ class DocsCatalogLoaderRobustnessTest {
     }
 
     @Test
-    void fails_when_alternate_named_recipes_exist_but_none_is_alternate_for_example_after_an_mtype_rename() {
-        // Second signal (B-24b) : si EST_Alternate est renommé, B-24 ne voit aucun schematic « déclaré ».
-        String renamedType = ALTERNATE_SCHEMATIC.replace("EST_Alternate", "EST_HardDriveAlternate")
+    void fails_when_alternate_named_recipes_exist_but_none_is_alternate_for_example_after_a_type_change() {
+        // Second signal (B-24b). Une valeur de mType inconnue est attrapée plus tôt par le monde fermé (E-09) ; reste
+        // le cas d'un autre type CONNU : les disques durs reclassés, B-24 ne voit alors aucun schematic « déclaré ».
+        String renamedType = ALTERNATE_SCHEMATIC.replace("EST_Alternate", "EST_HardDrive")
                 .replace("Recipe_B.Recipe_B_C", "Recipe_Alternate_B.Recipe_Alternate_B_C");
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1],
@@ -157,8 +163,8 @@ class DocsCatalogLoaderRobustnessTest {
     @CsvSource(delimiter = '|', value = {"[] | mRecipes is not a string", "\"(/Game/Recipes/Recipe_B.Recipe_B_C)\" | No class name found"})
     void rejects_a_broken_recipe_list_in_any_schematic_not_only_alternates(String recipes, String expected) {
         // B-28 : l'étape 2 lira les déblocages de tous les schematics ; un format cassé doit se voir partout.
-        String milestone = group("FGSchematic", "{\"ClassName\":\"Schematic_Milestone_C\",\"mType\":\"EST_Milestone\","
-                + "\"mUnlocks\":[{\"mRecipes\":" + recipes + "}]}");
+        String milestone = group("FGSchematic", Docs.schematic("Schematic_Milestone_C", "EST_Milestone",
+                "{\"Class\":\"BP_UnlockRecipe_C\",\"mRecipes\":" + recipes + "}"));
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], milestone)))
                 .isInstanceOf(GameDataFormatException.class)
@@ -212,6 +218,123 @@ class DocsCatalogLoaderRobustnessTest {
                 group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1000"), amounts("Desc_B_C", "1000"), "Build_M_C")));
 
         assertThat(catalog.items()).noneMatch(Item::sinkable);
+    }
+
+    // --- Étape 2, T3 : mondes fermés des schematics ---
+
+    @Test
+    void rejects_an_unknown_schematic_type_and_names_the_schematic() {
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_New_C", "EST_Seasonal")))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("FGSchematic[0] Schematic_New_C.mType")
+                .hasMessageContaining("EST_Seasonal");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "{\"Class\":\"BP_UnlockFuture_C\"}                    | mUnlocks[0].Class is not a known unlock class: BP_UnlockFuture_C",
+            "{\"Class\":\"BP_UnlockRecipe_C\"}                    | mUnlocks[0].mRecipes is missing",
+            "{\"Class\":\"BP_UnlockBlueprints_C\",\"mOther\":\"x\"} | mUnlocks[0].mRecipes is missing"})
+    void rejects_unknown_unlock_classes_and_recipe_unlocks_without_recipes(String unlock, String expected) {
+        // Monde fermé sur la Class des déblocages (E-10) : 23 classes connues, 2 portent des recettes.
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", unlock.strip())))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C." + expected.strip());
+    }
+
+    @Test
+    void rejects_an_unlock_targeting_a_recipe_that_does_not_exist() {
+        // Monde fermé des cibles : sans lui, un chemin de recette changé par un patch serait ignoré en silence.
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C", "Recipe_Ghost_C"))))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C.mUnlocks[0].mRecipes")
+                .hasMessageContaining("Recipe_Ghost_C");
+    }
+
+    @Test
+    void accepts_unlocks_targeting_manual_and_customization_recipes_but_keeps_only_automated_ones() {
+        // Relevé réel : 106 cibles sont des FGCustomizationRecipe (matériaux, cosmétiques), d'autres des recettes manuelles.
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGRecipe", recipe("Recipe_Wall_C", "", "", "BP_BuildGun_C")),
+                group("FGCustomizationRecipe", "{\"ClassName\":\"Recipe_Material_Glass_C\"}"),
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone",
+                        Docs.recipeUnlock("Recipe_B_C", "Recipe_Wall_C", "Recipe_Material_Glass_C")))));
+
+        assertThat(catalog.schematic(SchematicId.of("Schematic_A_C"))).map(Schematic::unlockedRecipes)
+                .hasValue(Set.of(RecipeId.of("Recipe_B_C")));
+    }
+
+    @Test
+    void fails_when_an_automated_recipe_is_unlocked_by_no_schematic() {
+        // Invariant de déblocage (E-12) : détecte une perte PARTIELLE des déblocages, ce que B-24/B-24b ne font pas.
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1],
+                group("FGRecipe",
+                        recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"),
+                        recipe("Recipe_Orphan_C", amounts("Desc_A_C", "2"), amounts("Desc_B_C", "1"), "Build_M_C")),
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C"))))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Recipe_Orphan_C")
+                .hasMessageContaining("unlocked by no schematic");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EV_Christmas", "(christmas)", "(EV_Christmas", "Christmas"})
+    void rejects_relevant_events_outside_the_unreal_enum_list_format(String events) {
+        String schematic = Docs.schematic("Schematic_A_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C"))
+                .replace("\"mRelevantEvents\":\"\"", "\"mRelevantEvents\":\"" + events + "\"");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", schematic))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C.mRelevantEvents");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"'' | false", "(EV_Christmas) | true", "(EV_Christmas,EV_Spring) | true"})
+    void flags_event_schematics(String events, boolean expected) {
+        String schematic = Docs.schematic("Schematic_A_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C"))
+                .replace("\"mRelevantEvents\":\"\"", "\"mRelevantEvents\":\"" + events + "\"");
+
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", schematic)));
+
+        assertThat(catalog.schematic(SchematicId.of("Schematic_A_C"))).map(Schematic::event).hasValue(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1.5", "-1", "", "99999999999"})
+    void rejects_a_tech_tier_that_is_not_a_non_negative_integer(String tier) {
+        String schematic = Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C"))
+                .replace("\"mTechTier\":\"1\"", "\"mTechTier\":\"" + tier + "\"");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", schematic))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C.mTechTier");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "{\"Class\":\"BP_UnlockSchematic_C\"} | mUnlocks[1].mSchematics is missing",
+            "{\"Class\":\"BP_UnlockSchematic_C\",\"mSchematics\":\"(\\\"/Game/Schematics/Schematic_Ghost.Schematic_Ghost_C'\\\")\"} | mUnlocks[1].mSchematics targets unknown schematics [Schematic_Ghost_C]"})
+    void rejects_schematic_grants_without_targets_or_with_unknown_targets(String unlock, String expected) {
+        // T3b : monde fermé sur les accords (E-21, E-22), situé dans le décodeur.
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C"), unlock.strip())))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("FGSchematic[0] Schematic_A_C." + expected.strip());
+    }
+
+    @Test
+    void accepts_an_empty_grant_list() {
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C"),
+                        "{\"Class\":\"BP_UnlockSchematic_C\",\"mSchematics\":\"()\"}"))));
+
+        assertThat(catalog.schematic(SchematicId.of("Schematic_A_C"))).map(Schematic::grantedSchematics).hasValue(Set.of());
     }
 
     @Test

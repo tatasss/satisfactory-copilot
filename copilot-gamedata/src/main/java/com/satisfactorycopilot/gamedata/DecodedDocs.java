@@ -1,5 +1,7 @@
 package com.satisfactorycopilot.gamedata;
 
+import com.satisfactorycopilot.domain.SchematicType;
+
 import java.util.List;
 import java.util.Set;
 
@@ -48,11 +50,16 @@ record DecodedDocs(
         }
     }
 
-    /** Schematic : son type ({@code mType}) et les recettes que ses déblocages listent. */
-    record DecodedSchematic(String type, List<String> unlockedRecipes) {
+    /**
+     * Schematic : champs bruts du jeu, plus les recettes que ses déblocages listent (automatisées, manuelles ou
+     * cosmétiques : le tri se fait au mapping).
+     */
+    record DecodedSchematic(String className, String displayName, SchematicType type, int techTier, String relevantEvents,
+                            List<String> unlockedRecipes, List<String> grantedSchematics) {
 
         DecodedSchematic {
             unlockedRecipes = List.copyOf(unlockedRecipes);
+            grantedSchematics = List.copyOf(grantedSchematics);
         }
     }
 }

@@ -72,7 +72,7 @@ Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre co
 | E-06 | `Item.sinkable` = forme `SOLID` et `sinkPoints` > 0 (S2-2). |
 | E-07 | `CONTEXT.md` est corrigé : la révision de D-04 et le glossaire (« sinkable ») suivent S2-2, et D-09 renvoie à E-05. |
 
-### T3 — Schematics et déblocages
+### T3 — Schematics et déblocages (implémentée)
 
 | # | Comportement |
 |---|--------------|
@@ -82,6 +82,27 @@ Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre co
 | E-11 | `Recipe.unlockedBy()` renvoie les schematics qui débloquent la recette (provenance, S2-3). `Recipe.alternate` = au moins un de ces schematics est de type `ALTERNATE`. |
 | E-12 | **Invariant de déblocage**, dans l'adaptateur : toute recette automatisée **lue du jeu** doit être débloquée par au moins un schematic, sinon `GameDataFormatException`. Les recettes synthétiques (T5) en sont exemptées. Cet invariant détecte une perte **partielle** des déblocages, ce que les gardes B-24 et B-24b de l'étape 1 ne font pas. Ces deux gardes restent en place. |
 | E-13 | `Schematic.event` est vrai si `mRelevantEvents` n'est pas vide (17 schematics FICSMAS). Le domaine ne filtre rien : c'est la progression (D-07) qui décidera de les exclure par défaut (R-04). |
+
+### T3b — Schematics accordés par d'autres schematics (addendum, revue de T3, 2026-11-21 — implémenté)
+
+- Statut : **validé le 2026-11-21**
+- Origine : second avis Opus sur T3, vérifié sur les données réelles. E-10 ignorait la classe `BP_UnlockSchematic_C`, alors qu'elle porte **130 liens** du type « ce schematic en accorde un autre », tous vers des schematics `EST_Custom` cachés.
+  - Exemple : `Schematic_9-1_C` (palier 9) accorde `Schematic_9-1-1_C`, qui porte les 19 recettes du Converter.
+  - Sans ces liens, cocher une milestone ne donne pas ses recettes cachées, et R-04 reste insoluble.
+- Décision : les accords entrent dans T3 avant son commit. La provenance reste stockée des deux côtés, et `GameCatalog` en vérifie la cohérence.
+
+| # | Comportement |
+|---|--------------|
+| E-21 | `BP_UnlockSchematic_C` forme une troisième famille de classes de déblocage, à côté des classes qui débloquent des recettes et des classes ignorées. Elle **exige** `mSchematics`, une liste Unreal. Sur les données réelles, les 44 entrées l'ont. |
+| E-22 | Monde fermé sur les cibles : chaque nom de `mSchematics` doit être un `ClassName` de `FGSchematic`, sinon `GameDataFormatException` qui nomme le schematic et la cible. |
+| E-23 | `Schematic.grantedSchematics` (`Set<SchematicId>`). `GameCatalog` vérifie que chaque cible existe. |
+| E-24 | `RealGameDataTest` vérifie trois choses : il y a 130 liens d'accord ; `Schematic_9-1_C` accorde `Schematic_9-1-1_C` ; ce dernier débloque les 19 recettes du Converter. |
+
+Notes de la revue de T3b (non bloquantes, pour la PR) :
+- les cibles en double dans `mSchematics` sont fusionnées sans bruit ;
+- un `mSchematics` porté par une classe qui n'accorde pas de schematics, ou un `mRecipes` porté par `BP_UnlockSchematic_C`, est ignoré. Aucun cas dans les données réelles.
+
+Hors périmètre : calculer la fermeture transitive des accords et les « recettes disponibles » pour une progression. C'est le rôle de la couche progression (D-07), et le domaine fournit les données. Les schematics accordés au démarrage, comme `Schematic_StartingRecipes_C` qu'aucun schematic n'accorde, seront traités par la progression.
 
 ### T4 — Puissance par recette
 
@@ -96,7 +117,7 @@ Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre co
 | # | Comportement |
 |---|--------------|
 | E-17 | `FGBuildableWaterPump` devient une classe native requise. `Build_WaterPump_C` devient une `Machine` fixe (« Water Extractor », 20 MW). |
-| E-18 | Le loader génère une recette synthétique `Synthetic_WaterExtraction_C`. Elle produit `Desc_Water_C`, avec mItemsPerCycle / 1000 m³ par cycle de `mExtractCycleTime` s, soit 120 m³/min avec les données réelles. Elle est produite dans `Build_WaterPump_C`, sans ingrédient, non alternative, sans provenance (`unlockedBy` vide), avec la puissance [20, 20]. |
+| E-18 | Le loader génère une recette synthétique `Synthetic_WaterExtraction_C`. Elle produit `Desc_Water_C`, avec mItemsPerCycle / 1000 m³ par cycle de `mExtractCycleTime` s, soit 120 m³/min avec les données réelles. Elle est produite dans `Build_WaterPump_C`, sans ingrédient, non alternative, avec la puissance [20, 20]. **Révisé (revue de T3)** : sa provenance est celle de l'extracteur. `unlockedBy` = les schematics qui débloquent la recette de construction de l'extracteur (`Schematic_3-1_C` dans les données réelles), et ces schematics la listent aussi dans `unlockedRecipes`, pour la cohérence vérifiée par `GameCatalog`. Elle est construite **après** les gardes E-12, B-24 et B-24b, ou exclue d'elles, puisqu'elle ne vient pas du jeu. |
 | E-19 | Si `mAllowedResources` ne vaut pas exactement `Desc_Water_C`, c'est une `GameDataFormatException` : un patch qui rendrait l'extracteur multi-ressource doit être vu. |
 | E-20 | La recette synthétique est **marquée comme telle** (`Recipe.synthetic()`), pour que l'affichage et la progression puissent la reconnaître. |
 

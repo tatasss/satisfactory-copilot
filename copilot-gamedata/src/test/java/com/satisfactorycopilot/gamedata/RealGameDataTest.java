@@ -4,6 +4,10 @@ import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -43,5 +47,28 @@ class RealGameDataTest {
                 .allMatch(id -> catalog.item(ItemId.of(id)).orElseThrow().sinkable());
         assertThat(Stream.of("Desc_NuclearWaste_C", "Desc_PlutoniumWaste_C", "Desc_Ficsonium_C", "Desc_Crystal_C"))
                 .noneMatch(id -> catalog.item(ItemId.of(id)).orElseThrow().sinkable());
+
+        // Étape 2, T3 : schematics et déblocages, relevés du 21/11/2026 (à ajuster après une mise à jour du jeu).
+        assertThat(catalog.schematics()).hasSize(574);
+        assertThat(catalog.recipes()).hasSize(291).allMatch(r -> !r.unlockedBy().isEmpty());
+        assertThat(catalog.recipes().stream().filter(Recipe::alternate).count()).isEqualTo(109);
+        assertThat(catalog.schematics().stream().filter(Schematic::event).count()).isEqualTo(17);
+        assertThat(catalog.recipes().stream().filter(r -> r.unlockedBy().stream()
+                .allMatch(id -> catalog.schematic(id).orElseThrow().event())).count()).isEqualTo(15);
+        assertThat(catalog.schematic(SchematicId.of("Schematic_5-1_C"))).hasValueSatisfying(s -> {
+            assertThat(s.type()).isEqualTo(SchematicType.MILESTONE);
+            assertThat(s.tier()).isEqualTo(5);
+            assertThat(s.unlockedRecipes()).contains(RecipeId.of("Recipe_Plastic_C"));
+        });
+
+        // Étape 2, T3b : schematics accordés par d'autres schematics.
+        assertThat(catalog.schematics().stream().mapToInt(s -> s.grantedSchematics().size()).sum()).isEqualTo(130);
+        assertThat(catalog.schematic(SchematicId.of("Schematic_9-1_C"))).map(Schematic::grantedSchematics)
+                .hasValueSatisfying(granted -> assertThat(granted).contains(SchematicId.of("Schematic_9-1-1_C")));
+        assertThat(catalog.schematic(SchematicId.of("Schematic_9-1-1_C"))).hasValueSatisfying(converter -> {
+            assertThat(converter.type()).isEqualTo(SchematicType.CUSTOM);
+            assertThat(converter.unlockedRecipes()).hasSize(19)
+                    .allMatch(id -> catalog.recipe(id).orElseThrow().machine().value().equals("Build_Converter_C"));
+        });
     }
 }

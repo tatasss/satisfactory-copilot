@@ -3,6 +3,7 @@ package com.satisfactorycopilot.domain;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Recette de production automatisée, à 100 % d'horloge.
@@ -13,6 +14,9 @@ import java.util.Optional;
  * Le calcul du débit de base vit ici car c'est une propriété intrinsèque de la recette.
  * Tout ce qui relève de l'optimisation (nombre de machines, overclock, choix de recettes)
  * appartient au solveur.
+ *
+ * @param alternate  débloquée par un schematic {@link SchematicType#ALTERNATE} (disque dur)
+ * @param unlockedBy schematics qui débloquent la recette (provenance, S2-3) ; vide pour une recette synthétique
  */
 public record Recipe(
         RecipeId id,
@@ -21,7 +25,8 @@ public record Recipe(
         double cycleSeconds,
         List<ItemAmount> ingredients,
         List<ItemAmount> products,
-        boolean alternate) {
+        boolean alternate,
+        Set<SchematicId> unlockedBy) {
 
     public Recipe {
         Objects.requireNonNull(id, "id");
@@ -32,6 +37,7 @@ public record Recipe(
         }
         ingredients = List.copyOf(Objects.requireNonNull(ingredients, "ingredients"));
         products = List.copyOf(Objects.requireNonNull(products, "products"));
+        unlockedBy = Set.copyOf(Objects.requireNonNull(unlockedBy, "unlockedBy"));
         if (products.isEmpty()) {
             throw new IllegalArgumentException("recipe " + id + " must produce at least one item");
         }

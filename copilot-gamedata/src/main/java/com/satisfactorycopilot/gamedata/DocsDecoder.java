@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import com.satisfactorycopilot.domain.SchematicType;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Décode les classes d'un Docs.json vers des records ({@link DocsItem}, {@link DocsRecipe}…) et valide leur
@@ -32,13 +34,15 @@ final class DocsDecoder {
     static final String FIXED_MACHINES = "FGBuildableManufacturer";
     static final String VARIABLE_MACHINES = "FGBuildableManufacturerVariablePower";
     static final String RAW_RESOURCES = "FGResourceDescriptor";
+    static final String CUSTOMIZATION_RECIPES = "FGCustomizationRecipe";
 
     /**
      * Classes natives dont l'absence (renommage par un patch) rendrait le catalogue silencieusement incomplet.
      * Une garde globale ne suffit pas : perdre une seule de ces classes laisserait un catalogue non vide (B-15).
      */
     static final List<String> REQUIRED_NATIVE_CLASSES = List.of(
-            "FGRecipe", "FGSchematic", "FGItemDescriptor", RAW_RESOURCES, FIXED_MACHINES, VARIABLE_MACHINES);
+            "FGRecipe", "FGSchematic", "FGItemDescriptor", RAW_RESOURCES, FIXED_MACHINES, VARIABLE_MACHINES,
+            CUSTOMIZATION_RECIPES); // 106 cibles de déblocage réelles sont cosmétiques (T3)
 
     /**
      * Bâtiments non automatisés pouvant figurer dans {@code mProducedIn} (établis, build gun), relevés sur les
@@ -50,6 +54,37 @@ final class DocsDecoder {
             "FGBuildableAutomatedWorkBench", "Build_AutomatedWorkBench_C");
 
     private static final String NON_ITEM_FORM = "RF_INVALID";
+
+    /**
+     * Monde fermé sur la classe des entrées de déblocage (E-10), relevé du 2026-11-21. Celles-ci débloquent des
+     * recettes et exigent {@code mRecipes} ; les autres sont ignorées ; toute classe inconnue est une erreur.
+     */
+    static final Set<String> RECIPE_UNLOCK_CLASSES = Set.of("BP_UnlockRecipe_C", "BP_UnlockBlueprints_C");
+
+    /** Classe de déblocage qui accorde d'autres schematics (T3b, 44 entrées réelles, 130 liens). */
+    static final String SCHEMATIC_UNLOCK_CLASS = "BP_UnlockSchematic_C";
+
+    static final Set<String> OTHER_UNLOCK_CLASSES = Set.of(
+            "BP_UnlockScannableResource_C", "BP_UnlockEmote_C", "BP_UnlockArmEquipmentSlot_C", "BP_UnlockInventorySlot_C",
+            "BP_UnlockItemDescriptor_C", "FGUnlockTape", "BP_UnlockInfoOnly_C",
+            "BP_UnlockCustomizer_C", "BP_UnlockScannableObject_C", "BP_UnlockGiveItem_C", "BP_UnlockCheckmark_C",
+            "FGUnlockCustomization", "BP_UnlockBuildOverclock_C", "BP_UnlockCircuitDaisyChaining_C",
+            "BP_UnlockBuildProductionBoost_C", "BP_UnlockCentralStorageUploadSpeed_C", "BP_UnlockCentralStorageItemLimit_C",
+            "BP_UnlockCentralStorageUploadSlots_C", "BP_UnlockMap_C", "BP_UnlockBuildEfficiency_C");
+
+    /** {@code mRelevantEvents} : vide, ou liste Unreal d'énumérations {@code (EV_Christmas,…)} (E-13). */
+    private static final Pattern EVENT_LIST = Pattern.compile("|\\(EV_\\w+(,EV_\\w+)*\\)");
+
+    /** Monde fermé sur {@code mType} (E-09) : les 8 types du jeu au 2026-11-21. Tout autre type est une erreur. */
+    static final Map<String, SchematicType> SCHEMATIC_TYPES = Map.of(
+            "EST_Milestone", SchematicType.MILESTONE,
+            "EST_MAM", SchematicType.MAM,
+            "EST_Alternate", SchematicType.ALTERNATE,
+            "EST_Custom", SchematicType.CUSTOM,
+            "EST_Tutorial", SchematicType.TUTORIAL,
+            "EST_ResourceSink", SchematicType.RESOURCE_SINK,
+            "EST_Customization", SchematicType.CUSTOMIZATION,
+            "EST_HardDrive", SchematicType.HARD_DRIVE);
 
     /** Le jeu écrit tous ses scalaires en chaînes : un nombre ou un booléen JSON est un changement de format. */
     private static final ObjectMapper MAPPER = strictMapper();
@@ -67,7 +102,10 @@ final class DocsDecoder {
         Set<String> machineNames = new HashSet<>();
         fixed.forEach(m -> machineNames.add(m.className()));
         variable.forEach(m -> machineNames.add(m.className()));
-        return new DecodedDocs(items, rawResourceNames, fixed, variable, automatedRecipes(docs, machineNames), schematics(docs));
+        Set<String> knownRecipes = new HashSet<>();
+        List<DecodedDocs.DecodedRecipe> automated = automatedRecipes(docs, machineNames, knownRecipes);
+        bindAll(docs, CUSTOMIZATION_RECIPES, DocsCustomizationRecipe.class).forEach(c -> knownRecipes.add(c.className()));
+        return new DecodedDocs(items, rawResourceNames, fixed, variable, automated, schematics(docs, knownRecipes));
     }
 
     /** Noms affichés d'un fichier localisé (ex. fr.json), par {@code ClassName}. */
@@ -136,12 +174,14 @@ final class DocsDecoder {
      * Recettes produites dans une machine. {@code mProducedIn} est lu en premier : une recette uniquement manuelle
      * est écartée sans exiger le reste ; un bâtiment inconnu est une erreur (monde fermé, B-16).
      */
-    private static List<DecodedDocs.DecodedRecipe> automatedRecipes(DocsFile docs, Set<String> machineNames) {
+    private static List<DecodedDocs.DecodedRecipe> automatedRecipes(DocsFile docs, Set<String> machineNames,
+                                                                    Set<String> allRecipeNames) {
         List<DecodedDocs.DecodedRecipe> recipes = new ArrayList<>();
         List<JsonNode> classes = docs.classes("FGRecipe");
         for (int index = 0; index < classes.size(); index++) {
             Location at = new Location(docs, "FGRecipe", index, classes.get(index));
             DocsRecipe.Header header = at.bind(DocsRecipe.Header.class);
+            allRecipeNames.add(header.className()); // automatisée ou manuelle : cible de déblocage légitime
             List<String> buildings = at.parseField("mProducedIn", () -> UnrealStructParser.parseClassNames(header.producedIn()));
             List<String> unknown = buildings.stream()
                     .filter(b -> !machineNames.contains(b) && !NON_AUTOMATED_BUILDINGS.contains(b))
@@ -161,19 +201,67 @@ final class DocsDecoder {
         return recipes;
     }
 
-    private static List<DecodedDocs.DecodedSchematic> schematics(DocsFile docs) {
+    /**
+     * @param knownRecipes recettes automatisées, manuelles et cosmétiques : seules cibles de déblocage admises (monde
+     *                     fermé, T3), sans quoi un chemin de recette changé par un patch serait ignoré en silence
+     */
+    private static List<DecodedDocs.DecodedSchematic> schematics(DocsFile docs, Set<String> knownRecipes) {
         List<DecodedDocs.DecodedSchematic> schematics = new ArrayList<>();
         List<JsonNode> classes = docs.classes("FGSchematic");
+        // Premier passage : un accord peut viser un schematic déclaré plus loin dans le fichier (T3b).
+        List<Location> locations = new ArrayList<>();
+        List<DocsSchematic> raws = new ArrayList<>();
         for (int index = 0; index < classes.size(); index++) {
             Location at = new Location(docs, "FGSchematic", index, classes.get(index));
-            DocsSchematic raw = at.bind(DocsSchematic.class);
+            locations.add(at);
+            raws.add(at.bind(DocsSchematic.class));
+        }
+        Set<String> knownSchematics = new HashSet<>();
+        raws.forEach(r -> knownSchematics.add(r.className()));
+        for (int index = 0; index < raws.size(); index++) {
+            Location at = locations.get(index);
+            DocsSchematic raw = raws.get(index);
             List<String> recipes = new ArrayList<>();
+            List<String> granted = new ArrayList<>();
             for (int i = 0; i < raw.unlocks().size(); i++) {
-                String unlockRecipes = raw.unlocks().get(i).recipes();
-                recipes.addAll(at.parseField("mUnlocks[" + i + "].mRecipes",
-                        () -> UnrealStructParser.parseClassNames(unlockRecipes == null ? "" : unlockRecipes)));
+                DocsUnlock unlock = raw.unlocks().get(i);
+                String path = "mUnlocks[" + i + "]";
+                if (RECIPE_UNLOCK_CLASSES.contains(unlock.unlockClass())) {
+                    if (unlock.recipes() == null) {
+                        throw at.fieldError(path + ".mRecipes is missing: has the game data format changed?");
+                    }
+                    List<String> targets = at.parseField(path + ".mRecipes", () -> UnrealStructParser.parseClassNames(unlock.recipes()));
+                    List<String> unknown = targets.stream().filter(t -> !knownRecipes.contains(t)).toList();
+                    if (!unknown.isEmpty()) {
+                        throw at.fieldError(path + ".mRecipes targets unknown recipes " + unknown);
+                    }
+                    recipes.addAll(targets);
+                } else if (SCHEMATIC_UNLOCK_CLASS.equals(unlock.unlockClass())) {
+                    if (unlock.schematics() == null) {
+                        throw at.fieldError(path + ".mSchematics is missing: has the game data format changed?");
+                    }
+                    List<String> targets = at.parseField(path + ".mSchematics", () -> UnrealStructParser.parseClassNames(unlock.schematics()));
+                    List<String> unknown = targets.stream().filter(t -> !knownSchematics.contains(t)).toList();
+                    if (!unknown.isEmpty()) {
+                        throw at.fieldError(path + ".mSchematics targets unknown schematics " + unknown);
+                    }
+                    granted.addAll(targets);
+                } else if (!OTHER_UNLOCK_CLASSES.contains(unlock.unlockClass())) {
+                    throw at.fieldError(path + ".Class is not a known unlock class: " + unlock.unlockClass());
+                }
             }
-            schematics.add(new DecodedDocs.DecodedSchematic(raw.type(), recipes));
+            if (!EVENT_LIST.matcher(raw.relevantEvents()).matches()) {
+                throw at.fieldError("mRelevantEvents is not an event list such as (EV_Christmas): " + raw.relevantEvents());
+            }
+            if (!raw.techTier().matches("\\d{1,9}")) { // 9 chiffres : reste un int (réel : 0 à 9)
+                throw at.fieldError("mTechTier is not a non-negative integer: " + raw.techTier());
+            }
+            SchematicType type = SCHEMATIC_TYPES.get(raw.type());
+            if (type == null) {
+                throw at.fieldError("mType is not a known schematic type: " + raw.type());
+            }
+            schematics.add(new DecodedDocs.DecodedSchematic(raw.className(), raw.displayName(), type, Integer.parseInt(raw.techTier()),
+                    raw.relevantEvents(), recipes, granted));
         }
         return schematics;
     }

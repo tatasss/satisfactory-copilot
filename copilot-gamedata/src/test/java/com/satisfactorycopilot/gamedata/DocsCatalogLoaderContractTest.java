@@ -7,10 +7,14 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.satisfactorycopilot.gamedata.Docs.amounts;
@@ -82,8 +86,9 @@ class DocsCatalogLoaderContractTest {
     void accepts_an_unlock_entry_without_recipes_since_not_every_unlock_kind_has_some() {
         // 272 des 672 entrées de mUnlocks réelles n'ont pas de mRecipes (déblocage d'emote, de slot d'inventaire…).
         GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
-                group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\","
-                        + "\"mUnlocks\":[{\"Class\":\"BP_UnlockInventorySlot_C\",\"mNumInventorySlotsUnlocked\":\"3\"}]}")));
+                group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone",
+                        "{\"Class\":\"BP_UnlockInventorySlot_C\",\"mNumInventorySlotsUnlocked\":\"3\"}",
+                        Docs.recipeUnlock("Recipe_B_C")))));
 
         assertThat(catalog.recipes()).hasSize(1);
     }
@@ -126,6 +131,46 @@ class DocsCatalogLoaderContractTest {
                 .containsExactly(true, false, false, false);
     }
 
+    // --- Étape 2, T3 : schematics et déblocages ---
+
+    @Test
+    void maps_schematics_with_their_type_tier_event_flag_and_unlocked_recipes() {
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", Docs.schematic("Schematic_Alt_C", "EST_Alternate", Docs.recipeUnlock("Recipe_B_C")))));
+
+        assertThat(catalog.schematic(SchematicId.of("Schematic_Alt_C"))).hasValueSatisfying(s -> {
+            assertThat(s.name()).isEqualTo("Schematic_Alt_C");
+            assertThat(s.type()).isEqualTo(SchematicType.ALTERNATE);
+            assertThat(s.tier()).isEqualTo(1);
+            assertThat(s.event()).isFalse();
+            assertThat(s.unlockedRecipes()).containsExactly(RecipeId.of("Recipe_B_C"));
+        });
+    }
+
+    @Test
+    void records_which_schematics_unlock_each_recipe() {
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic",
+                        Docs.schematic("Schematic_Alt_C", "EST_Alternate", Docs.recipeUnlock("Recipe_B_C")),
+                        Docs.schematic("Schematic_MAM_C", "EST_MAM", Docs.recipeUnlock("Recipe_B_C")),
+                        Docs.schematic("Schematic_Other_C", "EST_Milestone"))));
+
+        assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).map(Recipe::unlockedBy)
+                .hasValue(Set.of(SchematicId.of("Schematic_Alt_C"), SchematicId.of("Schematic_MAM_C")));
+    }
+
+    @Test
+    void exposes_the_schematics_a_schematic_grants() {
+        // T3b : la milestone 9-1 accorde le schematic caché 9-1-1, qui porte les recettes du Converter.
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic",
+                        Docs.schematic("Schematic_9-1_C", "EST_Milestone", Docs.schematicUnlock("Schematic_9-1-1_C")),
+                        Docs.schematic("Schematic_9-1-1_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C")))));
+
+        assertThat(catalog.schematic(SchematicId.of("Schematic_9-1_C"))).map(Schematic::grantedSchematics)
+                .hasValue(Set.of(SchematicId.of("Schematic_9-1-1_C")));
+    }
+
     // --- Caractérisation avant le passage aux records (étape 2, T1) : comportements actuels à préserver ---
 
     @Test
@@ -151,8 +196,8 @@ class DocsCatalogLoaderContractTest {
 
     @Test
     void rejects_recipes_explicitly_set_to_null_inside_an_unlock_entry() {
-        String schematic = group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\","
-                + "\"mUnlocks\":[{\"mRecipes\":\"\"},{\"mRecipes\":null}]}");
+        String schematic = group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone",
+                "{\"Class\":\"BP_UnlockRecipe_C\",\"mRecipes\":\"\"}", "{\"Class\":\"BP_UnlockRecipe_C\",\"mRecipes\":null}"));
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
                 .isInstanceOf(GameDataFormatException.class)
@@ -162,7 +207,7 @@ class DocsCatalogLoaderContractTest {
     @Test
     void rejects_a_null_entry_in_unlocks() {
         // Jackson accepterait [null] dans une liste de records : la garde actuelle le refuse, il faut la garder.
-        String schematic = group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\",\"mUnlocks\":[null]}");
+        String schematic = group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone", "null"));
 
         assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
                 .isInstanceOf(GameDataFormatException.class)
