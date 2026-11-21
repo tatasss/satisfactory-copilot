@@ -192,7 +192,8 @@ public final class ProductionPlanner {
     /**
      * Lexicographique (D-03, L-02) : un LP par niveau ; vide si le premier niveau est infaisable. L'optimum de chaque
      * niveau est figé pour les suivants, et les recettes qui ne pourraient y entrer que comme poussière sont fixées à 0
-     * (revue de T2). Le plan porte {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
+     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6). Le plan porte
+     * {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
      */
     private static Optional<Plan> lexicographic(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
             List<Item> sources, Set<ItemId> free, double scale, List<Bottleneck> bottlenecks) {
