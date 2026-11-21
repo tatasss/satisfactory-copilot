@@ -281,8 +281,10 @@ public final class ProductionPlanner {
      * <p>
      * Le plan nettoyé n'est retenu que si son premier niveau reste sous sa borne figée d'origine (N-02) et si chaque
      * niveau suivant reste sous sa valeur dans le plan d'origine × (1 + {@link #CLEANUP_SLACK}) + marge (N-03) ;
-     * sinon, on garde le plan d'origine. Un critère secondaire peut donc rendre ce que la poussière lui faisait gagner
-     * sur la marge du figement.
+     * sinon, on garde le plan d'origine. Chaque niveau rejoué est figé au plus à cette limite, pour que le plan final la
+     * respecte aussi. Un critère secondaire peut donc rendre ce que la poussière lui faisait gagner sur la marge du
+     * figement. Limite : si retirer la poussière demande une recette à 0 dans le plan d'origine, le rejeu est infaisable
+     * et la poussière reste.
      */
     private static Map.Entry<LpModel, Optimisation.Result> cleanup(GameCatalog catalog, PlanRequest request,
             List<Recipe> recipes, List<Item> sources, Set<ItemId> free, List<Level> levels, Map<Level, Double> optima,
@@ -315,7 +317,9 @@ public final class ProductionPlanner {
             if (value > limit) {
                 return Map.entry(lp, result);
             }
-            frozen.put(level, value * (1 + request.freezeTolerance()) + margin);
+            // Figé au plus à sa limite : sinon les niveaux suivants dépensent la nouvelle marge et le plan final la
+            // dépasse (revue de T5 : jusqu'à +0,9 % à ε = 1 %).
+            frozen.put(level, Math.min(value * (1 + request.freezeTolerance()) + margin, limit));
         }
         return Map.entry(cleaned, cleanedResult);
     }

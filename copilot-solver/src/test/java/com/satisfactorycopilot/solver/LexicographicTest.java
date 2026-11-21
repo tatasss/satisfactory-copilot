@@ -212,6 +212,32 @@ class LexicographicTest {
     }
 
     @Test
+    void the_replayed_cleanup_does_not_compound_the_freeze_of_the_first_level() {
+        // Revue de T5 (I1) : le rejeu refigeait le premier niveau à sa propre valeur × (1 + ε), et le niveau suivant
+        // dépensait cette nouvelle marge : premier niveau final à +0,22 % de sa borne d'origine (ε = 2 %). GearA, bridée
+        // par 0,05 Rare/min, est la poussière ; GearB (600 Ingot → 1 Gear) la remplace ; IngotFast (1,1 Ore, 0,2 s)
+        // échange du minerai contre des machines.
+        GameCatalog catalog = new Fixture().raw("Ore").raw("Rare").raw("Rock").solid("Ingot", 2).solid("Gear", 3)
+                .solid("Plate", 1)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_IngotFast_C", 0.2, of("Ore", 1.1), of("Ingot", 1))
+                .recipe("Recipe_GearA_C", 2, of("Ingot", 1, "Rare", 1), of("Gear", 1))
+                .recipe("Recipe_GearB_C", 2, of("Ingot", 600), of("Gear", 1))
+                .recipe("Recipe_Plate_C", 2, of("Rock", 1), of("Plate", 1))
+                .build();
+        double epsilon = 0.02;
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(3000), id("Gear"), Rate.perMinute(15),
+                        id("Plate"), Rate.perMinute(90_000)), Progression.of(),
+                        maxima("Ore", 1e5, "Rare", 1e9, "Rock", 1e12))
+                .withCap(id("Rare"), Rate.perMinute(0.05)).withFreezeTolerance(epsilon);
+
+        Plan plan = plan(catalog, request.withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.MACHINES));
+        double optimum = plan(catalog, request).objectives().get(0).value();
+
+        assertThat(plan.objectives().get(0).value()).isLessThanOrEqualTo(optimum * (1 + epsilon + 1e-9) + 1e-6);
+    }
+
+    @Test
     void a_level_already_at_zero_does_not_move_the_plan() {
         // D3 : Slag est PENALIZED mais aucune recette n'en produit : la pénalité vaut déjà 0, le niveau n'est pas
         // résolu et le plan est celui du seul niveau des ressources.
