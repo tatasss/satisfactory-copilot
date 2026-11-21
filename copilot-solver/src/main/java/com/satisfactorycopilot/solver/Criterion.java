@@ -7,7 +7,7 @@ package com.satisfactorycopilot.solver;
 public enum Criterion implements Level {
     /** Ressources pondérées par rareté (S3-2), en millionièmes de la carte : Σ extraction / maximum × 10⁶. */
     WEIGHTED_RESOURCES,
-    /** Puissance moyenne en MW, Σ machines × {@code PowerRange.average()} (le choix min/moy/max arrive en T4). */
+    /** Puissance en MW à 100 % d'horloge, Σ machines × min, moyenne ou max selon {@link PowerBasis} (W-01). */
     POWER,
     /** Nombre de machines à 100 %, Σ machines. */
     MACHINES

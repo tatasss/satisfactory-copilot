@@ -3,6 +3,7 @@ package com.satisfactorycopilot.solver;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import org.ojalgo.optimisation.Optimisation;
@@ -329,14 +330,21 @@ public final class ProductionPlanner {
     private static Plan toPlan(GameCatalog catalog, PlanRequest request, LpModel lp, Optimisation.Result result,
                                List<Objective> objectives, double scale, List<Bottleneck> bottlenecks) {
         List<RecipeUsage> usages = new ArrayList<>();
-        double power = 0;
+        double minPower = 0;
+        double maxPower = 0;
+        double clockedMin = 0;
+        double clockedMax = 0;
         double machines = 0;
         for (Map.Entry<Recipe, Variable> entry : lp.machines.entrySet()) {
             double n = clean(lp.value(entry.getValue(), result));
             if (n > 0) {
                 Recipe recipe = entry.getKey();
-                usages.add(RecipeUsage.of(recipe, n));
-                power += n * recipe.power().average();
+                RecipeUsage usage = RecipeUsage.of(recipe, n);
+                usages.add(usage);
+                minPower += n * recipe.power().minMW();
+                maxPower += n * recipe.power().maxMW();
+                clockedMin += usage.clockedPower().minMW();
+                clockedMax += usage.clockedPower().maxMW();
                 machines += n;
             }
         }
@@ -362,6 +370,7 @@ public final class ProductionPlanner {
         }
         FlowGraph graph = FlowGraph.of(catalog.items().stream().map(Item::id).toList(), usages, extraction,
                 request.targets(), surplusRates);
+        PlanPower power = new PlanPower(new PowerRange(minPower, maxPower), new PowerRange(clockedMin, clockedMax));
         return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives,
                 scale, bottlenecks);
     }

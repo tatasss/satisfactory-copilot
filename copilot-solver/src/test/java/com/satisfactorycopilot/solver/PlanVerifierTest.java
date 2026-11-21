@@ -2,6 +2,7 @@ package com.satisfactorycopilot.solver;
 
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
@@ -16,6 +17,7 @@ import java.util.Map;
 import static com.satisfactorycopilot.solver.Fixture.id;
 import static com.satisfactorycopilot.solver.Fixture.of;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /** Vérificateur indépendant (D-16, R-01) : il recalcule chaque bilan à partir des seules recettes du catalogue. */
 class PlanVerifierTest {
@@ -39,10 +41,10 @@ class PlanVerifierTest {
         List<RecipeUsage> usages = new java.util.ArrayList<>();
         for (int i = 0; i < recipeAndMachines.length; i += 2) {
             double n = ((Number) recipeAndMachines[i + 1]).doubleValue();
-            usages.add(new RecipeUsage(recipe((String) recipeAndMachines[i]), n, (int) Math.ceil(n), 100));
+            usages.add(usage(recipe((String) recipeAndMachines[i]), n, (int) Math.ceil(n), 100));
         }
         Map<ItemId, Rate> extraction = ore == 0 ? Map.of() : Map.of(id("Ore"), Rate.perMinute(ore));
-        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
+        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, NO_POWER, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
     }
 
     static List<String> verify(Plan plan) {
@@ -54,7 +56,7 @@ class PlanVerifierTest {
         return (Plan) new ProductionPlanner().plan(CATALOG, REQUEST);
     }
 
-    static Plan with(Plan p, Map<ItemId, Surplus> surplus, double sinkPoints, double power, double machines) {
+    static Plan with(Plan p, Map<ItemId, Surplus> surplus, double sinkPoints, PlanPower power, double machines) {
         return new Plan(p.recipes(), p.targets(), p.extraction(), surplus, sinkPoints, power, machines, p.graph(),
                 p.objectives(), p.scale(), p.bottlenecks());
     }
@@ -70,8 +72,8 @@ class PlanVerifierTest {
         Recipe real = recipe("Recipe_Refine_C");
         Recipe forged = new Recipe(real.id(), real.name(), real.machine(), real.cycleSeconds(), List.of(),
                 real.products(), real.alternate(), real.unlockedBy(), real.power(), real.synthetic());
-        Plan plan = new Plan(List.of(new RecipeUsage(forged, 1, 1, 100), new RecipeUsage(recipe("Recipe_Burn_C"), 1, 1, 100)),
-                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
+        Plan plan = new Plan(List.of(usage(forged, 1, 1, 100), usage(recipe("Recipe_Burn_C"), 1, 1, 100)),
+                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, NO_POWER, 0, new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
 
         assertThat(verify(plan)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("catalog"));
     }
@@ -86,7 +88,7 @@ class PlanVerifierTest {
     void checks_the_targets_carried_by_the_plan() {
         Plan p = solved();
         Plan ghost = new Plan(p.recipes(), Map.of(id("Ghost"), Rate.perMinute(1)), p.extraction(), p.surplus(),
-                p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives(), p.scale(), p.bottlenecks());
+                p.sinkPointsPerMinute(), p.power(), p.machines(), p.graph(), p.objectives(), p.scale(), p.bottlenecks());
 
         assertThat(verify(ghost)).anyMatch(v -> v.contains("Desc_Ghost_C"))
                 .anyMatch(v -> v.contains("targets") && v.contains("request"));
@@ -98,13 +100,13 @@ class PlanVerifierTest {
         Surplus junk = p.surplus().get(id("Junk"));
 
         // Surplus de Junk omis ; surplus annoncé sur un item interdit ; points du Sink faux.
-        assertThat(verify(with(p, Map.of(), 0, p.averagePowerMW(), p.machines())))
+        assertThat(verify(with(p, Map.of(), 0, p.power(), p.machines())))
                 .anyMatch(v -> v.contains("Desc_Junk_C") && v.contains("surplus"));
         assertThat(verify(with(p, Map.of(id("Junk"), junk, id("Residue"),
-                        new Surplus(id("Residue"), Rate.perMinute(1), 0)), junk.sinkPointsPerMinute(), p.averagePowerMW(), p.machines())))
+                        new Surplus(id("Residue"), Rate.perMinute(1), 0)), junk.sinkPointsPerMinute(), p.power(), p.machines())))
                 .anyMatch(v -> v.contains("Desc_Residue_C") && v.contains("surplus"));
         assertThat(verify(with(p, Map.of(id("Junk"), new Surplus(id("Junk"), junk.rate(), 999)), 999,
-                p.averagePowerMW(), p.machines())))
+                p.power(), p.machines())))
                 .anyMatch(v -> v.contains("Desc_Junk_C") && v.contains("sink points"));
     }
 
@@ -112,13 +114,13 @@ class PlanVerifierTest {
     void checks_the_reported_totals() {
         Plan p = solved();
 
-        assertThat(verify(with(p, p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW() + 1, p.machines())))
+        assertThat(verify(with(p, p.surplus(), p.sinkPointsPerMinute(), shifted(p.power(), 1), p.machines())))
                 .anyMatch(v -> v.contains("power"));
-        assertThat(verify(with(p, p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines() + 1)))
+        assertThat(verify(with(p, p.surplus(), p.sinkPointsPerMinute(), p.power(), p.machines() + 1)))
                 .anyMatch(v -> v.contains("machines"));
         RecipeUsage refine = p.recipes().get(0);
-        Plan badRounding = new Plan(List.of(new RecipeUsage(refine.recipe(), refine.machines(), 0, 100), p.recipes().get(1)),
-                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives(),
+        Plan badRounding = new Plan(List.of(usage(refine.recipe(), refine.machines(), 0, 100), p.recipes().get(1)),
+                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.power(), p.machines(), p.graph(), p.objectives(),
                 p.scale(), p.bottlenecks());
         assertThat(verify(badRounding)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("rounded"));
     }
@@ -127,7 +129,7 @@ class PlanVerifierTest {
     void checks_the_flow_graph() {
         Plan p = solved();
         Plan noGraph = new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
-                p.averagePowerMW(), p.machines(), new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
+                p.power(), p.machines(), new FlowGraph(List.of(), List.of()), List.of(), 1, List.of());
 
         assertThat(verify(noGraph)).anyMatch(v -> v.contains("graph"));
     }
@@ -186,19 +188,19 @@ class PlanVerifierTest {
         assertThat(PlanVerifier.verify(CATALOG, penalized, withObjectives(withPenalty,
                 List.of(withPenalty.objectives().get(0), new Objective(penalty.level(), penalty.value() + 1)))))
                 .anyMatch(v -> v.contains("SURPLUS_PENALTY"));
-        assertThat(verify(withObjectives(p, List.of(resources, new Objective(Criterion.POWER, p.averagePowerMW())))))
+        assertThat(verify(withObjectives(p, List.of(resources, new Objective(Criterion.POWER, p.power().atFullClock().average())))))
                 .anyMatch(v -> v.contains("objective levels"));
     }
 
     static Plan withObjectives(Plan p, List<Objective> objectives) {
         return new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
-                p.averagePowerMW(), p.machines(), p.graph(), objectives, p.scale(), p.bottlenecks());
+                p.power(), p.machines(), p.graph(), objectives, p.scale(), p.bottlenecks());
     }
 
     // --- T3 : échelle et goulots ---
 
     static Plan withScale(Plan p, Map<ItemId, Rate> targets, double scale, List<Bottleneck> bottlenecks) {
-        return new Plan(p.recipes(), targets, p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(),
+        return new Plan(p.recipes(), targets, p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.power(),
                 p.machines(), p.graph(), p.objectives(), scale, bottlenecks);
     }
 
@@ -244,5 +246,90 @@ class PlanVerifierTest {
         assertThat(verify(withScale(p, p.targets(), 1, List.of(capOnJunk)))).anyMatch(v -> v.contains("bottleneck"));
         assertThat(verify(withScale(p, p.targets(), 1, List.of(forbiddenOnJunk)))).anyMatch(v -> v.contains("bottleneck"));
         assertThat(verify(withScale(p, p.targets(), 1, List.of(ore, ore)))).anyMatch(v -> v.contains("bottleneck"));
+    }
+
+    // --- T4 : puissance ---
+
+    static final PlanPower NO_POWER = new PlanPower(new PowerRange(0, 0), new PowerRange(0, 0));
+
+    /** Usage à la main, avec la puissance cadencée que son horloge donne. */
+    static RecipeUsage usage(Recipe recipe, double machines, int rounded, double clock) {
+        return new RecipeUsage(recipe, machines, rounded, clock, RecipeUsage.clockedPower(recipe, Math.max(0, rounded), clock));
+    }
+
+    static PlanPower shifted(PlanPower power, double mw) {
+        PowerRange full = power.atFullClock();
+        return new PlanPower(new PowerRange(full.minMW() + mw, full.maxMW() + mw), power.clocked());
+    }
+
+    static Plan withUsages(Plan p, List<RecipeUsage> usages, PlanPower power) {
+        return new Plan(usages, p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), power, p.machines(),
+                p.graph(), p.objectives(), p.scale(), p.bottlenecks());
+    }
+
+    @Test
+    void reports_the_lp_power_and_the_clocked_proposal_power() {
+        Plan p = solved();
+        double clocked = p.recipes().stream().mapToDouble(u -> u.clockedPower().average()).sum();
+
+        assertThat(p.power().clocked().average()).isCloseTo(clocked, within(1e-9));
+        assertThat(p.power().clocked().average()).isLessThanOrEqualTo(p.power().atFullClock().average() + 1e-9);
+    }
+
+    @Test
+    void rejects_a_wrong_clocked_power() {
+        // Chaque borne fausse seule, sur le total cadencé, sur le total à 100 % et sur une recette.
+        Plan p = solved();
+        PowerRange clocked = p.power().clocked();
+        PowerRange full = p.power().atFullClock();
+        RecipeUsage first = p.recipes().get(0);
+        PowerRange own = first.clockedPower();
+        for (PowerRange wrong : List.of(new PowerRange(clocked.minMW() - 1, clocked.maxMW()),
+                new PowerRange(clocked.minMW(), clocked.maxMW() + 1))) {
+            assertThat(verify(withUsages(p, p.recipes(), new PlanPower(full, wrong))))
+                    .as("%s", wrong).anyMatch(v -> v.contains("total clocked power"));
+        }
+        for (PowerRange wrong : List.of(new PowerRange(full.minMW() - 1, full.maxMW()),
+                new PowerRange(full.minMW(), full.maxMW() + 1))) {
+            assertThat(verify(withUsages(p, p.recipes(), new PlanPower(wrong, clocked))))
+                    .as("%s", wrong).anyMatch(v -> v.contains("full-clock power"));
+        }
+        for (PowerRange wrong : List.of(new PowerRange(own.minMW() - 1, own.maxMW()),
+                new PowerRange(own.minMW(), own.maxMW() + 1))) {
+            List<RecipeUsage> usages = new java.util.ArrayList<>(p.recipes());
+            usages.set(0, new RecipeUsage(first.recipe(), first.machines(), first.roundedMachines(),
+                    first.clockPercent(), wrong));
+            assertThat(verify(withUsages(p, usages, p.power()))).as("%s", wrong)
+                    .anyMatch(v -> v.contains("clocked power") && v.contains(first.recipe().id().value()));
+        }
+    }
+
+    @Test
+    void rejects_a_clock_that_is_not_the_rounded_up_value() {
+        // 83,3333 % × 3 machines < 2,5 machines à 100 % : le débit serait manqué. 84 % : plus d'un pas au-dessus.
+        // 0,4 % pour 0,004 machine et 100,0001 % pour 1,0000000001 machine : débit couvert au plus juste, mais hors de la
+        // plage de l'horloge [1 %, 100 %].
+        Recipe refine = recipe("Recipe_Refine_C");
+        double[][] cases = {{83.3333, 2.5, 3}, {84, 2.5, 3}, {0.4, 0.004, 1}, {100.0001, 1.0000000001, 1}};
+        for (double[] c : cases) {
+            Plan p = withUsages(solved(), List.of(usage(refine, c[1], (int) c[2], c[0])), solved().power());
+
+            assertThat(verify(p)).as("clock %s", c[0]).anyMatch(v -> v.contains("clock of"));
+        }
+    }
+
+    @Test
+    void recomputes_the_power_objective_in_the_requested_basis() {
+        // Le niveau POWER vaut Σ n × min, moyenne ou max selon la base de la demande.
+        GameCatalog catalog = new Fixture().raw("Ore").solid("Ingot", 2)
+                .recipe("Recipe_Charge_C", 2, of("Ore", 1), of("Ingot", 1)).powerRange("Recipe_Charge_C", 10, 30)
+                .build();
+        PlanRequest max = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(30)), Progression.of(), Map.of(id("Ore"),
+                Rate.perMinute(100))).withCriteria(Criterion.POWER).withPowerBasis(PowerBasis.MAX);
+        Plan plan = (Plan) new ProductionPlanner().plan(catalog, max);
+
+        assertThat(plan.objectives().get(0).value()).isCloseTo(30, within(1e-6));
+        assertThat(PlanVerifier.verify(catalog, max.withPowerBasis(PowerBasis.AVERAGE), plan))
+                .anyMatch(v -> v.contains("POWER"));
     }
 }

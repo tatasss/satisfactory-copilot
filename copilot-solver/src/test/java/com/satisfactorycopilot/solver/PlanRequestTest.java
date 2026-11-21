@@ -51,7 +51,8 @@ class PlanRequestTest {
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new PlanRequest(PLATES, Progression.of(), Map.of(), maxima("Ore", 100), nullPolicy,
-                        List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED))
+                        List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED,
+                        PowerBasis.AVERAGE))
                 .withMessageContaining("Desc_Ingot_C");
     }
 
@@ -136,5 +137,14 @@ class PlanRequestTest {
         assertThat(request.withMode(PlanMode.MAXIMISE).mode()).isEqualTo(PlanMode.MAXIMISE);
         assertThat(request.withMode(PlanMode.MAXIMISE).withCap(id("Ore"), Rate.perMinute(1)).mode())
                 .isEqualTo(PlanMode.MAXIMISE);
+    }
+
+    @Test
+    void defaults_to_the_average_power_and_can_choose_a_basis() {
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThat(request.powerBasis()).isEqualTo(PowerBasis.AVERAGE);
+        assertThat(request.withPowerBasis(PowerBasis.MIN).withMode(PlanMode.MAXIMISE).powerBasis())
+                .isEqualTo(PowerBasis.MIN);
     }
 }

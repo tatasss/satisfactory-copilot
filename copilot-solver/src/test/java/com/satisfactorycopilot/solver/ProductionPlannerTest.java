@@ -56,9 +56,9 @@ class ProductionPlannerTest {
         assertThat(usage(plan, "Recipe_Plate_C").machines()).isCloseTo(2.5, within(EPS));
         assertThat(usage(plan, "Recipe_Ingot_C").machines()).isCloseTo(2.5, within(EPS));
         assertThat(usage(plan, "Recipe_Plate_C").roundedMachines()).isEqualTo(3);
-        assertThat(usage(plan, "Recipe_Plate_C").clockPercent()).isCloseTo(250.0 / 3, within(EPS));
+        assertThat(usage(plan, "Recipe_Plate_C").clockPercent()).isEqualTo(83.3334);
         assertThat(plan.extraction().get(id("Ore")).perMinute()).isCloseTo(75, within(EPS));
-        assertThat(plan.averagePowerMW()).isCloseTo(20, within(EPS));
+        assertThat(plan.power().atFullClock().average()).isCloseTo(20, within(EPS));
         assertThat(plan.machines()).isCloseTo(5, within(EPS));
     }
 

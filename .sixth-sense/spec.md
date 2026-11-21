@@ -97,7 +97,7 @@ Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme 
 | X-02 | Mode **maximiser** (D-14) : on maximise λ, sans borne supérieure, avec des cibles qui servent de proportions. |
 | X-03 | Un LP **non borné** (R-02), par exemple une cible productible sans ressource plafonnée, donne un résultat explicite « illimité », avec les items en cause. Ce n'est jamais un plan. |
 
-### T4 — Puissance (D-10, D-11)
+### T4 — Puissance (D-10, D-11) (implémentée)
 
 | # | Comportement |
 |---|--------------|
@@ -177,6 +177,21 @@ moins un goulot ; les 91 maxima sont confirmés par le LP lexicographique, faisa
 gardes suffit, par les conditions d'optimalité), borne λ ≤ 1 en mode fixe (λ* < 1 dès que les cibles sont
 infaisables), garde λ > 1e9 (aucun cas où ojAlgo ne rend pas UNBOUNDED). Revue (Dylan Dog) en fin de fonctionnalité,
 avant la PR, selon la nouvelle règle de coût de `CLAUDE.md`.
+
+### Notes de T4 (2026-11-21)
+
+Formule vérifiée sur le wiki (« Tutorial:Advanced clock speed », « Clock speed », relevé du 2026-11-21) : P × (x / 100)^1,321928,
+log2(2,5) arrondi, pour les bâtiments de production et les extracteurs (1,6 avant la 0.7) ; débit proportionnel à
+l'horloge ; horloge de 1 % à 250 %, 4 décimales. Le wiki ne couvre pas les machines à puissance variable.
+
+Interfaces validées : `PowerBasis` (MIN, AVERAGE par défaut, MAX) dans la demande ; `PlanPower(atFullClock, clocked)`
+remplace `Plan.averagePowerMW` ; `RecipeUsage.clockedPower`. Décisions validées : même loi sur le min et le max d'une
+machine variable (hypothèse non sourcée, point ouvert) ; horloge arrondie au-dessus à 4 décimales. Ajouté pendant la
+tranche : plancher de 1 % (contrainte du jeu), une recette infime tourne avec un léger excédent.
+
+Mutations : 16 sur 16 tuées après ajout de tests qui faussent chaque borne seule et isolent la plage de l'horloge. Balayage
+réel : 92 plans × 3 bases, aucune exception ; la base change les recettes dans 5 plans (MIN) et 2 (MAX) ; puissance
+cadencée entre 31 % et 99,7 % de celle du LP.
 
 ## Vérification de fin (par tranche)
 

@@ -19,12 +19,12 @@ import java.util.Map;
  *       atteint ;</li>
  *   <li>{@code extraction} par source libre et {@code surplus} par item : seuls les débits non nuls y figurent ;</li>
  *   <li>{@code objectives} : valeur de chaque niveau de l'objectif, dans l'ordre des niveaux ;</li>
- *   <li>puissance moyenne au sens de {@link com.satisfactorycopilot.domain.PowerRange#average()}, à 100 % d'horloge
- *       (majorant, D-11).</li>
+ *   <li>{@code power} : celle du LP à 100 % d'horloge (majorant, D-11) et celle de la proposition cadencée (W-02),
+ *       chacune en [min, max] MW.</li>
  * </ul>
  */
 public record Plan(List<RecipeUsage> recipes, Map<ItemId, Rate> targets, Map<ItemId, Rate> extraction,
-                   Map<ItemId, Surplus> surplus, double sinkPointsPerMinute, double averagePowerMW, double machines,
+                   Map<ItemId, Surplus> surplus, double sinkPointsPerMinute, PlanPower power, double machines,
                    FlowGraph graph, List<Objective> objectives, double scale, List<Bottleneck> bottlenecks)
         implements PlanResult {
 

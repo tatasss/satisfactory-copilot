@@ -94,7 +94,7 @@ final class LpModel {
             }
             machines.put(recipe, n);
             net.put(recipe, NetRates.perMachine(recipe));
-            power.put(n, recipe.power().average());
+            power.put(n, basis(recipe, request.powerBasis()));
             count.put(n, 1.0);
         }
         for (Item source : sources) {
@@ -156,6 +156,15 @@ final class LpModel {
     Optimisation.Result minimise(Level level) {
         expressions.get(level).weight(1);
         return model.minimise();
+    }
+
+    /** Puissance d'une machine de la recette à 100 %, dans la base demandée (W-01). */
+    static double basis(Recipe recipe, PowerBasis basis) {
+        return switch (basis) {
+            case MIN -> recipe.power().minMW();
+            case AVERAGE -> recipe.power().average();
+            case MAX -> recipe.power().maxMW();
+        };
     }
 
     /** λ d'une solution du mode λ. */

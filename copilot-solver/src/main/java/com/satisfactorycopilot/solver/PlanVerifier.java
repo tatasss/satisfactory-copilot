@@ -102,6 +102,10 @@ public final class PlanVerifier {
         Map<Flow, Double> expectedFlows = new LinkedHashMap<>();
         double machines = 0;
         double power = 0;
+        double minPower = 0;
+        double maxPower = 0;
+        double clockedMin = 0;
+        double clockedMax = 0;
         for (RecipeUsage usage : plan.recipes()) {
             RecipeId id = usage.recipe().id();
             Optional<Recipe> known = catalog.recipe(id);
@@ -123,7 +127,25 @@ public final class PlanVerifier {
             }
             checkRounding(usage, violations);
             machines += n;
-            power += n * (recipe.power().minMW() + recipe.power().maxMW()) / 2;
+            double perMachine = switch (request.powerBasis()) {
+                case MIN -> recipe.power().minMW();
+                case AVERAGE -> (recipe.power().minMW() + recipe.power().maxMW()) / 2;
+                case MAX -> recipe.power().maxMW();
+            };
+            power += n * perMachine;
+            minPower += n * recipe.power().minMW();
+            maxPower += n * recipe.power().maxMW();
+            // W-02, recalculé ici sans RecipeUsage.clockedPower : ⌈n⌉ × P × (x / 100)^exposant.
+            double factor = usage.roundedMachines() * Math.pow(usage.clockPercent() / 100, RecipeUsage.CLOCK_EXPONENT);
+            double expectedMin = recipe.power().minMW() * factor;
+            double expectedMax = recipe.power().maxMW() * factor;
+            if (Math.abs(usage.clockedPower().minMW() - expectedMin) > tolerance(expectedMin)
+                    || Math.abs(usage.clockedPower().maxMW() - expectedMax) > tolerance(expectedMax)) {
+                violations.add(id + " has a clocked power " + usage.clockedPower() + " instead of [" + expectedMin + ", "
+                        + expectedMax + "]");
+            }
+            clockedMin += expectedMin;
+            clockedMax += expectedMax;
             perMinute(recipe).forEach((item, net) -> {
                 balance.merge(item, n * net, Double::sum);
                 throughput.merge(item, Math.abs(n * net), Double::sum);
@@ -199,8 +221,16 @@ public final class PlanVerifier {
         if (Math.abs(plan.sinkPointsPerMinute() - sinkPoints) > tolerance(sinkPoints)) {
             violations.add("total sink points " + plan.sinkPointsPerMinute() + " differ from " + sinkPoints);
         }
-        if (Math.abs(plan.averagePowerMW() - power) > tolerance(power)) {
-            violations.add("average power " + plan.averagePowerMW() + " MW differs from " + power);
+        PlanPower reported = plan.power();
+        if (Math.abs(reported.atFullClock().minMW() - minPower) > tolerance(minPower)
+                || Math.abs(reported.atFullClock().maxMW() - maxPower) > tolerance(maxPower)) {
+            violations.add("full-clock power " + reported.atFullClock() + " differs from [" + minPower + ", " + maxPower
+                    + "]");
+        }
+        if (Math.abs(reported.clocked().minMW() - clockedMin) > tolerance(clockedMin)
+                || Math.abs(reported.clocked().maxMW() - clockedMax) > tolerance(clockedMax)) {
+            violations.add("total clocked power " + reported.clocked() + " differs from [" + clockedMin + ", "
+                    + clockedMax + "]");
         }
         if (Math.abs(plan.machines() - machines) > tolerance(machines)) {
             violations.add("machines total " + plan.machines() + " differs from " + machines);
@@ -257,9 +287,18 @@ public final class PlanVerifier {
         int rounded = usage.roundedMachines();
         if (rounded < 1 || rounded < n * (1 - TOLERANCE) || rounded - 1 >= n) {
             violations.add(usage.recipe().id() + " has " + rounded + " rounded machines for " + n);
-        } else if (Math.abs(usage.clockPercent() - Math.min(100, n / rounded * 100)) > TOLERANCE * 100) {
-            violations.add(usage.recipe().id() + " has a clock of " + usage.clockPercent() + " % for " + n
-                    + " machines rounded to " + rounded);
+            return;
+        }
+        // Horloge saisissable (T4) : dans [1 %, 100 %], le débit couvert (⌈n⌉ × x ≥ n × 100, au bruit d'arrondi près) et
+        // pas plus d'un pas de 1e-4 % au-dessus, sauf au plancher de 1 %.
+        double clock = usage.clockPercent();
+        boolean inRange = clock >= RecipeUsage.MIN_CLOCK && clock <= 100;
+        boolean covers = rounded * clock >= n * 100 * (1 - 1e-12);
+        double step = 1 / RecipeUsage.CLOCK_STEPS_PER_PERCENT;
+        boolean tight = clock == RecipeUsage.MIN_CLOCK || rounded * (clock - step) < n * 100;
+        if (!inRange || !covers || !tight) {
+            violations.add(usage.recipe().id() + " has a clock of " + clock + " % for " + n + " machines rounded to "
+                    + rounded);
         }
     }
 
