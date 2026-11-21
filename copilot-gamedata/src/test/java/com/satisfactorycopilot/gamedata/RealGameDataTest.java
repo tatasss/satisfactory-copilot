@@ -5,6 +5,7 @@ import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.PowerRange;
+import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
@@ -53,7 +54,8 @@ class RealGameDataTest {
 
         // Étape 2, T3 : schematics et déblocages, relevés du 21/11/2026 (à ajuster après une mise à jour du jeu).
         assertThat(catalog.schematics()).hasSize(574);
-        assertThat(catalog.recipes()).hasSize(291).allMatch(r -> !r.unlockedBy().isEmpty());
+        assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).hasSize(291);
+        assertThat(catalog.recipes()).allMatch(r -> !r.unlockedBy().isEmpty());
         assertThat(catalog.recipes().stream().filter(Recipe::alternate).count()).isEqualTo(109);
         assertThat(catalog.schematics().stream().filter(Schematic::event).count()).isEqualTo(17);
         assertThat(catalog.recipes().stream().filter(r -> r.unlockedBy().stream()
@@ -75,6 +77,18 @@ class RealGameDataTest {
             assertThat(anomaly.power()).isEqualTo(new PowerRange(machinePower, machinePower));
         });
         assertThat(variable).allSatisfy(id -> assertThat(catalog.machine(MachineId.of(id)).orElseThrow().powerMW()).isZero());
+
+        // Étape 2, T5 : recette synthétique de l'eau (D-09, E-17 à E-20).
+        assertThat(catalog.machine(MachineId.of("Build_WaterPump_C"))).map(m -> m.powerMW()).hasValue(20.0);
+        assertThat(catalog.recipe(RecipeId.of("Synthetic_WaterExtraction_C"))).hasValueSatisfying(water -> {
+            assertThat(water.synthetic()).isTrue();
+            assertThat(water.productRateOf(ItemId.of("Desc_Water_C")))
+                    .hasValueSatisfying(rate -> assertThat(rate.isCloseTo(Rate.perMinute(120))).isTrue());
+            assertThat(water.unlockedBy()).containsExactly(SchematicId.of("Schematic_3-1_C"));
+            assertThat(water.power()).isEqualTo(new PowerRange(20, 20));
+        });
+        assertThat(catalog.recipes()).filteredOn(Recipe::synthetic).hasSize(1);
+        assertThat(catalog.freeSources()).hasSize(12).extracting(i -> i.id().value()).doesNotContain("Desc_Water_C");
 
         // Étape 2, T3b : schematics accordés par d'autres schematics.
         assertThat(catalog.schematics().stream().mapToInt(s -> s.grantedSchematics().size()).sum()).isEqualTo(130);

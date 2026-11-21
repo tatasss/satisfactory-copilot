@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,9 @@ public final class DocsCatalogLoader {
 
     /** Préfixe de nom des recettes alternatives dans le jeu ; second signal de B-24b, indépendant des schematics. */
     static final String ALTERNATE_RECIPE_PREFIX = "Recipe_Alternate_";
+
+    /** Recette synthétique d'extraction d'eau (E-18) : absente des fichiers du jeu. */
+    static final RecipeId WATER_EXTRACTION = RecipeId.of("Synthetic_WaterExtraction_C");
 
     /** Le jeu stocke les fluides en litres, le domaine travaille en m³. */
     static final double LITERS_PER_CUBIC_METER = 1000.0;
@@ -71,8 +75,9 @@ public final class DocsCatalogLoader {
     static GameCatalog map(DecodedDocs docs, Map<String, String> localizedNames) {
         Map<ItemId, Item> items = items(docs.items(), docs.rawResourceNames(), localizedNames);
         requireSinkPointsWhenSolidsExist(items.values());
-        List<Machine> machines = Stream.concat(docs.fixedMachines().stream(), docs.variableMachines().stream())
-                .map(m -> machine(m, localizedNames))
+        List<Machine> machines = Stream.concat(
+                        Stream.concat(docs.fixedMachines().stream(), docs.variableMachines().stream()).map(m -> machine(m, localizedNames)),
+                        docs.waterPumps().stream().map(p -> waterPump(p, localizedNames)))
                 .toList();
         Map<MachineId, Machine> machinesById = machines.stream().collect(Collectors.toMap(Machine::id, m -> m,
                 (first, second) -> { throw new GameDataFormatException("Machine declared twice: " + first.id()); }));
@@ -88,8 +93,17 @@ public final class DocsCatalogLoader {
         requireAlternatesWhenDeclared(docs.schematics(), automated);
         requireEveryRecipeUnlocked(automated);
         Set<RecipeId> automatedIds = automated.stream().map(Recipe::id).collect(Collectors.toSet());
-        List<Schematic> schematics = docs.schematics().stream().map(s -> schematic(s, automatedIds, localizedNames)).toList();
-        return rejectedByDomain("GameCatalog", () -> new GameCatalog(items.values(), machines, automated, schematics));
+        Map<String, Set<SchematicId>> pumpUnlockers = new HashMap<>();
+        docs.waterPumps().forEach(pump -> pumpUnlockers.put(pump.className(), extractorUnlockers(pump, docs)));
+        Set<SchematicId> waterUnlockers = pumpUnlockers.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        List<Schematic> schematics = docs.schematics().stream()
+                .map(s -> schematic(s, automatedIds, waterUnlockers, localizedNames)).toList();
+        // Recettes synthétiques ajoutées APRÈS les gardes E-12, B-24, B-24b : elles ne viennent pas du jeu (E-18).
+        List<Recipe> all = new ArrayList<>(automated);
+        docs.waterPumps().forEach(pump -> all.add(rejectedByDomain(pump.className(),
+                () -> waterExtraction(pump, items, machinesById.get(MachineId.of(pump.className())),
+                        pumpUnlockers.get(pump.className())))));
+        return rejectedByDomain("GameCatalog", () -> new GameCatalog(items.values(), machines, all, schematics));
     }
 
     /**
@@ -139,10 +153,63 @@ public final class DocsCatalogLoader {
         return unlockers;
     }
 
-    /** Les recettes manuelles et cosmétiques débloquées ne sont pas au catalogue : seules les automatisées sont reprises. */
-    private static Schematic schematic(DecodedDocs.DecodedSchematic raw, Set<RecipeId> automated, Map<String, String> names) {
-        Set<RecipeId> unlocked = raw.unlockedRecipes().stream().map(RecipeId::of).filter(automated::contains)
+    /** E-17 : l'extracteur d'eau devient une machine fixe. */
+    private static Machine waterPump(DocsWaterPump raw, Map<String, String> names) {
+        return rejectedByDomain(raw.className(), () -> new Machine(MachineId.of(raw.className()),
+                name(raw.className(), raw.displayName(), names),
+                parseDouble(raw.className(), "mPowerConsumption", raw.powerConsumption())));
+    }
+
+    /**
+     * E-18 : recette synthétique d'extraction d'eau. L'extracteur produit {@code mItemsPerCycle} (litres, donc / 1000
+     * en m³) toutes les {@code mExtractCycleTime} secondes, sans ingrédient, à la puissance de la machine.
+     */
+    private static Recipe waterExtraction(DocsWaterPump pump, Map<ItemId, Item> items, Machine machine,
+                                          Set<SchematicId> unlockedBy) {
+        Item water = items.get(ItemId.of(DocsDecoder.WATER));
+        if (water == null) {
+            throw new GameDataFormatException(pump.className() + " extracts " + DocsDecoder.WATER + ", which is not an item");
+        }
+        double liters = parseDouble(pump.className(), "mItemsPerCycle", pump.itemsPerCycle());
+        double quantity = water.form().isFluid() ? liters / LITERS_PER_CUBIC_METER : liters;
+        return new Recipe(WATER_EXTRACTION, machine.name(), machine.id(),
+                parseDouble(pump.className(), "mExtractCycleTime", pump.extractCycleTime()),
+                List.of(), List.of(new ItemAmount(water.id(), quantity)),
+                false, unlockedBy, new PowerRange(machine.powerMW(), machine.powerMW()), true);
+    }
+
+    /**
+     * E-18 révisé : la provenance de l'eau synthétique est celle de l'extracteur, c'est-à-dire les schematics qui
+     * débloquent sa recette de construction (réel : Schematic_3-1_C).
+     */
+    private static Set<SchematicId> extractorUnlockers(DocsWaterPump pump, DecodedDocs docs) {
+        List<String> buildRecipes = docs.buildRecipes().getOrDefault(pump.className(), List.of());
+        // Garde : sans provenance, l'eau synthétique serait inatteignable en silence pour la progression (D-05).
+        if (buildRecipes.isEmpty()) {
+            throw new GameDataFormatException(pump.className() + " has no build recipe: no recipe produces its building descriptor");
+        }
+        if (buildRecipes.size() > 1) {
+            throw new GameDataFormatException(pump.className() + " has several build recipes " + buildRecipes);
+        }
+        Set<SchematicId> unlockers = docs.schematics().stream()
+                .filter(s -> s.unlockedRecipes().contains(buildRecipes.getFirst()))
+                .map(s -> SchematicId.of(s.className()))
                 .collect(Collectors.toSet());
+        if (unlockers.isEmpty()) {
+            throw new GameDataFormatException(pump.className() + " build recipe " + buildRecipes.getFirst()
+                    + " is unlocked by no schematic");
+        }
+        return unlockers;
+    }
+
+    /** Les recettes manuelles et cosmétiques débloquées ne sont pas au catalogue : seules les automatisées sont reprises. */
+    private static Schematic schematic(DecodedDocs.DecodedSchematic raw, Set<RecipeId> automated,
+                                       Set<SchematicId> waterUnlockers, Map<String, String> names) {
+        Set<RecipeId> unlocked = raw.unlockedRecipes().stream().map(RecipeId::of).filter(automated::contains)
+                .collect(Collectors.toCollection(HashSet::new));
+        if (waterUnlockers.contains(SchematicId.of(raw.className()))) {
+            unlocked.add(WATER_EXTRACTION); // les deux côtés de la provenance (GameCatalog.checkProvenance)
+        }
         return rejectedByDomain(raw.className(), () -> new Schematic(SchematicId.of(raw.className()),
                 name(raw.className(), raw.displayName(), names), raw.type(),
                 raw.techTier(), unlocked,
@@ -174,7 +241,8 @@ public final class DocsCatalogLoader {
                 // Alternative = débloquée par un disque dur (S2-3), et la provenance complète est conservée.
                 by.stream().anyMatch(sch -> sch.type() == SchematicType.ALTERNATE),
                 by.stream().map(sch -> SchematicId.of(sch.className())).collect(Collectors.toSet()),
-                power(raw, machinesById.get(producedIn.getFirst()), variableMachines));
+                power(raw, machinesById.get(producedIn.getFirst()), variableMachines),
+                false);
     }
 
     /**

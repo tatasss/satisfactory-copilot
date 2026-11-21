@@ -36,12 +36,12 @@ class DocsCatalogLoaderRobustnessTest {
 
     @Test
     void the_minimal_fixture_loads() {
-        assertThat(load(Docs.minimal()).recipes()).hasSize(1);
+        assertThat(load(Docs.minimal()).recipes()).filteredOn(r -> !r.synthetic()).hasSize(1);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"FGRecipe", "FGSchematic", "FGItemDescriptor", "FGResourceDescriptor",
-            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower", "FGCustomizationRecipe"})
+            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower", "FGCustomizationRecipe", "FGBuildableWaterPump"})
     void fails_when_a_required_native_class_is_missing_for_example_after_a_rename(String nativeClass) {
         String[] renamed = Arrays.stream(Docs.complete())
                 .map(g -> g.replace("FactoryGame." + nativeClass + "'", "FactoryGame." + nativeClass + "Renamed'"))
@@ -384,6 +384,75 @@ class DocsCatalogLoaderRobustnessTest {
                 .hasMessageContaining("Machine declared twice: Build_M_C");
     }
 
+    // --- Étape 2, T5 : recette synthétique de l'eau ---
+
+    static final String PUMP = group("FGBuildableWaterPump", Docs.waterPump());
+    static final String PUMP_BUILD = recipe("Recipe_WaterPump_C", "", amounts("Desc_WaterPump_C", "1"), "BP_BuildGun_C");
+
+    static Stream<Arguments> extractor_build_recipe_problems() {
+        String unlocksB = Docs.schematic("Schematic_A_C", "EST_Milestone", Docs.recipeUnlock("Recipe_B_C"));
+        return Stream.of(
+                Arguments.of("no build recipe", group("FGRecipe", recipe("Recipe_B_C",
+                        amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")), group("FGSchematic", unlocksB), "no build recipe"),
+                Arguments.of("two build recipes", group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"),
+                                PUMP_BUILD, PUMP_BUILD.replace("Recipe_WaterPump_C", "Recipe_WaterPump2_C")),
+                        group("FGSchematic", Docs.schematic("Schematic_A_C", "EST_Milestone",
+                                Docs.recipeUnlock("Recipe_B_C", "Recipe_WaterPump_C", "Recipe_WaterPump2_C"))), "several build recipes"),
+                Arguments.of("build recipe never unlocked", group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"),
+                        amounts("Desc_B_C", "1"), "Build_M_C"), PUMP_BUILD), group("FGSchematic", unlocksB), "unlocked by no schematic"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("extractor_build_recipe_problems")
+    void fails_when_the_extractor_build_recipe_is_missing_ambiguous_or_never_unlocked(String label, String recipes,
+                                                                                       String schematics, String expected) {
+        // E-18 : sans cette garde, l'eau synthétique aurait une provenance vide et deviendrait inatteignable (D-05).
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], recipes, schematics, PUMP)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Build_WaterPump_C")
+                .hasMessageContaining(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "(\\\"/Game/Resource/Desc_LiquidOil.Desc_LiquidOil_C'\\\")",
+            "(\\\"/Game/Resource/Desc_Water.Desc_Water_C'\\\",\\\"/Game/Resource/Desc_LiquidOil.Desc_LiquidOil_C'\\\")",
+            "()"})
+    void rejects_an_extractor_allowed_to_extract_anything_but_exactly_water(String allowed) {
+        // E-19 : un patch qui rendrait l'extracteur multi-ressource doit se voir.
+        String pump = group("FGBuildableWaterPump", Docs.waterPump().replace(
+                "\"mAllowedResources\":\"(\\\"/Game/Resource/Desc_Water.Desc_Water_C'\\\")\"", "\"mAllowedResources\":\"" + allowed + "\""));
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], pump,
+                group("FGRecipe", PUMP_BUILD))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Build_WaterPump_C.mAllowedResources");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",\"mOnlyAllowCertainResources\":\"False\"", ""})
+    void rejects_an_extractor_not_restricted_to_its_allowed_resources(String flag) {
+        // E-19 : avec mOnlyAllowCertainResources à False (ou absent), l'extracteur extrairait tout, liste ou pas.
+        String pump = group("FGBuildableWaterPump", Docs.waterPump().replace(",\"mOnlyAllowCertainResources\":\"True\"", flag));
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], pump,
+                group("FGRecipe", PUMP_BUILD))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Build_WaterPump_C.mOnlyAllowCertainResources");
+    }
+
+    @Test
+    void rejects_more_than_one_water_extractor() {
+        // Une seule recette synthétique Synthetic_WaterExtraction_C : deux extracteurs la produiraient deux fois.
+        String twoPumps = group("FGBuildableWaterPump", Docs.waterPump(), Docs.waterPump().replace("Build_WaterPump_C", "Build_WaterPumpMk2_C"));
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], twoPumps,
+                group("FGRecipe", PUMP_BUILD))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("FGBuildableWaterPump")
+                .hasMessageContaining("exactly one");
+    }
+
     @Test
     void rejects_an_item_declared_twice_instead_of_keeping_the_first_one() {
         // Sinon un fluide déclaré d'abord comme solide échapperait à la conversion litres → m³.
@@ -449,7 +518,7 @@ class DocsCatalogLoaderRobustnessTest {
                 group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
 
         assertThat(catalog.items()).extracting(i -> i.id().value())
-                .containsExactlyElementsOf(Stream.concat(names.stream(), Stream.of("Desc_Ore_C")).toList());
+                .containsExactlyElementsOf(Stream.concat(names.stream(), Stream.of("Desc_Ore_C", "Desc_Water_C")).toList());
     }
 
     @Test
@@ -460,7 +529,8 @@ class DocsCatalogLoaderRobustnessTest {
                 group("FGBuildableManufacturer", machine("Build_M_C")),
                 group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
 
-        assertThat(catalog.machines()).extracting(m -> m.id().value()).containsExactly("Build_M_C", "Build_V_C");
+        // Ordre : machines fixes, puis variables, puis l'extracteur d'eau (T5, ajouté par Docs).
+        assertThat(catalog.machines()).extracting(m -> m.id().value()).containsExactly("Build_M_C", "Build_V_C", "Build_WaterPump_C");
     }
 
     @Test

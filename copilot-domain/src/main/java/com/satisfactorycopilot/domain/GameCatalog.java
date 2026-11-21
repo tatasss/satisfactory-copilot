@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.groupingBy;
@@ -15,10 +17,18 @@ import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toUnmodifiableList;
 
 /**
- * Référentiel immuable des données du jeu (items, machines, recettes).
+ * Référentiel immuable des données du jeu : items, machines, recettes et schematics.
  * <p>
- * Invariant : toute référence d'une recette (items, machine) existe dans le catalogue.
- * Un catalogue incohérent ne peut pas être construit.
+ * Invariants vérifiés à la construction ; un catalogue incohérent ne peut pas être construit :
+ * <ul>
+ *   <li>toute référence d'une recette (items, machine) existe ;</li>
+ *   <li>la provenance est cohérente dans les deux sens : un schematic liste une recette si et seulement si la recette
+ *       le cite dans {@code unlockedBy}, et tout schematic accordé existe ;</li>
+ *   <li>une recette est alternative si et seulement si un schematic {@link SchematicType#ALTERNATE} la débloque.</li>
+ * </ul>
+ * Les collections exposées ({@link #recipes()}, {@link #schematics()}…) suivent l'ordre du catalogue, déterministe ;
+ * les ensembles portés par les records ({@code Recipe.unlockedBy}, {@code Schematic.unlockedRecipes}…) ne le sont pas
+ * (R-03).
  */
 public final class GameCatalog {
 
@@ -74,6 +84,17 @@ public final class GameCatalog {
     /** Tous les schematics, dans l'ordre du catalogue (base de la progression, D-05). */
     public Collection<Schematic> schematics() {
         return schematics.values();
+    }
+
+    /**
+     * Sources libres du solveur (D-09) : ressources brutes qu'aucune recette synthétique ne produit. L'eau en est
+     * exclue, car l'extracteur d'eau est modélisé par une recette (avec ses MW et ses machines).
+     */
+    public List<Item> freeSources() {
+        Set<ItemId> synthesized = recipes.values().stream().filter(Recipe::synthetic)
+                .flatMap(r -> r.products().stream().map(ItemAmount::item))
+                .collect(Collectors.toSet());
+        return rawResources().stream().filter(item -> !synthesized.contains(item.id())).toList();
     }
 
     public Collection<Machine> machines() {

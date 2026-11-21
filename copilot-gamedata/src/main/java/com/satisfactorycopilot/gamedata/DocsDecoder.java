@@ -35,6 +35,9 @@ final class DocsDecoder {
     static final String VARIABLE_MACHINES = "FGBuildableManufacturerVariablePower";
     static final String RAW_RESOURCES = "FGResourceDescriptor";
     static final String CUSTOMIZATION_RECIPES = "FGCustomizationRecipe";
+    static final String WATER_PUMPS = "FGBuildableWaterPump";
+    /** Seule ressource que l'extracteur d'eau peut extraire (E-19). */
+    static final String WATER = "Desc_Water_C";
 
     /**
      * Classes natives dont l'absence (renommage par un patch) rendrait le catalogue silencieusement incomplet.
@@ -42,7 +45,8 @@ final class DocsDecoder {
      */
     static final List<String> REQUIRED_NATIVE_CLASSES = List.of(
             "FGRecipe", "FGSchematic", "FGItemDescriptor", RAW_RESOURCES, FIXED_MACHINES, VARIABLE_MACHINES,
-            CUSTOMIZATION_RECIPES); // 106 cibles de déblocage réelles sont cosmétiques (T3)
+            CUSTOMIZATION_RECIPES, // 106 cibles de déblocage réelles sont cosmétiques (T3)
+            WATER_PUMPS); // machine fixe et recette d'extraction synthétique de l'eau (T5)
 
     /**
      * Bâtiments non automatisés pouvant figurer dans {@code mProducedIn} (établis, build gun), relevés sur les
@@ -105,9 +109,19 @@ final class DocsDecoder {
         Set<String> knownRecipes = new HashSet<>();
         Set<String> variableMachineNames = new HashSet<>();
         variable.forEach(m -> variableMachineNames.add(m.className()));
-        List<DecodedDocs.DecodedRecipe> automated = automatedRecipes(docs, machineNames, variableMachineNames, knownRecipes);
+        Map<String, List<String>> manualProducts = new HashMap<>();
+        List<DecodedDocs.DecodedRecipe> automated = automatedRecipes(docs, machineNames, variableMachineNames, knownRecipes,
+                manualProducts);
         bindAll(docs, CUSTOMIZATION_RECIPES, DocsCustomizationRecipe.class).forEach(c -> knownRecipes.add(c.className()));
-        return new DecodedDocs(items, rawResourceNames, fixed, variable, automated, schematics(docs, knownRecipes));
+        List<DocsWaterPump> pumps = waterPumps(docs);
+        Map<String, List<String>> buildRecipes = new HashMap<>();
+        for (DocsWaterPump pump : pumps) {
+            String descriptor = buildingDescriptor(pump.className());
+            buildRecipes.put(pump.className(), manualProducts.entrySet().stream()
+                    .filter(e -> e.getValue().contains(descriptor)).map(Map.Entry::getKey).sorted().toList());
+        }
+        return new DecodedDocs(items, rawResourceNames, fixed, variable, automated, schematics(docs, knownRecipes),
+                pumps, buildRecipes);
     }
 
     /** Noms affichés d'un fichier localisé (ex. fr.json), par {@code ClassName}. */
@@ -175,10 +189,14 @@ final class DocsDecoder {
     /**
      * Recettes produites dans une machine. {@code mProducedIn} est lu en premier : une recette uniquement manuelle
      * est écartée sans exiger le reste ; un bâtiment inconnu est une erreur (monde fermé, B-16).
+     *
+     * @param manualProducts rempli : pour chaque recette manuelle, les noms de ses produits (bâtiments compris),
+     *                       pour retrouver la recette de construction de l'extracteur d'eau (E-18)
      */
     private static List<DecodedDocs.DecodedRecipe> automatedRecipes(DocsFile docs, Set<String> machineNames,
                                                                     Set<String> variableMachineNames,
-                                                                    Set<String> allRecipeNames) {
+                                                                    Set<String> allRecipeNames,
+                                                                    Map<String, List<String>> manualProducts) {
         List<DecodedDocs.DecodedRecipe> recipes = new ArrayList<>();
         List<JsonNode> classes = docs.classes("FGRecipe");
         for (int index = 0; index < classes.size(); index++) {
@@ -208,9 +226,46 @@ final class DocsDecoder {
                         at.parseField("mIngredients", () -> UnrealStructParser.parseItemAmounts(raw.ingredients())),
                         at.parseField("mProduct", () -> UnrealStructParser.parseItemAmounts(raw.product())),
                         buildings, raw.manufacturingDuration(), raw.variablePowerConstant(), raw.variablePowerFactor()));
+            } else if (header.product() != null) {
+                // Recette manuelle : seuls ses produits servent, pour trouver la construction de l'extracteur (E-18).
+                manualProducts.put(header.className(), at.parseField("mProduct",
+                        () -> UnrealStructParser.parseItemAmounts(header.product())).stream().map(RawItemAmount::className).toList());
             }
         }
         return recipes;
+    }
+
+    /** Extracteurs d'eau ; chacun ne doit pouvoir extraire que l'eau (E-19). */
+    private static List<DocsWaterPump> waterPumps(DocsFile docs) {
+        List<DocsWaterPump> pumps = new ArrayList<>();
+        List<JsonNode> classes = docs.classes(WATER_PUMPS);
+        if (classes.size() != 1) {
+            // Une seule recette synthétique Synthetic_WaterExtraction_C : plusieurs extracteurs la dupliqueraient.
+            throw new GameDataFormatException(docs.source() + ": " + WATER_PUMPS + " must contain exactly one class, got "
+                    + classes.size());
+        }
+        for (int index = 0; index < classes.size(); index++) {
+            Location at = new Location(docs, WATER_PUMPS, index, classes.get(index));
+            DocsWaterPump pump = at.bind(DocsWaterPump.class);
+            if (!"True".equals(pump.onlyAllowCertainResources())) {
+                throw at.fieldError("mOnlyAllowCertainResources must be True, got " + pump.onlyAllowCertainResources());
+            }
+            List<String> allowed = at.parseField("mAllowedResources", () -> UnrealStructParser.parseClassNames(pump.allowedResources()));
+            if (!allowed.equals(List.of(WATER))) {
+                // Un patch qui rendrait l'extracteur multi-ressource doit se voir : la recette synthétique ne produit que l'eau.
+                throw at.fieldError("mAllowedResources must be exactly [" + WATER + "], got " + allowed);
+            }
+            pumps.add(pump);
+        }
+        return pumps;
+    }
+
+    /** Convention du jeu : le bâtiment {@code Build_X_C} est construit par une recette qui produit {@code Desc_X_C}. */
+    private static String buildingDescriptor(String buildingClassName) {
+        if (!buildingClassName.startsWith("Build_")) {
+            throw new GameDataFormatException(buildingClassName + " does not follow the Build_X_C naming convention");
+        }
+        return "Desc_" + buildingClassName.substring("Build_".length());
     }
 
     /**

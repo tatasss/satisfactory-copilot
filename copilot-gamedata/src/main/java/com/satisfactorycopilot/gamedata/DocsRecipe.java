@@ -27,6 +27,8 @@ record DocsRecipe(
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Header(
             @JsonProperty(value = "ClassName", required = true) @JsonSetter(nulls = Nulls.FAIL) String className,
-            @JsonProperty(value = "mProducedIn", required = true) @JsonSetter(nulls = Nulls.FAIL) String producedIn) {
+            @JsonProperty(value = "mProducedIn", required = true) @JsonSetter(nulls = Nulls.FAIL) String producedIn,
+            // Lu pour les recettes manuelles : trouver la recette de construction de l'extracteur d'eau (E-18).
+            @JsonProperty("mProduct") String product) {
     }
 }

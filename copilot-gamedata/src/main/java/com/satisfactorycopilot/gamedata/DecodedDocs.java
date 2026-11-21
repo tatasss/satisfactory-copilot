@@ -3,6 +3,7 @@ package com.satisfactorycopilot.gamedata;
 import com.satisfactorycopilot.domain.SchematicType;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -16,6 +17,8 @@ import java.util.Set;
  * @param variableMachines machines {@code FGBuildableManufacturerVariablePower}
  * @param automatedRecipes recettes produites dans une machine (les recettes manuelles sont écartées)
  * @param schematics       tous les schematics
+ * @param waterPumps       extracteurs d'eau ({@code FGBuildableWaterPump}) : machine fixe + recette synthétique (T5)
+ * @param buildRecipes     par extracteur, ses recettes de construction (produit = {@code Desc_X_C} pour {@code Build_X_C})
  */
 record DecodedDocs(
         List<DocsItem> items,
@@ -23,7 +26,9 @@ record DecodedDocs(
         List<DocsMachine> fixedMachines,
         List<DocsMachine> variableMachines,
         List<DecodedRecipe> automatedRecipes,
-        List<DecodedSchematic> schematics) {
+        List<DecodedSchematic> schematics,
+        List<DocsWaterPump> waterPumps,
+        Map<String, List<String>> buildRecipes) {
 
     DecodedDocs {
         items = List.copyOf(items);
@@ -32,6 +37,8 @@ record DecodedDocs(
         variableMachines = List.copyOf(variableMachines);
         automatedRecipes = List.copyOf(automatedRecipes);
         schematics = List.copyOf(schematics);
+        waterPumps = List.copyOf(waterPumps);
+        buildRecipes = Map.copyOf(buildRecipes);
     }
 
     /** Recette automatisée, listes Unreal parsées (quantités encore brutes : fluides en litres). */

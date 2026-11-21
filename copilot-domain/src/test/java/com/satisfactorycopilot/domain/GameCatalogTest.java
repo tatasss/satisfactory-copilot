@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -41,6 +42,22 @@ class GameCatalogTest {
         GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()), List.of());
 
         assertThat(catalog.rawResources()).extracting(Item::id).containsExactly(CRUDE_OIL);
+    }
+
+    @Test
+    void excludes_raw_resources_produced_by_a_synthetic_recipe_from_free_sources() {
+        // Note de revue T2 : l'eau est une ressource brute, mais une recette synthétique (l'extracteur) la produit ;
+        // la donner aussi comme source libre ferait disparaître l'extracteur du plan (D-09).
+        Item water = new Item(ItemId.of("Desc_Water_C"), "Water", ItemForm.LIQUID, 5, true, false);
+        Recipe extraction = new Recipe(RecipeId.of("Synthetic_WaterExtraction_C"), "Water", REFINERY.id(), 1, List.of(),
+                List.of(new ItemAmount(water.id(), 2)), false, Set.of(), new PowerRange(20, 20), true);
+        List<Item> items = new ArrayList<>(ITEMS);
+        items.add(water);
+
+        GameCatalog catalog = new GameCatalog(items, List.of(REFINERY), List.of(RecipeTest.plastic(), extraction), List.of());
+
+        assertThat(catalog.rawResources()).extracting(Item::id).containsExactly(CRUDE_OIL, water.id());
+        assertThat(catalog.freeSources()).extracting(Item::id).containsExactly(CRUDE_OIL);
     }
 
     @Test
@@ -84,7 +101,7 @@ class GameCatalogTest {
     static Recipe plasticUnlockedBy(boolean alternate, SchematicId... unlockedBy) {
         Recipe p = RecipeTest.plastic();
         return new Recipe(p.id(), p.name(), p.machine(), p.cycleSeconds(), p.ingredients(), p.products(),
-                alternate, Set.of(unlockedBy), p.power());
+                alternate, Set.of(unlockedBy), p.power(), false);
     }
 
     static Schematic schematic(SchematicId id, SchematicType type, RecipeId... unlocks) {

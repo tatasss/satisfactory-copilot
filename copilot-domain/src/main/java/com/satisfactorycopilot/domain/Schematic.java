@@ -10,6 +10,9 @@ import java.util.Set;
  * @param tier            palier ({@code mTechTier}). Il n'a de sens que pour {@link SchematicType#MILESTONE} (0 à 9) :
  *                        71 alternatives et 20 recherches MAM sont au palier 0. Un preset « jusqu'au palier N »
  *                        doit filtrer les milestones, puis suivre les schematics qu'elles accordent (D-07)
+ * Les deux ensembles ont un ordre d'itération non déterministe (Set.copyOf) : pour construire un LP ou une fermeture
+ * reproductible, partir de {@code catalog.recipes()} / {@code catalog.schematics()}, ordonnés (R-03).
+ *
  * @param unlockedRecipes recettes <em>automatisées</em> débloquées ; les recettes manuelles et cosmétiques ne sont pas
  *                        au catalogue
  * @param grantedSchematics schematics que celui-ci accorde ({@code BP_UnlockSchematic_C}) : la plupart des schematics

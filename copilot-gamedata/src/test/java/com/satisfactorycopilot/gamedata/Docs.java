@@ -40,6 +40,18 @@ final class Docs {
                 all.add(nativeClass.equals("FGSchematic") ? unlockingSchematic(all) : placeholder);
             }
         });
+        // T5 : l'extracteur d'eau est requis ; sa recette d'extraction synthétique exige l'eau, la recette de construction
+        // de l'extracteur et un schematic qui la débloque. Ajoutés en fin de liste, APRÈS les substituts : sinon le
+        // schematic de l'extracteur passerait pour le schematic fourni par le test, et le substitut qui débloque les
+        // recettes du test ne serait plus ajouté.
+        if (all.stream().noneMatch(g -> g.contains("\"ClassName\":\"Desc_Water_C\""))) {
+            all.add(group("FGResourceDescriptor", item("Desc_Water_C", "RF_LIQUID")));
+        }
+        if (all.stream().noneMatch(g -> g.contains("FactoryGame.FGBuildableWaterPump'"))) {
+            all.add(group("FGBuildableWaterPump", waterPump()));
+            all.add(group("FGRecipe", recipe("Recipe_WaterPump_C", "", amounts("Desc_WaterPump_C", "1"), "BP_BuildGun_C")));
+            all.add(group("FGSchematic", schematic("Schematic_PlaceholderPump_C", "EST_Milestone", recipeUnlock("Recipe_WaterPump_C"))));
+        }
         return all.toArray(String[]::new);
     }
 
@@ -139,6 +151,13 @@ final class Docs {
                 .map(n -> "\\\"/Game/Schematics/" + n.substring(0, n.length() - 2) + "." + n + "'\\\"")
                 .collect(Collectors.joining(",", "(", ")"));
         return "{\"Class\":\"BP_UnlockSchematic_C\",\"mSchematics\":\"" + schematics + "\"}";
+    }
+
+    /** Extracteur d'eau tel que le jeu le décrit (relevé réel : 20 MW, 2000 L par cycle de 1 s). */
+    static String waterPump() {
+        return "{\"ClassName\":\"Build_WaterPump_C\",\"mDisplayName\":\"Water Extractor\",\"mPowerConsumption\":\"20.000000\","
+                + "\"mExtractCycleTime\":\"1.000000\",\"mItemsPerCycle\":\"2000\",\"mOnlyAllowCertainResources\":\"True\","
+                + "\"mAllowedResources\":\"(\\\"/Game/Resource/Desc_Water.Desc_Water_C'\\\")\"}";
     }
 
     /** Catalogue minimal valide : deux items solides, une machine, une recette A → B. */

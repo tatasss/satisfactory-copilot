@@ -7,6 +7,7 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Machine;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.PowerRange;
+import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
@@ -94,7 +95,7 @@ class DocsCatalogLoaderContractTest {
                         "{\"Class\":\"BP_UnlockInventorySlot_C\",\"mNumInventorySlotsUnlocked\":\"3\"}",
                         Docs.recipeUnlock("Recipe_B_C")))));
 
-        assertThat(catalog.recipes()).hasSize(1);
+        assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).hasSize(1);
     }
 
     @Test
@@ -114,7 +115,8 @@ class DocsCatalogLoaderContractTest {
                 group("FGBuildableManufacturer", machine("Build_M_C")),
                 group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
 
-        assertThat(catalog.rawResources()).extracting(i -> i.id().value()).containsExactly("Desc_OreIron_C");
+        // Desc_Water_C : ajouté par Docs avec l'extracteur d'eau (requis depuis T5), c'est bien une ressource brute.
+        assertThat(catalog.rawResources()).extracting(i -> i.id().value()).containsExactly("Desc_OreIron_C", "Desc_Water_C");
         assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::rawResource).hasValue(false);
     }
 
@@ -210,6 +212,47 @@ class DocsCatalogLoaderContractTest {
         assertThat(catalog.machine(MachineId.of("Build_Converter_C"))).map(Machine::powerMW).hasValue(0.0);
     }
 
+    // --- Étape 2, T5 : recette synthétique de l'eau ---
+
+    static final RecipeId WATER_EXTRACTION = RecipeId.of("Synthetic_WaterExtraction_C");
+
+    @Test
+    void turns_the_water_extractor_into_a_fixed_machine() {
+        GameCatalog catalog = load(Docs.minimal());
+
+        assertThat(catalog.machine(MachineId.of("Build_WaterPump_C"))).hasValueSatisfying(m -> {
+            assertThat(m.name()).isEqualTo("Water Extractor");
+            assertThat(m.powerMW()).isEqualTo(20.0);
+        });
+    }
+
+    @Test
+    void generates_the_synthetic_water_extraction_recipe() {
+        // E-18 : 2000 L par cycle de 1 s = 2 m³/s = 120 m³/min, sans ingrédient, 20 MW.
+        GameCatalog catalog = load(Docs.minimal());
+
+        assertThat(catalog.recipe(WATER_EXTRACTION)).hasValueSatisfying(r -> {
+            assertThat(r.synthetic()).isTrue();
+            assertThat(r.alternate()).isFalse();
+            assertThat(r.machine()).isEqualTo(MachineId.of("Build_WaterPump_C"));
+            assertThat(r.ingredients()).isEmpty();
+            assertThat(r.productRateOf(ItemId.of("Desc_Water_C"))).hasValueSatisfying(rate ->
+                    assertThat(rate.isCloseTo(Rate.perMinute(120))).isTrue());
+            assertThat(r.power()).isEqualTo(new PowerRange(20, 20));
+        });
+    }
+
+    @Test
+    void gives_the_synthetic_water_recipe_the_provenance_of_the_extractor_build_recipe() {
+        // E-18 révisé : l'eau est disponible quand l'extracteur l'est (réel : Schematic_3-1_C débloque Recipe_WaterPump_C).
+        GameCatalog catalog = load(Docs.minimal());
+
+        assertThat(catalog.recipe(WATER_EXTRACTION)).map(Recipe::unlockedBy)
+                .hasValue(Set.of(SchematicId.of("Schematic_PlaceholderPump_C")));
+        assertThat(catalog.schematic(SchematicId.of("Schematic_PlaceholderPump_C"))).map(Schematic::unlockedRecipes)
+                .hasValueSatisfying(unlocked -> assertThat(unlocked).contains(WATER_EXTRACTION));
+    }
+
     // --- Caractérisation avant le passage aux records (étape 2, T1) : comportements actuels à préserver ---
 
     @Test
@@ -285,7 +328,7 @@ class DocsCatalogLoaderContractTest {
                 group("FGRecipe", manualOnly,
                         recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
 
-        assertThat(catalog.recipes()).extracting(r -> r.id().value()).containsExactly("Recipe_B_C");
+        assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).extracting(r -> r.id().value()).containsExactly("Recipe_B_C");
     }
 
     @Test

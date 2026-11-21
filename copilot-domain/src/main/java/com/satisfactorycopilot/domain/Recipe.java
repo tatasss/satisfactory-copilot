@@ -16,8 +16,10 @@ import java.util.Set;
  * appartient au solveur.
  *
  * @param alternate  débloquée par un schematic {@link SchematicType#ALTERNATE} (disque dur)
- * @param unlockedBy schematics qui débloquent la recette (provenance, S2-3)
- * @param power      consommation électrique à 100 % d'horloge (D-10)
+ * @param unlockedBy schematics qui débloquent la recette (provenance, S2-3). Ordre d'itération non déterministe
+ *                   (Set.copyOf) : pour construire un LP, filtrer {@code catalog.schematics()}, jamais itérer cet ensemble (R-03)
+ * @param power      consommation électrique d'une machine à 100 % d'horloge (D-10)
+ * @param synthetic  générée par l'adaptateur, absente des fichiers du jeu (extraction d'eau, E-20)
  */
 public record Recipe(
         RecipeId id,
@@ -28,7 +30,8 @@ public record Recipe(
         List<ItemAmount> products,
         boolean alternate,
         Set<SchematicId> unlockedBy,
-        PowerRange power) {
+        PowerRange power,
+        boolean synthetic) {
 
     public Recipe {
         Objects.requireNonNull(id, "id");
@@ -41,6 +44,9 @@ public record Recipe(
         products = List.copyOf(Objects.requireNonNull(products, "products"));
         unlockedBy = Set.copyOf(Objects.requireNonNull(unlockedBy, "unlockedBy"));
         Objects.requireNonNull(power, "power");
+        if (synthetic && alternate) {
+            throw new IllegalArgumentException("recipe " + id + " cannot be both synthetic and alternate");
+        }
         if (products.isEmpty()) {
             throw new IllegalArgumentException("recipe " + id + " must produce at least one item");
         }

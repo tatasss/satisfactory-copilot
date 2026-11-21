@@ -36,7 +36,7 @@ class DocsCatalogLoaderTest {
 
     @Test
     void keeps_only_recipes_produced_by_a_machine() {
-        assertThat(catalog.recipes()).extracting(Recipe::id).containsExactlyInAnyOrder(
+        assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).extracting(Recipe::id).containsExactlyInAnyOrder(
                 RecipeId.of("Recipe_Plastic_C"), RecipeId.of("Recipe_Alternate_Plastic_1_C"));
     }
 
