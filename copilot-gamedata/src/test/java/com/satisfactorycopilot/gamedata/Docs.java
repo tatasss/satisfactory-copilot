@@ -3,7 +3,12 @@ package com.satisfactorycopilot.gamedata;
 import com.satisfactorycopilot.domain.GameCatalog;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -13,8 +18,45 @@ final class Docs {
     private Docs() {
     }
 
+    /** Classes natives qu'un test peut omettre : un substitut neutre est ajouté s'il manque (B-15). */
+    static final Map<String, String> PLACEHOLDERS = placeholders();
+
+    /** Charge les groupes donnés, complétés des classes natives requises absentes. */
     static GameCatalog load(String... groups) {
+        return loadExactly(withRequired(groups));
+    }
+
+    /** Charge exactement les groupes donnés, sans substitut. */
+    static GameCatalog loadExactly(String... groups) {
         return DocsCatalogLoader.map(DocsFile.parse(json(groups)), Optional.empty());
+    }
+
+    static String[] withRequired(String... groups) {
+        List<String> all = new ArrayList<>(List.of(groups));
+        PLACEHOLDERS.forEach((nativeClass, placeholder) -> {
+            if (all.stream().noneMatch(g -> g.contains("FactoryGame." + nativeClass + "'"))) {
+                all.add(placeholder);
+            }
+        });
+        return all.toArray(String[]::new);
+    }
+
+    private static Map<String, String> placeholders() {
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("FGResourceDescriptor", group("FGResourceDescriptor", item("Desc_PlaceholderOre_C", "RF_SOLID")));
+        placeholders.put("FGBuildableManufacturerVariablePower",
+                group("FGBuildableManufacturerVariablePower", machine("Build_PlaceholderVariable_C")));
+        placeholders.put("FGSchematic", group("FGSchematic",
+                "{\"ClassName\":\"Schematic_Placeholder_C\",\"mType\":\"EST_Milestone\",\"mUnlocks\":[]}"));
+        // Recette fabriquée au build gun uniquement : ignorée par le loader, n'ajoute rien au catalogue.
+        placeholders.put("FGRecipe", group("FGRecipe",
+                recipe("Recipe_Placeholder_C", "", "", "BP_BuildGun_C")));
+        return Collections.unmodifiableMap(placeholders); // ordre stable, contrairement à Map.copyOf
+    }
+
+    /** Toutes les classes natives requises, sans substitut : base des tests B-15. */
+    static String[] complete() {
+        return withRequired(minimal());
     }
 
     static byte[] json(String... groups) {

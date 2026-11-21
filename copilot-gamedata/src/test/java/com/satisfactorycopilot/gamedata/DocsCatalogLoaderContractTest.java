@@ -67,7 +67,7 @@ class DocsCatalogLoaderContractTest {
 
     @Test
     void falls_back_to_the_english_name_when_the_localized_file_lacks_it() {
-        String[] english = Docs.minimal();
+        String[] english = Docs.complete();
         DocsFile localized = DocsFile.parse(json(group("FGItemDescriptor",
                 "{\"ClassName\":\"Desc_A_C\",\"mDisplayName\":\"Article A\"}")));
 
@@ -75,6 +75,46 @@ class DocsCatalogLoaderContractTest {
 
         assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::name).hasValue("Article A");
         assertThat(catalog.item(ItemId.of("Desc_B_C"))).map(Item::name).hasValue("Desc_B_C");
+    }
+
+    @Test
+    void accepts_an_unlock_entry_without_recipes_since_not_every_unlock_kind_has_some() {
+        // 272 des 672 entrées de mUnlocks réelles n'ont pas de mRecipes (déblocage d'emote, de slot d'inventaire…).
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\","
+                        + "\"mUnlocks\":[{\"Class\":\"BP_UnlockInventorySlot_C\",\"mNumInventorySlotsUnlocked\":\"3\"}]}")));
+
+        assertThat(catalog.recipes()).hasSize(1);
+    }
+
+    @Test
+    void falls_back_to_english_when_a_localized_class_has_no_display_name() {
+        DocsFile localized = DocsFile.parse(json(group("FGItemDescriptor", "{\"ClassName\":\"Desc_A_C\"}")));
+
+        GameCatalog catalog = DocsCatalogLoader.map(DocsFile.parse(json(Docs.complete())), Optional.of(localized));
+
+        assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::name).hasValue("Desc_A_C");
+    }
+
+    @Test
+    void gives_zero_sink_points_to_an_item_without_the_field() {
+        String withoutSinkPoints = item("Desc_A_C", "RF_SOLID").replace(",\"mResourceSinkPoints\":\"1\"", "");
+
+        GameCatalog catalog = load(group("FGItemDescriptor", withoutSinkPoints, item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::sinkPoints).hasValue(0);
+    }
+
+    @Test
+    void rejects_an_item_declared_twice_in_the_same_group() {
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID"), item("Desc_A_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Item declared twice: Desc_A_C");
     }
 
     @Test

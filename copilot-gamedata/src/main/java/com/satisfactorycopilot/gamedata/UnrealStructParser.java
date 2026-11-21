@@ -30,9 +30,9 @@ final class UnrealStructParser {
     private UnrealStructParser() {
     }
 
-    /** Parse une liste {@code ((ItemClass=...,Amount=n),...)}. Une chaîne vide donne une liste vide. */
+    /** Parse une liste {@code ((ItemClass=...,Amount=n),...)}. Une chaîne vide, blanche ou {@code ()} donne une liste vide. */
     static List<RawItemAmount> parseItemAmounts(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || EMPTY_LIST.matcher(raw).matches()) {
             return List.of();
         }
         List<RawItemAmount> result = new ArrayList<>();
@@ -43,6 +43,10 @@ final class UnrealStructParser {
         // Garde-fou : si le format change (patch du jeu), on préfère échouer bruyamment
         // plutôt que perdre silencieusement des ingrédients.
         long expected = ITEM_CLASS_KEY.matcher(raw).results().count();
+        if (expected == 0) {
+            // Contenu non vide sans aucune clé ItemClass (ex. "None", clé renommée) : même garde-fou que parseClassNames.
+            throw new GameDataFormatException("No item amount found in: " + raw);
+        }
         if (expected != result.size()) {
             throw new GameDataFormatException(
                     "Parsed " + result.size() + " of " + expected + " item amounts in: " + raw);

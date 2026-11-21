@@ -34,6 +34,7 @@ class UnrealStructParserTest {
 
     @ParameterizedTest
     @NullAndEmptySource
+    @ValueSource(strings = {"()", "  ", "( )", "(())"})
     void returns_nothing_for_empty_input(String raw) {
         assertThat(UnrealStructParser.parseItemAmounts(raw)).isEmpty();
         assertThat(UnrealStructParser.parseClassNames(raw)).isEmpty();
@@ -53,6 +54,13 @@ class UnrealStructParserTest {
     void fails_loudly_instead_of_truncating_an_amount_that_is_not_an_integer(String amount) {
         String raw = "((ItemClass=\"/Game/Desc_Cable.Desc_Cable_C'\",Amount=" + amount + "))";
 
+        assertThatThrownBy(() -> UnrealStructParser.parseItemAmounts(raw))
+                .isInstanceOf(GameDataFormatException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"None", "((itemclass=\"/Game/Desc_Cable.Desc_Cable_C'\",amount=8))"})
+    void fails_loudly_when_a_non_empty_amount_list_has_no_item_class_key(String raw) {
         assertThatThrownBy(() -> UnrealStructParser.parseItemAmounts(raw))
                 .isInstanceOf(GameDataFormatException.class);
     }
