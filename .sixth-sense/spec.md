@@ -1,154 +1,152 @@
-# Spec — Étape 2 : enrichissement du domaine pour le solveur (D-15, étape 2)
+# Spec — Étape 3 : `copilot-solver` (D-15, étape 3)
 
 - Statut : **validée le 2026-11-21**
-- Branche : `feat/domain-enrichment` (depuis `master` @ `f270c39`, PR #1 mergée)
-- Spec précédente : `.sixth-sense/specs/etape-1-robustesse.md`
-- Sources : `CONTEXT.md` (D-04 révisé, D-05 à D-07, D-09, D-10, D-15, R-04, R-05), hors-périmètres des addenda 1 à 3 de l'étape 1, relevé des données réelles du 2026-11-21
+- Branche : `feat/solver` (depuis `master` @ `466309e`, PR #2 mergée)
+- Specs précédentes : `.sixth-sense/specs/etape-1-robustesse.md`, `.sixth-sense/specs/etape-2-enrichissement.md`
+- Sources :
+  - `CONTEXT.md` : D-01 à D-16 et R-01 à R-11 ;
+  - les points ouverts de `CONTEXT.md` et les notes de revue de l'étape 2 ;
+  - le relevé des données réelles du 2026-11-21.
 
 ## Objectif
 
-Donner au `GameCatalog` tout ce dont `copilot-solver` aura besoin et que l'étape 1 a identifié comme manquant. Il y a cinq manques :
+Calculer un **plan de production** pour un objectif, par exemple 10 `Desc_Computer_C`/min, à partir du `GameCatalog`. Le calcul tient compte :
+- de la progression du joueur ;
+- des plafonds d'extraction ;
+- de la politique de surplus.
 
-1. Savoir quels items sont des **ressources brutes** (D-09).
-2. Savoir quels items sont **sinkables** (D-04).
-3. Connaître la **puissance [min, max] de chaque recette** (D-10).
-4. Connaître les **schematics et leurs déblocages**, pour la progression (D-05 à D-07).
-5. Disposer de la **recette synthétique de l'eau** (D-09).
-
-Le décodage des Docs.json passe d'abord à des **records Jackson**, pour absorber ces nouveaux champs sans multiplier les gardes écrites à la main.
+Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme de **graphe de flux** (D-01).
 
 ## Décisions prises (2026-11-21)
 
 | ID | Décision |
 |----|----------|
-| S2-1 | Le décodage se fait par **records Jackson**, un par classe du jeu. La validation de forme (champ requis, type, monde fermé) a lieu au décodage. Le mapping vers le domaine travaille sur des records déjà valides. |
-| S2-2 | **`Item.sinkable` = solide ET `mResourceSinkPoints` > 0.** Cette règle corrige la révision de D-04, qui disait « radioactif ⇒ non sinkable » : les données la contredisent, puisque l'uranium, les cellules et les barres de combustible ont des points. |
-| S2-3 | **`Recipe.alternate`** garde sa sémantique actuelle : la recette est débloquée par un schematic `EST_Alternate`, ce qui donne 109 recettes. En plus, la recette porte sa **provenance** : l'ensemble des schematics qui la débloquent. |
-| S2-4 | Un **Schematic** porte un id, un nom, un type (monde fermé de 8 valeurs), un palier, les recettes débloquées et un drapeau d'événement (FICSMAS). Les dépendances et les coûts sont reportés. |
+| S3-1 | La spec couvre les **4 tranches** de R-05. Elles sont implémentées une par une, avec revue et commit à chaque tranche. |
+| S3-2 | Le critère de la tranche 1 est **les ressources pondérées** : minimiser Σ extraction × poids, avec **poids = 1 / maximum de la carte**. La **table versionnée des maxima de la carte** (D-08b) est livrée en tranche 1, avec ses sources. |
+| S3-3 | La **progression vit dans le domaine**, sous forme de calcul pur : `Progression`, fermeture sur les accords et recettes disponibles. Cela revient sur la note de `CLAUDE.md` qui disait « la fermeture appartient à la couche progression ». |
+| S3-4 | Une **source libre n'a pas de surplus** : son extraction égale sa consommation. Cela supprime la dégénérescence signalée dans la revue de T2. |
+| S3-5 | Une **analyse d'atteignabilité avant le LP** nomme les items sans source dont dépend une cible (power slugs, biomasse, déchets nucléaires…), au lieu de laisser le LP devenir infaisable sans explication. |
+| S3-6 | La tolérance du figement lexicographique (D-03) vaut **ε = 1e-6 relatif** et reste configurable. |
+| S3-7 | La v1 ne propose **qu'un graphe de flux**, pas de vue en arbre. Le point ouvert de D-01 est clos : l'arbre sera une question d'interface plus tard. |
 
 ## Relevé des données réelles (en-US.json, 2026-11-21)
 
-- **Ressources brutes** (`FGResourceDescriptor`, 13 au total) :
-  - liquides : pétrole, eau ;
-  - gaz : azote ;
-  - solides : fer, charbon, cuivre, calcaire, quartz, SAM, bauxite, or, soufre, uranium.
-- **Sinkable selon S2-2** :
-  - Les 14 fluides ont des points (eau : 5) mais **aucun n'est sinkable**.
-  - Les solides à 0 point ou sans le champ ne sont pas sinkables : déchets nucléaires et de plutonium, cellules et pastilles de plutonium, uranium non fissile, ficsonium et ses barres, power slugs et éclats, pièces de créatures, baies, noix, champignons, protéine alien, cartouches FICSMAS, WAT1 et WAT2.
-- **Puissance variable** :
-  - 3 machines à puissance variable : Hadron Collider, Converter et Quantum Encoder, toutes avec `mPowerConsumption = 0`.
-  - 43 recettes y sont produites. Elles ont toutes `mVariablePowerConsumptionConstant` et `Factor`, avec quatre paires de valeurs : (100, 300), (250, 500), (0, 2000), (500, 1000).
-  - Les recettes des machines **fixes** ont (0, 1). Il y a 2 anomalies, `Recipe_SpaceElevatorPart_10_C` (Blender) et `_11_C` (Manufacturer), qui ont (500, 1000) : ces valeurs sont **ignorées**, et c'est la puissance de la machine qui fait foi.
-- **Extracteur d'eau** : `FGBuildableWaterPump` contient 1 classe, `Build_WaterPump_C`. Elle consomme 20 MW, avec `mExtractCycleTime` = 1 s, `mItemsPerCycle` = 2000 L (soit 2 m³, donc **120 m³/min**) et `mAllowedResources` = `Desc_Water_C` uniquement.
-- **Schematics** (574 au total) :
-  - `mType` prend 8 valeurs : Custom 93, Tutorial 6, ResourceSink 173, MAM 120, Milestone 42, HardDrive 1, Customization 30, Alternate 109.
-  - `mTechTier` va de 0 à 9.
-  - `mRelevantEvents` vaut `(EV_Christmas)` sur 17 schematics et est vide sur les autres.
-  - Les entrées de `mUnlocks` relèvent de **23 classes**. Seules `BP_UnlockRecipe_C` (399) et `BP_UnlockBlueprints_C` (1) portent `mRecipes`.
-- **Déblocages** :
-  - Les 291 recettes automatisées sont **toutes** débloquées par au moins un schematic.
-  - 15 d'entre elles ne le sont que par un schematic FICSMAS (cannes en sucre, feux d'artifice, boules de Noël…).
-  - 109 sont débloquées par un schematic `EST_Alternate`.
-  - 110 sont nommées `Recipe_Alternate_*`, dont 4 débloquées par la MAM ou Custom. Par ailleurs, 3 recettes accompagnent un disque dur sans porter ce nom : Packaged/Unpackage Turbofuel et Pure Aluminum Ingot.
+- **Schematics de démarrage** : les `EST_Custom` sans événement qu'aucun schematic n'accorde. Il y en a 12, et seul `Schematic_StartingRecipes_C` porte des recettes automatisées : lingot, plaque et tige de fer.
+- **Preset « jusqu'au palier N »** : les milestones de palier ≤ N, plus les 6 tutoriels, plus les schematics de démarrage, puis la fermeture sur les accords. Cela rend disponibles 11 recettes automatisées au palier 0, 16 au palier 2, 46 au palier 5 et 128 au palier 9.
+- **Hors preset** : 163 recettes automatisées, débloquées par un disque dur (105), par la MAM (47), par un schematic Custom ou par une combinaison des deux. Elles s'ajoutent par choix explicite de schematics.
+- **Sources libres** : 12, c'est-à-dire les 13 ressources brutes moins l'eau.
+- **Items sans source** : power slugs, pièces de créatures, biomasse, WAT1 et WAT2, déchets nucléaires et de plutonium.
+
+## Architecture
+
+- **`copilot-domain`** (sans dépendance) : progression, fermeture et recettes disponibles (S3-3).
+- **`copilot-gamedata`** : la **table des maxima de la carte**, sous forme de ressource versionnée. Elle contient la version du jeu, les sources et un maximum par ressource. Un chargeur `MapMaxima` la lit en `Map<ItemId, Rate>`. C'est une connaissance du jeu absente des Docs.json, mais elle reste dans l'adaptateur, pas dans le domaine.
+- **`copilot-solver`** (nouveau module) : dépend de `copilot-domain` et d'**ojAlgo** (`org.ojalgo:ojalgo`). Relevé R-11 du 2026-11-21 sur Maven Central (https://central.sonatype.com/artifact/org.ojalgo/ojalgo) : dernière version **58.0.0**, publiée vers le 2026-11-11, **licence MIT**, **aucune dépendance** à l'exécution. La version exacte est figée au moment d'écrire le POM. Ce module **ne dépend pas** de `copilot-gamedata` : l'appelant lui fournit le catalogue et les maxima.
 
 ## Tranches
 
-Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre compte : T1 conditionne le reste.
+### T1 — Un critère, cibles fixes, surplus par défaut, vérificateur et graphe
 
-### T1 — Décodage par records, sans changement de comportement
-
-| # | Comportement |
-|---|--------------|
-| E-01 | Chaque classe lue est décodée vers un record : item, machine fixe, machine variable, recette, schematic, entrée de déblocage. Les champs requis selon le relevé sont déclarés requis, et un type inattendu (tableau ou objet à la place d'une chaîne) est rejeté par Jackson. |
-| E-02 | Les ~134 tests existants passent **sans modification de leurs assertions**, à l'exception du texte exact des messages d'erreur (voir E-03). On ne touche qu'au branchement des tests : décodage d'un côté, mapping de l'autre. |
-| E-03 | Une erreur de décodage reste une `GameDataFormatException`. Son message contient le **fichier** et le **chemin JSON** (par exemple `fr.json: [3].Classes[12].mDisplayName`), ce qui ferme la limite « erreur du fichier localisé non nommée » de l'étape 1. |
-| E-04 | La validation des classes requises se fait en dehors de `map()`. Les tests de mapping construisent leurs records directement, sans les substituts du helper `Docs`. Les tests de décodage continuent d'écrire du JSON. |
-
-### T2 — Ressources brutes et sinkable
+**Progression (domaine)**
 
 | # | Comportement |
 |---|--------------|
-| E-05 | `Item.rawResource` est vrai si et seulement si l'item vient de `FGResourceDescriptor` (13 dans les données réelles). `GameCatalog.rawResources()` les liste. |
-| E-06 | `Item.sinkable` = forme `SOLID` et `sinkPoints` > 0 (S2-2). |
-| E-07 | `CONTEXT.md` est corrigé : la révision de D-04 et le glossaire (« sinkable ») suivent S2-2, et D-09 renvoie à E-05. |
+| P-01 | `Progression(Set<SchematicId> unlocked)`. `GameCatalog.closure(Progression)` renvoie les schematics débloqués, fermés sur `grantedSchematics` et augmentés des schematics de démarrage. Le parcours est protégé contre les cycles et le résultat suit l'ordre du catalogue (R-03). |
+| P-02 | `GameCatalog.availableRecipes(Progression)` renvoie les recettes dont au moins un schematic de `unlockedBy` appartient à la fermeture, dans l'ordre du catalogue. La recette synthétique de l'eau suit la même règle : elle devient disponible avec `Schematic_3-1_C`. |
+| P-03 | `Progression.upToTier(catalog, n)` contient les milestones de palier ≤ n et les tutoriels. Les schematics d'événement (FICSMAS) n'y sont **jamais** inclus : ils doivent être ajoutés explicitement (R-04). |
+| P-04 | Un schematic inconnu dans une `Progression`, ou un palier négatif, lève une `IllegalArgumentException`. |
 
-### T3 — Schematics et déblocages (implémentée)
-
-| # | Comportement |
-|---|--------------|
-| E-08 | Le domaine gagne `SchematicId`, `SchematicType` (8 valeurs) et `Schematic` (id, nom, type, palier de 0 à 9, recettes débloquées, `event`). `GameCatalog` les indexe et vérifie que chaque recette débloquée existe dans le catalogue. Une recette manuelle débloquée n'est pas reprise. |
-| E-09 | **Monde fermé sur `mType`** : une valeur hors des 8 connues → `GameDataFormatException` qui nomme le schematic et la valeur. |
-| E-10 | **Monde fermé sur la `Class` des entrées de déblocage** : `BP_UnlockRecipe_C` et `BP_UnlockBlueprints_C` **exigent** `mRecipes`. Les 21 autres classes connues sont ignorées. Une classe inconnue → `GameDataFormatException`. |
-| E-11 | `Recipe.unlockedBy()` renvoie les schematics qui débloquent la recette (provenance, S2-3). `Recipe.alternate` = au moins un de ces schematics est de type `ALTERNATE`. |
-| E-12 | **Invariant de déblocage**, dans l'adaptateur : toute recette automatisée **lue du jeu** doit être débloquée par au moins un schematic, sinon `GameDataFormatException`. Les recettes synthétiques (T5) en sont exemptées. Cet invariant détecte une perte **partielle** des déblocages, ce que les gardes B-24 et B-24b de l'étape 1 ne font pas. Ces deux gardes restent en place. |
-| E-13 | `Schematic.event` est vrai si `mRelevantEvents` n'est pas vide (17 schematics FICSMAS). Le domaine ne filtre rien : c'est la progression (D-07) qui décidera de les exclure par défaut (R-04). |
-
-### T3b — Schematics accordés par d'autres schematics (addendum, revue de T3, 2026-11-21 — implémenté)
-
-- Statut : **validé le 2026-11-21**
-- Origine : second avis Opus sur T3, vérifié sur les données réelles. E-10 ignorait la classe `BP_UnlockSchematic_C`, alors qu'elle porte **130 liens** du type « ce schematic en accorde un autre », tous vers des schematics `EST_Custom` cachés.
-  - Exemple : `Schematic_9-1_C` (palier 9) accorde `Schematic_9-1-1_C`, qui porte les 19 recettes du Converter.
-  - Sans ces liens, cocher une milestone ne donne pas ses recettes cachées, et R-04 reste insoluble.
-- Décision : les accords entrent dans T3 avant son commit. La provenance reste stockée des deux côtés, et `GameCatalog` en vérifie la cohérence.
+**Table des maxima de la carte (adaptateur)**
 
 | # | Comportement |
 |---|--------------|
-| E-21 | `BP_UnlockSchematic_C` forme une troisième famille de classes de déblocage, à côté des classes qui débloquent des recettes et des classes ignorées. Elle **exige** `mSchematics`, une liste Unreal. Sur les données réelles, les 44 entrées l'ont. |
-| E-22 | Monde fermé sur les cibles : chaque nom de `mSchematics` doit être un `ClassName` de `FGSchematic`, sinon `GameDataFormatException` qui nomme le schematic et la cible. |
-| E-23 | `Schematic.grantedSchematics` (`Set<SchematicId>`). `GameCatalog` vérifie que chaque cible existe. |
-| E-24 | `RealGameDataTest` vérifie trois choses : il y a 130 liens d'accord ; `Schematic_9-1_C` accorde `Schematic_9-1-1_C` ; ce dernier débloque les 19 recettes du Converter. |
+| M-01 | Une ressource versionnée liste le maximum de chaque source libre, avec ses hypothèses (foreuse, horloge, tapis) et ses sources. `MapMaxima.load()` la lit en `Map<ItemId, Rate>`. |
+| M-02 | `RealGameDataTest` vérifie que **chaque source libre** a un maximum, sans en oublier ni en ajouter (R-07). |
+| M-03 | Les valeurs sont celles de la section « Maxima de la carte ». `RealGameDataTest` en vérifie trois à titre d'exemple : fer 92 100/min, pétrole 12 600 m³/min, azote 12 000 m³/min. |
 
-Notes de la revue de T3b (non bloquantes, pour la PR) :
-- les cibles en double dans `mSchematics` sont fusionnées sans bruit ;
-- un `mSchematics` porté par une classe qui n'accorde pas de schematics, ou un `mRecipes` porté par `BP_UnlockSchematic_C`, est ignoré. Aucun cas dans les données réelles.
-
-Hors périmètre : calculer la fermeture transitive des accords et les « recettes disponibles » pour une progression. C'est le rôle de la couche progression (D-07), et le domaine fournit les données. Les schematics accordés au démarrage, comme `Schematic_StartingRecipes_C` qu'aucun schematic n'accorde, seront traités par la progression.
-
-### T4 — Puissance par recette (implémentée)
+**Solveur**
 
 | # | Comportement |
 |---|--------------|
-| E-14 | `Recipe.power()` renvoie un `PowerRange(minMW, maxMW)`, avec `average()` = (min + max) / 2. Le domaine valide : valeurs finies, ≥ 0, min ≤ max. |
-| E-15 | Pour une machine fixe, l'intervalle vaut [puissance de la machine, puissance de la machine], et les champs variables de la recette sont ignorés (cas des 2 anomalies du relevé). |
-| E-16 | Pour une machine variable, l'intervalle vaut [constant, constant + factor], et ces deux champs sont **requis**. `Machine.powerMW` reste la puissance nominale du jeu (0 pour ces machines). |
+| S-01 | API : `ProductionPlanner.plan(GameCatalog, PlanRequest)` renvoie un `PlanResult`, scellé en `Plan` ou `Infeasible`. Le `PlanRequest` contient : les cibles `Map<ItemId, Rate>` (> 0), la `Progression`, les plafonds `Map<ItemId, Rate>`, les maxima de la carte (pour les poids et comme plafond par défaut d'une source libre non plafonnée) et les politiques de surplus par item. |
+| S-02 | **Formulation LP** (D-01). Variables : nᵣ ≥ 0 machines par recette **disponible**, et eₛ ≥ 0 d'extraction par source libre. Pour chaque item i : Σᵣ netᵣ,ᵢ × nᵣ + eᵢ − cibleᵢ = surplusᵢ. On impose eₛ ≤ plafondₛ. Objectif : min Σ eₛ / maxₛ. Les colonnes sont construites **en filtrant `catalog.recipes()`**, jamais en itérant les ensembles `Set.copyOf` (R-03). |
+| S-03 | Le coefficient net netᵣ,ᵢ (production moins consommation, par machine et par minute) est calculé par **un seul helper**, partagé par le LP et le graphe (R-09). Une recette qui consomme et produit le même item n'a donc qu'un coefficient net. |
+| S-04 | **Politique de surplus** (D-04, S3-4). Par défaut : `AUTORISÉ` (surplus ≥ 0) si l'item est sinkable, `INTERDIT` (surplus = 0) sinon. Une source libre est toujours `INTERDIT`. L'appelant peut surcharger `AUTORISÉ` ou `INTERDIT` item par item. `PÉNALISÉ` arrive en T2. |
+| S-05 | **Diagnostic préalable** (S3-5). Un item est atteignable s'il est une source libre ou le produit d'une recette disponible dont tous les ingrédients sont atteignables (point fixe). Si une cible n'est pas atteignable, on renvoie `Infeasible`, avec les items inatteignables et les items sans source dont ils dépendent. |
+| S-06 | Un LP infeasible en T1 donne `Infeasible` avec une raison simple. Le diagnostic détaillé (λ, goulots) arrive en T3. |
+| S-07 | **Plan** (D-11). Il contient : pour chaque recette, le nombre de machines exact et la proposition « ⌈n⌉ machines à x % » ; l'extraction de chaque source libre ; le surplus de chaque item, avec ses points AWESOME par minute s'il est sinkable ; les totaux (puissance moyenne via `PowerRange.average()`, nombre de machines). |
+| S-08 | **Graphe de flux** (D-01, S3-7). Les nœuds sont les recettes, les sources libres, les cibles et le surplus. Les arcs portent un item et un débit net. Le graphe peut contenir des cycles. |
+| S-09 | **Vérificateur indépendant** (D-16, R-01). À partir des seules recettes du catalogue, il recalcule le bilan de chaque item, puis contrôle les cibles, les plafonds, la politique de surplus, la disponibilité des recettes et la positivité des variables. Le solveur l'appelle sur **chaque** plan : un échec est un bug et lève une `IllegalStateException`. Les tests l'appellent aussi directement. |
+| S-10 | **Tests de référence** (R-01), sur des chaînes calculées à la main et commentées dans le test : Plastic, dont le Heavy Oil Residue interdit en surplus impose une recette consommatrice ; la boucle Recycled Plastic ↔ Rubber ; 10 Computers en recettes standard. |
+| S-11 | **Données réelles** : 10 Computers/min avec `upToTier(9)` et les maxima de la carte donnent un `Plan`, validé par le vérificateur et identique sur deux appels successifs. |
 
-### T5 — Recette synthétique de l'eau (implémentée)
+### T2 — Critères lexicographiques (D-02, D-03)
 
 | # | Comportement |
 |---|--------------|
-| E-17 | `FGBuildableWaterPump` devient une classe native requise. `Build_WaterPump_C` devient une `Machine` fixe (« Water Extractor », 20 MW). |
-| E-18 | Le loader génère une recette synthétique `Synthetic_WaterExtraction_C`. Elle produit `Desc_Water_C`, avec mItemsPerCycle / 1000 m³ par cycle de `mExtractCycleTime` s, soit 120 m³/min avec les données réelles. Elle est produite dans `Build_WaterPump_C`, sans ingrédient, non alternative, avec la puissance [20, 20]. **Révisé (revue de T3)** : sa provenance est celle de l'extracteur. `unlockedBy` = les schematics qui débloquent la recette de construction de l'extracteur (`Schematic_3-1_C` dans les données réelles), et ces schematics la listent aussi dans `unlockedRecipes`, pour la cohérence vérifiée par `GameCatalog`. Elle est construite **après** les gardes E-12, B-24 et B-24b, ou exclue d'elles, puisqu'elle ne vient pas du jeu. **Règle pour trouver la recette de construction (décision du 2026-11-21)** : la recette `FGRecipe` dont `mProduct` contient le descripteur du bâtiment, c'est-à-dire `Build_X_C` → `Desc_X_C` selon la convention du jeu (réel : `Recipe_WaterPump_C`, fabriquée au build gun). Si aucune recette ne correspond, ou plusieurs, ou si aucun schematic ne la débloque, c'est une `GameDataFormatException`. `synthetic` est un booléen de `Recipe`, et le domaine refuse qu'une recette soit à la fois synthétique et alternative. |
-| E-19 | Si `mAllowedResources` ne vaut pas exactement `Desc_Water_C`, c'est une `GameDataFormatException` : un patch qui rendrait l'extracteur multi-ressource doit être vu. |
-| E-20 | La recette synthétique est **marquée comme telle** (`Recipe.synthetic()`), pour que l'affichage et la progression puissent la reconnaître. |
+| L-01 | `PlanRequest.criteria` est une liste ordonnée parmi `WEIGHTED_RESOURCES`, `POWER` (moyenne en T2, choix en T4) et `MACHINES`. Par défaut : `[WEIGHTED_RESOURCES]`. |
+| L-02 | On résout un LP par niveau. L'optimum du niveau k est figé pour les niveaux suivants : objectifₖ ≤ optₖ × (1 + ε) + ε_abs. On a ε = 1e-6 par défaut, configurable (S3-6), et ε_abs est une petite constante qui couvre le cas optₖ = 0. |
+| L-03 | `PÉNALISÉ` (D-04) : le surplus est autorisé, mais son total est minimisé par un critère ajouté automatiquement **en dernier niveau**. |
+| L-04 | Reproductibilité : la même requête donne le même plan, y compris quand plusieurs alternatives sont à égalité (R-03). |
 
-## Vérification de fin
+### T3 — Infaisabilité, mode maximiser, LP non borné (D-13, D-14, R-02)
 
-- `./mvnw verify` est vert.
-- `RealGameDataTest` est **exécuté** et vérifie en plus :
-  - 13 ressources brutes ;
-  - aucun fluide sinkable ;
-  - 109 alternatives ;
-  - les 43 recettes à puissance variable ont un intervalle non dégénéré (max > min) ;
-  - l'eau synthétique donne 120 m³/min ;
-  - toutes les recettes automatisées lues du jeu sont débloquées ;
-  - 574 schematics.
-- `CLAUDE.md` est mis à jour : décodage par records, nouveaux attributs, fin de la mention « Variable-power machines currently have powerMW = 0… not modeled yet ».
-- Revue de code, commit sur `feat/domain-enrichment`, puis PR, conformément à `CLAUDE.md`.
+| # | Comportement |
+|---|--------------|
+| X-01 | Quand le LP est infaisable, un second LP maximise λ ∈ [0, 1], appliqué uniformément aux cibles. `Infeasible` porte alors le plan à λ × cibles et les **goulots** : plafonds saturés et bilans stricts de surplus (D-13). |
+| X-02 | Mode **maximiser** (D-14) : on maximise λ, sans borne supérieure, avec des cibles qui servent de proportions. |
+| X-03 | Un LP **non borné** (R-02), par exemple une cible productible sans ressource plafonnée, donne un résultat explicite « illimité », avec les items en cause. Ce n'est jamais un plan. |
+
+### T4 — Puissance (D-10, D-11)
+
+| # | Comportement |
+|---|--------------|
+| W-01 | Le critère `POWER` agrège la puissance au minimum, à la moyenne ou au maximum, au choix de l'appelant. La moyenne est le défaut. |
+| W-02 | Le plan donne la puissance calculée par le LP, qui est un majorant (D-11). Il donne aussi la puissance de la proposition sous-cadencée, calculée avec la loi de puissance de l'horloge du jeu (exposant ≈ 1,32). La formule exacte sera vérifiée sur le wiki avant l'implémentation de T4. |
+
+## Vérification de fin (par tranche)
+
+- `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.
+- Revue de code (chasse aux cas limites, puis second avis Opus), puis commit sur `feat/solver`. À la fin de T4 : PR, conformément à `CLAUDE.md`.
+- `CLAUDE.md` et `CONTEXT.md` sont mis à jour avec la progression dans le domaine, le module `copilot-solver` et les points ouverts clos.
+
+## Maxima de la carte
+
+Ces valeurs correspondent au **maximum théorique** : tous les nœuds de la carte exploités à **250 % d'horloge**.
+- **Foreuse Mk3** : 300, 600 et 1200 par minute pour un nœud impur, normal et pur. Le nœud pur atteint exactement le plafond d'un tapis Mk6, donc le tapis ne bride rien au niveau du nœud.
+- **Extracteur de pétrole** : 150, 300 et 600 m³/min pour un nœud impur, normal et pur.
+- **Puits** (Resource Well Extractor) : 75, 150 et 300 m³/min par nœud satellite.
+
+Sources, relevées le 2026-11-21 :
+- https://satisfactory.wiki.gg/wiki/Resource_node (nœuds et maxima) ;
+- https://satisfactory.wiki.gg/wiki/Nitrogen_Gas (azote) ;
+- https://satisfactory.wiki.gg/wiki/Resource_Well_Pressurizer (débits des puits).
+
+| Ressource (`ItemId`) | Impurs | Normaux | Purs | Maximum |
+|---|---|---|---|---|
+| Fer (`Desc_OreIron_C`) | 39 | 42 | 46 | 92 100 /min |
+| Cuivre (`Desc_OreCopper_C`) | 13 | 29 | 13 | 36 900 /min |
+| Calcaire (`Desc_Stone_C`) | 15 | 50 | 29 | 69 300 /min |
+| Charbon (`Desc_Coal_C`) | 15 | 31 | 16 | 42 300 /min |
+| Caterium (`Desc_OreGold_C`) | 0 | 9 | 8 | 15 000 /min |
+| Quartz brut (`Desc_RawQuartz_C`) | 3 | 7 | 7 | 13 500 /min |
+| Soufre (`Desc_Sulfur_C`) | 6 | 5 | 5 | 10 800 /min |
+| Bauxite (`Desc_OreBauxite_C`) | 5 | 6 | 6 | 12 300 /min |
+| Uranium (`Desc_OreUranium_C`) | 3 | 2 | 0 | 2 100 /min |
+| SAM (`Desc_SAM_C`) | 10 | 6 | 3 | 10 200 /min |
+| Pétrole brut (`Desc_LiquidOil_C`) | nœuds 10 / 12 / 8, puits 8 / 6 / 4 | | | 9 900 + 2 700 = **12 600 m³/min** |
+| Azote (`Desc_NitrogenGas_C`) | puits 2 / 7 / 36 | | | **12 000 m³/min** |
+
+Réserves sur ces chiffres :
+- Les débits par nœud des foreuses (300 / 600 / 1200) sont **déduits** des maxima publiés : le wiki ne les énonce pas. Ils concordent cependant avec toutes les lignes du tableau.
+- Pour le pétrole des puits et l'azote, on lit les comptes comme des **nœuds satellites**. Le wiki ne le précise pas.
+- La version du jeu indiquée sur ces pages n'a pas été vérifiée. La table porte la date du relevé, et `RealGameDataTest` (M-02) signalera toute source libre sans maximum.
+- L'eau n'a pas de maximum : elle passe par la recette synthétique (D-09).
 
 ## Hors périmètre
 
-- **Le preset « tout jusqu'au palier N » et la progression elle-même** (D-07). Ils appartiennent à la couche progression ou solveur. Le domaine fournit seulement le palier, le type et le drapeau `event`.
-- Les **dépendances** entre schematics et les **coûts** (S2-4).
-- L'extraction des minerais, du pétrole et des gaz (foreuses, puits, fracking) : ce sont des sources sans coût selon D-09. L'extraction réelle viendra de la sauvegarde (D-08).
-- `copilot-savegame`, `copilot-solver`, la table des maxima de la carte (D-08b).
-- La puissance réelle en sous-cadençage (exposant ≈ 1,32, voir D-11) : c'est l'affaire du solveur.
-- Le message redondant `GameCatalog: Inconsistent catalog: […]`, sauf si T3 touche ce code de toute façon.
-
-## Notes de revue de T1 pour les tranches suivantes (à valider en abordant chaque tranche)
-
-- **T2** : `DocsItem` ne porte pas sa classe native. E-05 aura besoin de savoir quels items viennent de `FGResourceDescriptor`, via un composant hors JSON ou un ensemble `rawResourceNames` dans `DecodedDocs`. Il faudrait aussi une garde globale contre un `mResourceSinkPoints` renommé (« aucun solide n'a de points » = changement de format), sans quoi `sinkable` deviendrait faux partout sans bruit.
-- **T3** : le décodeur écarte les recettes manuelles sans en garder trace. Le mapping ne peut donc pas distinguer un déblocage qui pointe vers une recette manuelle (légitime) d'un déblocage qui pointe vers une recette inexistante. Il faut ajouter à `DecodedDocs` les noms des recettes manuelles, pour fermer le monde des cibles de déblocage. Le monde fermé sur la `Class` des entrées de déblocage se fait par un champ `Class` requis dans `DocsUnlock`, validé dans le décodeur. Pas de `@JsonTypeInfo`.
-- **T4** : la vérification « champs de puissance variable requis » se fait dans le décodeur, après la lecture de `Header`, en lui passant séparément les noms des machines variables.
-- **T5 (revue de T2)** : les **sources libres** du solveur sont les ressources brutes **qui ne sont produites par aucune recette synthétique**, c'est-à-dire toutes sauf l'eau. Il faut une requête `GameCatalog` pour les obtenir, fondée sur `Recipe.synthetic()` (E-20). R-07 (« chaque ressource brute figure dans la table des maxima de la carte ») porte sur cet ensemble, pas sur `rawResources()`, puisque l'eau n'a pas de maximum de carte.
-- **T5 (revue de T4)** : E-18 ne dit pas **comment trouver** la recette de construction de l'extracteur. Les recettes manuelles sont écartées sans que leur `mProduct` soit lu, et ce produit est `Desc_WaterPump_C`, un descripteur de bâtiment, pas `Build_WaterPump_C`. Il faut une règle explicite et une garde : aucun schematic trouvé ⇒ `GameDataFormatException`, sans quoi l'eau deviendrait inatteignable en silence. Second point : ajouter un booléen `synthetic` à côté d'`alternate` crée deux booléens positionnels voisins faciles à inverser, et autorise l'état invalide synthétique + alternative. À trancher en abordant T5.
-- **T5** : l'extracteur d'eau a son propre record (par exemple `DocsWaterPump`) dans `DecodedDocs`, séparé de `fixedMachines`.
+- La lecture de la sauvegarde (`copilot-savegame`, D-06 et D-08), et toute interface utilisateur.
+- L'optimisation de l'overclock, les power shards et les Somersloops.
+- Les **débits des tapis et des tuyaux** dans le plan : on ne vérifie pas qu'un débit passe dans un tapis Mk6.
+- Les dépendances et les coûts des schematics (S2-4).
+- La production d'énergie : générateurs, combustibles, déchets nucléaires.
