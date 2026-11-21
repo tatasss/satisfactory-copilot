@@ -9,7 +9,7 @@ import java.util.Objects;
  * Usage d'une recette dans un plan (D-11) : nombre de machines exact (à 100 %), et proposition jouable
  * « ⌈n⌉ machines à x % », avec sa puissance cadencée (W-02).
  */
-public record RecipeUsage(Recipe recipe, double machines, int roundedMachines, double clockPercent,
+public record RecipeUsage(Recipe recipe, double machines, long roundedMachines, double clockPercent,
                           PowerRange clockedPower) {
 
     /**
@@ -39,7 +39,10 @@ public record RecipeUsage(Recipe recipe, double machines, int roundedMachines, d
         if (!(machines > 0) || !Double.isFinite(machines)) {
             throw new IllegalArgumentException("machines must be positive and finite, got " + machines);
         }
-        int rounded = Math.max(1, (int) Math.ceil(machines * (1 - 1e-9)));
+        // Bruit juste au-dessus d'un entier k ≥ 1 (au plus 1e-9 relatif) : k machines. Pas n × (1 − 1e-9) arrondi, qui
+        // retirait des machines aux très grands n (3e9 → 2 999 999 997, revue finale).
+        double below = Math.floor(machines);
+        long rounded = below >= 1 && machines - below <= 1e-9 * machines ? (long) below : (long) Math.ceil(machines);
         double exact = Math.min(100, machines / rounded * 100);
         // Le petit retrait absorbe le bruit d'arrondi de la division (75 % ne devient pas 75,0001 %) ; diviser un nombre
         // entier de pas donne le double le plus proche de la valeur décimale (83,3334 et non 83,33340000000001).
@@ -49,7 +52,7 @@ public record RecipeUsage(Recipe recipe, double machines, int roundedMachines, d
     }
 
     /** Puissance de {@code rounded} machines à {@code clockPercent} : chaque borne × (x / 100)^{@link #CLOCK_EXPONENT}. */
-    static PowerRange clockedPower(Recipe recipe, int rounded, double clockPercent) {
+    static PowerRange clockedPower(Recipe recipe, long rounded, double clockPercent) {
         double factor = rounded * Math.pow(clockPercent / 100, CLOCK_EXPONENT);
         return new PowerRange(recipe.power().minMW() * factor, recipe.power().maxMW() * factor);
     }

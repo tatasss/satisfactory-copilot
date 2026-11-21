@@ -332,4 +332,28 @@ class PlanVerifierTest {
         assertThat(PlanVerifier.verify(catalog, max.withPowerBasis(PowerBasis.AVERAGE), plan))
                 .anyMatch(v -> v.contains("POWER"));
     }
+
+    // --- Revue finale (T3 + T4) ---
+
+    @Test
+    void accepts_the_clock_that_rounding_gives_for_solver_noise() {
+        // Défaut 1 : RecipeUsage absorbe le bruit du LP (1e-9 relatif sur n, 1e-6 pas sur l'horloge) ; le vérificateur
+        // le refusait (1e-12). Cas réels : 100,00000005555555 machines → 100 à 100 % ; 0,0625000000002778 → 6,25 %.
+        Recipe refine = recipe("Recipe_Refine_C");
+        for (double n : new double[] {3 * (1 + 9e-10), 100.00000005555555, 0.0625000000002778, 0.022935000000906}) {
+            Plan p = withUsages(solved(), List.of(RecipeUsage.of(refine, n)), solved().power());
+
+            assertThat(verify(p)).as("n = %s", n).noneMatch(v -> v.contains("clock of"));
+        }
+    }
+
+    @Test
+    void a_target_is_checked_relatively_even_when_tiny() {
+        // Défaut 4 : sous 1/min, la tolérance était de 1e-6 absolu : un plan vide « satisfaisait » une cible de 1e-6/min.
+        PlanRequest tiny = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(1e-6)), Progression.of(), REQUEST.mapMaxima());
+        Plan empty = new Plan(List.of(), tiny.targets(), Map.of(), Map.of(), 0, NO_POWER, 0,
+                new FlowGraph(List.of(), List.of()), List.of(new Objective(Criterion.WEIGHTED_RESOURCES, 0)), 1, List.of());
+
+        assertThat(PlanVerifier.verify(CATALOG, tiny, empty)).anyMatch(v -> v.contains("misses its target"));
+    }
 }

@@ -273,4 +273,37 @@ class ScaleTest {
         assertThat(plan.scale()).isCloseTo(90, within(90 * LAMBDA));
         assertThat(plan.bottlenecks()).containsExactly(cap("Ore"));
     }
+
+    // --- Revue finale (T3 + T4) ---
+
+    @Test
+    void maximising_a_tiny_proportion_is_bounded() {
+        // Défaut 3 : 1e-6 lingot/min en proportion, 5 000 minerais/min : λ = 5e9, mais 5 000 lingots/min, borné. La
+        // garde porte sur le débit (λ × plus grande cible), pas sur λ.
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(1e-6)), Progression.of(),
+                maxima("Ore", 5000)).withMode(PlanMode.MAXIMISE);
+
+        Plan plan = plan(smeltAndPress(), request);
+
+        assertThat(plan.targets().get(id("Ingot")).perMinute()).isCloseTo(5000, within(5000 * LAMBDA));
+    }
+
+    @Test
+    void targets_of_very_different_magnitudes_never_end_in_an_exception() {
+        // Défaut 2 : 10⁸ lingots/min et 10⁻³ plaque/min (rapport 10¹¹), la plaque bornée par le charbon. Ici le LP de λ
+        // lui-même rompt (INFEASIBLE alors que λ = 0 est faisable) : un résultat explicite, jamais une exception. Le repli
+        // par paliers, quand λ* est surestimé, est couvert sur les vraies données (RealGameSolverTest).
+        GameCatalog catalog = new Fixture().raw("Ore").raw("Coal").solid("Ingot", 2).solid("Plate", 3)
+                .recipe("Recipe_Smelt_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_Press_C", 2, of("Coal", 1), of("Plate", 1))
+                .build();
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(1e8), id("Plate"), Rate.perMinute(1e-3)),
+                Progression.of(), maxima("Ore", 1e6, "Coal", 1000)).withCap(id("Coal"), Rate.perMinute(5e-6));
+
+        Infeasible infeasible = infeasible(catalog, request);
+
+        assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.LP_INFEASIBLE);
+        assertThat(infeasible.lambda()).isLessThanOrEqualTo(5e-3);
+        infeasible.partial().ifPresent(p -> assertThat(PlanVerifier.verify(catalog, request, p)).isEmpty());
+    }
 }

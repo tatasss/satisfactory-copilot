@@ -58,11 +58,19 @@ public final class ProductionPlanner {
      */
     static final double ENTRY_DUST = 1e-3;
 
-    /** λ effectif = λ* × (1 − SCALE_MARGIN) : le plan à λ ne se résout pas sur le fil de l'optimum (T3). */
-    static final double SCALE_MARGIN = 1e-6;
+    /**
+     * Paliers du plan à λ (revue finale) : λ* × (1 − 1e-6) d'abord, pour ne pas se résoudre sur le fil de l'optimum ; si
+     * le LP lexicographique est infaisable (λ* surestimé quand les cibles ont des ordres de grandeur très différents),
+     * on redescend. Le λ annoncé est celui du plan vérifié, qui peut donc sous-estimer λ* dans ces cas.
+     */
+    static final double[] SCALE_STEPS = {1 - 1e-6, 1 - 1e-4, 1 - 1e-2, 0.5, 0.1};
 
-    /** Au-delà, λ est tenu pour non borné, même si le solveur n'a pas rendu l'état UNBOUNDED (R-02). */
-    static final double MAX_SCALE = 1e9;
+    /**
+     * Au-delà de ce débit (λ × la plus grande cible, en unités/min), λ est tenu pour non borné, même si le solveur n'a
+     * pas rendu l'état UNBOUNDED (R-02) : des milliers de fois tout ce que la carte peut extraire. Porter la garde sur λ
+     * la rendait dépendante de l'échelle des proportions (revue finale : 1e-6/min passait pour illimité).
+     */
+    static final double MAX_THROUGHPUT = 1e9;
 
     public PlanResult plan(GameCatalog catalog, PlanRequest request) {
         List<Recipe> recipes = catalog.availableRecipes(request.progression());
@@ -90,36 +98,50 @@ public final class ProductionPlanner {
                                      Set<ItemId> free) {
         LpModel lp = LpModel.maxScale(catalog, request, recipes, sources, free);
         Optimisation.Result result = lp.maximiseScale();
+        double largest = request.targets().values().stream().mapToDouble(Rate::perMinute).max().orElseThrow();
         boolean unbounded = result.getState() == Optimisation.State.UNBOUNDED
-                || result.getState().isOptimal() && lp.lambda(result) > MAX_SCALE;
+                || result.getState().isOptimal() && lp.lambda(result) * largest > MAX_THROUGHPUT;
         if (unbounded && request.mode() == PlanMode.MAXIMISE) {
             List<ItemId> targets = List.copyOf(request.targets().keySet());
             return new Unbounded(targets, "unbounded: no capped resource limits " + targets);
         }
-        if (unbounded || !result.getState().isOptimal()) {
-            // λ ≤ 1 en mode fixe, et λ = 0 est toujours faisable : tout autre état est un bug.
-            throw new IllegalStateException("scale LP ended in state " + result.getState());
+        if (unbounded) {
+            // λ ≤ 1 en mode fixe : un bug.
+            throw new IllegalStateException("scale LP ended in state " + result.getState() + " in fixed mode");
+        }
+        if (!result.getState().isOptimal()) {
+            // λ = 0 est toujours faisable : un autre état est une rupture numérique (cibles d'ordres de grandeur très
+            // différents, revue finale). Un résultat explicite plutôt qu'une exception, sans goulot connu.
+            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(), "the scale LP failed numerically"
+                    + " (state " + result.getState() + "); targets of very different magnitudes?", 0, Optional.empty(),
+                    List.of());
         }
         List<Bottleneck> bottlenecks = bottlenecks(catalog, request, free, lp, result);
         double best = lp.lambda(result);
         if (!Double.isFinite(best)) {
             throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
         }
-        double lambda = Math.max(0, best) * (1 - SCALE_MARGIN);
         double smallest = request.targets().values().stream().mapToDouble(Rate::perMinute).min().orElseThrow();
-        if (lambda * smallest < PlanRequest.MIN_TARGET) {
-            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                    "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
-                            + bottlenecks, 0, Optional.empty(), bottlenecks);
-        }
-        Plan plan = verified(catalog, request, lexicographic(catalog, request.scaled(lambda), recipes, sources, free,
-                lambda, bottlenecks).orElseThrow(() -> new IllegalStateException("no plan at scale " + lambda)));
-        if (request.mode() == PlanMode.MAXIMISE) {
-            return plan;
+        for (double step : SCALE_STEPS) {
+            double lambda = Math.max(0, best) * step;
+            if (lambda * smallest < PlanRequest.MIN_TARGET) {
+                break;
+            }
+            Optional<Plan> found = lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda,
+                    bottlenecks);
+            if (found.isPresent()) {
+                Plan plan = verified(catalog, request, found.get());
+                if (request.mode() == PlanMode.MAXIMISE) {
+                    return plan;
+                }
+                return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                        "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
+                        lambda, Optional.of(plan), bottlenecks);
+            }
         }
         return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
-                lambda, Optional.of(plan), bottlenecks);
+                "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
+                        + bottlenecks, 0, Optional.empty(), bottlenecks);
     }
 
     /**

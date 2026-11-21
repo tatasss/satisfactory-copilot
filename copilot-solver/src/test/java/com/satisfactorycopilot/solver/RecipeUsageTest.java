@@ -97,4 +97,13 @@ class RecipeUsageTest {
         assertThat(clocked.minMW()).isCloseTo(4, within(1e-5));
         assertThat(clocked.maxMW()).isCloseTo(12, within(1e-5));
     }
+
+    @Test
+    void counts_more_machines_than_an_int_holds() {
+        // Défaut 5 : (int) Math.ceil saturait à 2³¹ − 1 au-delà (plafond manuel énorme).
+        RecipeUsage usage = RecipeUsage.of(RECIPE, 3e9);
+
+        assertThat(usage.roundedMachines()).isEqualTo(3_000_000_000L);
+        assertThat(usage.clockPercent()).isEqualTo(100);
+    }
 }

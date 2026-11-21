@@ -193,6 +193,23 @@ Mutations : 16 sur 16 tuées après ajout de tests qui faussent chaque borne seu
 réel : 92 plans × 3 bases, aucune exception ; la base change les recettes dans 5 plans (MIN) et 2 (MAX) ; puissance
 cadencée entre 31 % et 99,7 % de celle du LP.
 
+### Revue de fin de fonctionnalité (T3 + T4, 2026-11-21)
+
+Dylan Dog, une passe (règle de coût), 1 500 demandes aléatoires réelles. Défauts confirmés et corrigés :
+1. Vérificateur plus strict que l'arrondi de l'horloge (1e-12 contre 1e-9 de bruit absorbé) : 0,3 % des plans réels en
+   IllegalStateException. Couverture tolérée à 2e-9 relatif.
+2. Cibles d'ordres de grandeur très différents (8e7 et 1e-3) : λ* surestimé, plan infaisable, IllegalStateException.
+   Repli par paliers (validé) ; rupture du LP de λ → Infeasible λ = 0 ; jamais une exception.
+3. Garde « λ > 1e9 » : une proportion de 1e-6/min passait pour illimitée. Garde sur le débit (validé).
+4. Cible minuscule satisfaite par un plan vide (tolérance absolue 1e-6) : manque toléré 1e-6 relatif + 1e-7 (validé ;
+   1e-9 puis 1e-8 rejetaient du bruit réel, relevé jusqu'à 1,6e-8).
+5. `roundedMachines` en `long` (validé). Trouvé en le testant : l'absorption du bruit n × (1 − 1e-9) retirait des
+   machines aux très grands n (3e9 → 2 999 999 997) ; remplacée par « au plus 1e-9 au-dessus d'un entier ».
+
+Contre-épreuve : 6 000 demandes aléatoires réelles (12 graines), une seule exception, hors T3/T4 (point ouvert de
+`CONTEXT.md`). Mutations des correctifs : 4 sur 6 tuées ; survivent le repli à un seul palier (aucun cas connu où un
+palier plus bas aboutit) et la garde de rupture numérique (le chemin aboutit aussi à λ = 0 sans elle).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

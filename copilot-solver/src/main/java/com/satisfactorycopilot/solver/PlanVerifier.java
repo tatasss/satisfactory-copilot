@@ -43,6 +43,19 @@ public final class PlanVerifier {
     /** Tolérance relative des bilans, au-dessus de celle du solveur (R-03). */
     static final double TOLERANCE = 1e-6;
 
+    /**
+     * Plancher absolu du manque toléré sur une cible (revue finale) : 10 % de {@link PlanRequest#MIN_TARGET}, au-dessus du
+     * bruit absolu du solveur (jusqu'à 1,6e-8 relevé sur les vraies données) ; une cible de 1e-6/min n'est plus satisfaite par un plan vide. Les autres contrôles du bilan
+     * (surplus annoncé, surplus interdit) gardent la tolérance de {@link #tolerance}.
+     */
+    static final double TARGET_FLOOR = 1e-7;
+
+    /**
+     * Couverture du débit par l'horloge proposée : {@code RecipeUsage.of} absorbe jusqu'à 1e-9 relatif de bruit sur n et
+     * 1e-6 pas sur l'horloge (revue finale : 1e-12 rejetait 0,3 % des plans réels).
+     */
+    static final double CLOCK_COVER = 2e-9;
+
     private PlanVerifier() {
     }
 
@@ -182,11 +195,12 @@ public final class PlanVerifier {
             Optional<Item> item = catalog.item(id);
             double target = plan.targets().getOrDefault(id, Rate.ZERO).perMinute();
             double left = balance.getOrDefault(id, 0.0) - target;
-            double tolerance = tolerance(Math.max(target, throughput.getOrDefault(id, 0.0)));
+            double magnitude = Math.max(target, throughput.getOrDefault(id, 0.0));
+            double tolerance = tolerance(magnitude);
             if (target > 0) {
                 expectedFlows.merge(new Flow(new TargetNode(id), id, false), target, Double::sum);
             }
-            if (!(left >= -tolerance)) {
+            if (!(left >= -(TOLERANCE * magnitude + TARGET_FLOOR))) {
                 violations.add(id + " misses its target " + target + " by " + (-left));
             }
             SurplusPolicy policy = item.map(i -> PlanRules.policy(i, request, free)).orElse(SurplusPolicy.FORBIDDEN);
@@ -284,7 +298,7 @@ public final class PlanVerifier {
 
     private static void checkRounding(RecipeUsage usage, List<String> violations) {
         double n = usage.machines();
-        int rounded = usage.roundedMachines();
+        long rounded = usage.roundedMachines();
         if (rounded < 1 || rounded < n * (1 - TOLERANCE) || rounded - 1 >= n) {
             violations.add(usage.recipe().id() + " has " + rounded + " rounded machines for " + n);
             return;
@@ -293,7 +307,7 @@ public final class PlanVerifier {
         // pas plus d'un pas de 1e-4 % au-dessus, sauf au plancher de 1 %.
         double clock = usage.clockPercent();
         boolean inRange = clock >= RecipeUsage.MIN_CLOCK && clock <= 100;
-        boolean covers = rounded * clock >= n * 100 * (1 - 1e-12);
+        boolean covers = rounded * clock >= n * 100 * (1 - CLOCK_COVER);
         double step = 1 / RecipeUsage.CLOCK_STEPS_PER_PERCENT;
         boolean tight = clock == RecipeUsage.MIN_CLOCK || rounded * (clock - step) < n * 100;
         if (!inRange || !covers || !tight) {

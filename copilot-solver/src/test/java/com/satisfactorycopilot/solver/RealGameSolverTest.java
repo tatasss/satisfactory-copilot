@@ -98,6 +98,32 @@ class RealGameSolverTest {
     }
 
     @Test
+    void targets_of_very_different_magnitudes_fall_back_to_a_lower_fraction() {
+        // Revue finale : λ* surestimé (cibles de 8e7 et 1e-3 : le coefficient de la petite, ≈ 1e-11, passe pour nul), le
+        // plan à λ* × (1 − 1e-6) était infaisable et levait une IllegalStateException. Désormais, repli par paliers, puis
+        // λ = 0 avec un goulot nommé si aucun palier n'aboutit (ici, au palier 9 : un sous-produit interdit).
+        // Limite : la mutation « un seul palier » n'est pas distinguée (aucun cas connu où un palier plus bas aboutit).
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        Map<ItemId, Rate> targets = new java.util.LinkedHashMap<>();
+        targets.put(ItemId.of("Desc_CopperSheet_C"), Rate.perMinute(200_000));
+        targets.put(ItemId.of("Desc_PolymerResin_C"), Rate.perMinute(8e7));
+        targets.put(ItemId.of("Desc_NitricAcid_C"), Rate.perMinute(0.001));
+        for (Progression progression : java.util.List.of(Progression.upToTier(catalog, 9), new Progression(unlocked))) {
+            PlanRequest request = PlanRequest.of(targets, progression, MapMaxima.load())
+                    .withPowerBasis(PowerBasis.MIN);
+
+            Infeasible infeasible = (Infeasible) new ProductionPlanner().plan(catalog, request);
+
+            assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.LP_INFEASIBLE);
+            assertThat(infeasible.bottlenecks()).isNotEmpty();
+            infeasible.partial().ifPresent(p -> assertThat(PlanVerifier.verify(catalog, request, p)).isEmpty());
+        }
+    }
+
+    @Test
     void leaves_no_dust_whatever_the_order_of_the_criteria() {
         // Revue de T2 : l'ordre [POWER, WR] laissait des fractions infimes de recettes (ex. 3,6e-5 × la plus grande).
         Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));

@@ -76,6 +76,7 @@ que la revue de code devra vérifier.
 
 ## Points ouverts
 - **Horloge des machines à puissance variable (T4)** : le wiki ne dit pas comment l'horloge agit sur l'intervalle [min, max] du Converter, du Particle Accelerator et du Quantum Encoder. Hypothèse retenue : la loi (x / 100)^1,321928 s'applique aux deux bornes. À vérifier en jeu.
+- **Cibles d'ordres de grandeur très différents (revue finale)** : au-delà d'un rapport d'environ 10¹⁰ entre la plus grande et la plus petite cible, le solveur traite les petits coefficients comme nuls. Le LP de λ peut alors surestimer λ (repli par paliers, λ annoncé possiblement sous-estimé) ou rompre (Infeasible λ = 0 sans goulot). Reste une exception sur 6 000 demandes aléatoires réelles : {AluminaSolution 10⁷, PackagedNitrogenGas 10⁻³}, [MACHINES, POWER], où un niveau suivant du lexicographique devient infaisable malgré le figement (T2, R-03).
 - **Poussière résiduelle (T2)** : 4 plans sur 240 du balayage réel gardent des fractions infimes de recettes (≤ 1e-5 du plus grand nombre de machines) au ε par défaut, quand les retirer coûterait plus de 1e-4 sur un niveau.
 
 Points clos par l'étape 3 (spec du solveur, 2026-11-21) :
