@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.satisfactorycopilot.gamedata.Docs.group;
 import static com.satisfactorycopilot.gamedata.Docs.json;
@@ -87,6 +88,7 @@ class DocsDecoderTest {
         // E-04 : pas de schematic, pas de ressource, pas de machine variable : le mapping ne valide plus la forme.
         DecodedDocs decoded = new DecodedDocs(
                 List.of(new DocsItem("Desc_A_C", "A", "RF_SOLID", null), new DocsItem("Desc_B_C", "B", "RF_SOLID", "2")),
+                Set.of(),
                 List.of(new DocsMachine("Build_M_C", "M", "4.000000")),
                 List.of(),
                 List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),

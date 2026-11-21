@@ -1,6 +1,7 @@
 package com.satisfactorycopilot.gamedata;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Contenu d'un fichier de structure (en-US.json) une fois décodé et validé en forme par {@link DocsDecoder}.
@@ -8,6 +9,7 @@ import java.util.List;
  * Unreal y sont déjà parsées : leur format fait partie de la forme validée au décodage (S2-1).
  *
  * @param items            items réels ({@code RF_INVALID} déjà écartés), dans l'ordre du fichier
+ * @param rawResourceNames {@code ClassName} des items venant de {@code FGResourceDescriptor} : ressources brutes (E-05)
  * @param fixedMachines    machines {@code FGBuildableManufacturer}
  * @param variableMachines machines {@code FGBuildableManufacturerVariablePower}
  * @param automatedRecipes recettes produites dans une machine (les recettes manuelles sont écartées)
@@ -15,6 +17,7 @@ import java.util.List;
  */
 record DecodedDocs(
         List<DocsItem> items,
+        Set<String> rawResourceNames,
         List<DocsMachine> fixedMachines,
         List<DocsMachine> variableMachines,
         List<DecodedRecipe> automatedRecipes,
@@ -22,6 +25,7 @@ record DecodedDocs(
 
     DecodedDocs {
         items = List.copyOf(items);
+        rawResourceNames = Set.copyOf(rawResourceNames);
         fixedMachines = List.copyOf(fixedMachines);
         variableMachines = List.copyOf(variableMachines);
         automatedRecipes = List.copyOf(automatedRecipes);

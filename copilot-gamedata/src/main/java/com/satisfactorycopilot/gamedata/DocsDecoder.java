@@ -31,13 +31,14 @@ final class DocsDecoder {
 
     static final String FIXED_MACHINES = "FGBuildableManufacturer";
     static final String VARIABLE_MACHINES = "FGBuildableManufacturerVariablePower";
+    static final String RAW_RESOURCES = "FGResourceDescriptor";
 
     /**
      * Classes natives dont l'absence (renommage par un patch) rendrait le catalogue silencieusement incomplet.
      * Une garde globale ne suffit pas : perdre une seule de ces classes laisserait un catalogue non vide (B-15).
      */
     static final List<String> REQUIRED_NATIVE_CLASSES = List.of(
-            "FGRecipe", "FGSchematic", "FGItemDescriptor", "FGResourceDescriptor", FIXED_MACHINES, VARIABLE_MACHINES);
+            "FGRecipe", "FGSchematic", "FGItemDescriptor", RAW_RESOURCES, FIXED_MACHINES, VARIABLE_MACHINES);
 
     /**
      * Bâtiments non automatisés pouvant figurer dans {@code mProducedIn} (établis, build gun), relevés sur les
@@ -59,13 +60,14 @@ final class DocsDecoder {
     /** Décode un fichier de structure (en-US.json). */
     static DecodedDocs decode(DocsFile docs) {
         requireNativeClasses(docs);
-        List<DocsItem> items = items(docs);
+        Set<String> rawResourceNames = new HashSet<>();
+        List<DocsItem> items = items(docs, rawResourceNames);
         List<DocsMachine> fixed = bindAll(docs, FIXED_MACHINES, DocsMachine.class);
         List<DocsMachine> variable = bindAll(docs, VARIABLE_MACHINES, DocsMachine.class);
         Set<String> machineNames = new HashSet<>();
         fixed.forEach(m -> machineNames.add(m.className()));
         variable.forEach(m -> machineNames.add(m.className()));
-        return new DecodedDocs(items, fixed, variable, automatedRecipes(docs, machineNames), schematics(docs));
+        return new DecodedDocs(items, rawResourceNames, fixed, variable, automatedRecipes(docs, machineNames), schematics(docs));
     }
 
     /** Noms affichés d'un fichier localisé (ex. fr.json), par {@code ClassName}. */
@@ -100,8 +102,11 @@ final class DocsDecoder {
         }
     }
 
-    /** Items réels : classes portant un {@code mForm} autre que {@code RF_INVALID}, dans l'ordre du fichier. */
-    private static List<DocsItem> items(DocsFile docs) {
+    /**
+     * Items réels : classes portant un {@code mForm} autre que {@code RF_INVALID}, dans l'ordre du fichier.
+     * Ceux de {@code FGResourceDescriptor} sont ajoutés à {@code rawResourceNames} (E-05).
+     */
+    private static List<DocsItem> items(DocsFile docs, Set<String> rawResourceNames) {
         List<DocsItem> items = new ArrayList<>();
         for (String nativeClass : docs.nativeClasses()) {
             List<JsonNode> classes = docs.classes(nativeClass);
@@ -116,7 +121,11 @@ final class DocsDecoder {
                     throw at.fieldError("mForm is not a string but " + form.getNodeType());
                 }
                 if (!NON_ITEM_FORM.equals(form.textValue())) { // bâtiments, véhicules… : seul mForm est lu
-                    items.add(at.bind(DocsItem.class));
+                    DocsItem item = at.bind(DocsItem.class);
+                    items.add(item);
+                    if (RAW_RESOURCES.equals(nativeClass)) {
+                        rawResourceNames.add(item.className());
+                    }
                 }
             }
         }

@@ -55,6 +55,14 @@ public final class GameCatalog {
         return items.values();
     }
 
+    /**
+     * Ressources brutes (extraites de la carte), dans l'ordre du catalogue. Attention : ce ne sont pas toutes des
+     * sources libres pour le solveur, l'eau étant produite par une recette d'extraction synthétique (D-09).
+     */
+    public List<Item> rawResources() {
+        return items.values().stream().filter(Item::rawResource).toList();
+    }
+
     public Collection<Machine> machines() {
         return machines.values();
     }

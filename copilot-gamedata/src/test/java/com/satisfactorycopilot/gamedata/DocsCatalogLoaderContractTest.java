@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static com.satisfactorycopilot.gamedata.Docs.amounts;
 import static com.satisfactorycopilot.gamedata.Docs.group;
@@ -94,6 +95,35 @@ class DocsCatalogLoaderContractTest {
         GameCatalog catalog = DocsCatalogLoader.map(DocsFile.parse(json(Docs.complete())), Optional.of(localized));
 
         assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::name).hasValue("Desc_A_C");
+    }
+
+    // --- Étape 2, T2 : ressources brutes et sinkable ---
+
+    @Test
+    void marks_resource_descriptors_and_only_them_as_raw_resources() {
+        GameCatalog catalog = load(ITEMS, group("FGResourceDescriptor", item("Desc_OreIron_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.rawResources()).extracting(i -> i.id().value()).containsExactly("Desc_OreIron_C");
+        assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::rawResource).hasValue(false);
+    }
+
+    @Test
+    void derives_sinkable_from_a_solid_form_with_sink_points() {
+        // S2-2 : solide ET points > 0. Un fluide a des points dans le jeu mais ne passe jamais dans le Sink.
+        String zeroPoints = item("Desc_Waste_C", "RF_SOLID").replace("\"mResourceSinkPoints\":\"1\"", "\"mResourceSinkPoints\":\"0\"");
+        String noPoints = item("Desc_Slug_C", "RF_SOLID").replace(",\"mResourceSinkPoints\":\"1\"", "");
+        String fluidWithPoints = item("Desc_Water_C", "RF_LIQUID").replace("\"mResourceSinkPoints\":\"1\"", "\"mResourceSinkPoints\":\"5\"");
+
+        GameCatalog catalog = load(group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID"),
+                        zeroPoints, noPoints, fluidWithPoints),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(Stream.of("Desc_A_C", "Desc_Waste_C", "Desc_Slug_C", "Desc_Water_C")
+                .map(id -> catalog.item(ItemId.of(id)).orElseThrow().sinkable()))
+                .containsExactly(true, false, false, false);
     }
 
     // --- Caractérisation avant le passage aux records (étape 2, T1) : comportements actuels à préserver ---

@@ -1,6 +1,7 @@
 package com.satisfactorycopilot.gamedata;
 
 import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.RecipeId;
 import org.junit.jupiter.api.Test;
@@ -187,6 +188,30 @@ class DocsCatalogLoaderRobustnessTest {
         assertThatThrownBy(() -> loadExactly(groups))
                 .isInstanceOf(GameDataFormatException.class)
                 .hasMessageContaining(field + " is missing");
+    }
+
+    @Test
+    void fails_when_solids_exist_but_none_has_sink_points_for_example_after_a_field_rename() {
+        // Garde globale (T2) : mResourceSinkPoints renommé ⇒ 0 partout ⇒ sinkable faux partout, sans bruit.
+        String renamed = ",\"mResourceSinkPoints\":\"1\"";
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID").replace(renamed, ""), item("Desc_B_C", "RF_SOLID").replace(renamed, "")),
+                group("FGResourceDescriptor", item("Desc_Ore_C", "RF_SOLID").replace(renamed, "")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("mResourceSinkPoints");
+    }
+
+    @Test
+    void does_not_require_sink_points_when_there_is_no_solid_at_all() {
+        GameCatalog catalog = load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_LIQUID"), item("Desc_B_C", "RF_GAS")),
+                group("FGResourceDescriptor", item("Desc_Water_C", "RF_LIQUID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1000"), amounts("Desc_B_C", "1000"), "Build_M_C")));
+
+        assertThat(catalog.items()).noneMatch(Item::sinkable);
     }
 
     @Test

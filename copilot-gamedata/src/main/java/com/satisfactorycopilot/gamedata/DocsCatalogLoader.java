@@ -69,7 +69,8 @@ public final class DocsCatalogLoader {
      * natives requises ici, c'est le rôle de {@link DocsDecoder}.
      */
     static GameCatalog map(DecodedDocs docs, Map<String, String> localizedNames) {
-        Map<ItemId, Item> items = items(docs.items(), localizedNames);
+        Map<ItemId, Item> items = items(docs.items(), docs.rawResourceNames(), localizedNames);
+        requireSinkPointsWhenSolidsExist(items.values());
         List<Machine> machines = Stream.concat(docs.fixedMachines().stream(), docs.variableMachines().stream())
                 .map(m -> machine(m, localizedNames))
                 .toList();
@@ -97,12 +98,16 @@ public final class DocsCatalogLoader {
         }
     }
 
-    private static Map<ItemId, Item> items(List<DocsItem> decoded, Map<String, String> names) {
+    private static Map<ItemId, Item> items(List<DocsItem> decoded, Set<String> rawResources, Map<String, String> names) {
         Map<ItemId, Item> items = new LinkedHashMap<>();
         for (DocsItem raw : decoded) {
             ItemForm form = toForm(raw.form());
+            int sinkPoints = sinkPoints(raw);
+            // S2-2 : le jeu n'a pas de champ « sinkable » ; on l'infère (vérifié sur les 195 items réels).
+            boolean sinkable = form == ItemForm.SOLID && sinkPoints > 0;
             Item item = rejectedByDomain(raw.className(), () -> new Item(ItemId.of(raw.className()),
-                    name(raw.className(), raw.displayName(), names), form, sinkPoints(raw)));
+                    name(raw.className(), raw.displayName(), names), form, sinkPoints,
+                    rawResources.contains(raw.className()), sinkable));
             if (items.putIfAbsent(item.id(), item) != null) {
                 throw new GameDataFormatException("Item declared twice: " + item.id());
             }
@@ -235,6 +240,19 @@ public final class DocsCatalogLoader {
         if (recipes.stream().anyMatch(r -> r.id().value().startsWith(ALTERNATE_RECIPE_PREFIX))) {
             throw new GameDataFormatException("Automated " + ALTERNATE_RECIPE_PREFIX + "* recipes exist but none is "
                     + "alternate: has the alternate schematic type (EST_Alternate) been renamed?");
+        }
+    }
+
+    /**
+     * Garde globale (T2) : {@code mResourceSinkPoints} est optionnel (absent sur 4 items réels), donc un renommage
+     * du champ passerait inaperçu et rendrait {@code sinkable} faux partout. Des solides sans aucun point en est
+     * le symptôme ; un catalogue sans solide ne dit rien.
+     */
+    private static void requireSinkPointsWhenSolidsExist(Collection<Item> items) {
+        boolean solids = items.stream().anyMatch(i -> i.form() == ItemForm.SOLID);
+        if (solids && items.stream().noneMatch(i -> i.form() == ItemForm.SOLID && i.sinkPoints() > 0)) {
+            throw new GameDataFormatException("Solid items exist but none has sink points: "
+                    + "has mResourceSinkPoints been renamed?");
         }
     }
 

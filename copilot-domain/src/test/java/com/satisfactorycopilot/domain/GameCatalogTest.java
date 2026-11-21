@@ -16,9 +16,9 @@ class GameCatalogTest {
     static final Machine REFINERY = new Machine(MachineId.of("Build_OilRefinery_C"), "Refinery", 30);
 
     static final List<Item> ITEMS = List.of(
-            new Item(CRUDE_OIL, "Crude Oil", ItemForm.LIQUID, 0),
-            new Item(PLASTIC, "Plastic", ItemForm.SOLID, 75),
-            new Item(HEAVY_OIL_RESIDUE, "Heavy Oil Residue", ItemForm.LIQUID, 0));
+            new Item(CRUDE_OIL, "Crude Oil", ItemForm.LIQUID, 0, true, false),
+            new Item(PLASTIC, "Plastic", ItemForm.SOLID, 75, false, true),
+            new Item(HEAVY_OIL_RESIDUE, "Heavy Oil Residue", ItemForm.LIQUID, 0, false, false));
 
     @Test
     void indexes_recipes_by_every_item_they_produce() {
@@ -28,6 +28,14 @@ class GameCatalogTest {
                 .containsExactly(RecipeId.of("Recipe_Plastic_C"));
         assertThat(catalog.recipesProducing(HEAVY_OIL_RESIDUE)).hasSize(1);
         assertThat(catalog.recipesProducing(CRUDE_OIL)).isEmpty();
+    }
+
+    @Test
+    void lists_raw_resources_only() {
+        // Le pétrole est produit par aucune recette ici, mais c'est l'attribut qui compte (D-09), pas le graphe.
+        GameCatalog catalog = new GameCatalog(ITEMS, List.of(REFINERY), List.of(RecipeTest.plastic()));
+
+        assertThat(catalog.rawResources()).extracting(Item::id).containsExactly(CRUDE_OIL);
     }
 
     @Test
