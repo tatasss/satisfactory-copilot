@@ -210,6 +210,31 @@ Contre-épreuve : 6 000 demandes aléatoires réelles (12 graines), une seule ex
 `CONTEXT.md`). Mutations des correctifs : 4 sur 6 tuées ; survivent le repli à un seul palier (aucun cas connu où un
 palier plus bas aboutit) et la garde de rupture numérique (le chemin aboutit aussi à λ = 0 sans elle).
 
+### T5 — Poussière résiduelle (point ouvert de T2, validée le 2026-11-22)
+
+Branche `fix/solver-dust` depuis `master` @ `307bd2b`.
+
+Relevé (182 items × 7 ordres de critères, 644 plans, palier 9 + alternatives) : 16 plans gardent de la poussière au ε
+par défaut, 3 à 1 % (l'ancien relevé, 4 sur 240, ne couvrait qu'un item sur deux). En jeu, chaque poussière devient
+une machine à 1 % (plancher de l'horloge). Causes :
+- **Coûts réduits nuls sous dégénérescence** : ojAlgo rend 0 pour des recettes au vrai coût d'entrée (SteelCanister :
+  326 ppm par machine forcée, coût réduit lu 0, avec ou sans presolve) ; le filtre par coûts réduits ne les voit pas.
+- **Nettoyage sans fin** : retirer une poussière en fait entrer une autre, et le premier niveau était relâché de 1e-4.
+
+| # | Comportement |
+|---|--------------|
+| N-01 | La passe de nettoyage (au moins deux niveaux) est **restreinte au support du plan** : les recettes à 0 restent à 0, la poussière (< 10⁻⁴ × le plus grand nombre de machines) est forcée à 0, et le lexicographique complet est rejoué sur ce support. Une seule passe. |
+| N-02 | Le premier niveau du plan nettoyé ne dépasse jamais sa borne figée d'origine, opt × (1 + ε) + marge. |
+| N-03 | Chaque niveau suivant doit rester sous sa valeur dans le plan d'origine × (1 + 10⁻³) + marge ; sinon on garde le plan d'origine. Un critère secondaire peut donc perdre jusqu'à 0,1 % pour retirer la poussière (validé). |
+| N-04 | Le filtre par coûts réduits après chaque niveau est conservé (utile hors dégénérescence). |
+
+Prototype : 16 → 2 plans avec poussière au ε par défaut, 3 → 1 à 1 %, aucune exception, premier niveau jamais
+dégradé, pire écart sur un niveau suivant +2,8e-4, temps inchangé. Résidu accepté et documenté (validé) : Space
+Elevator Part 4 garde des recettes juste sous le seuil (≈ 9e-5 × la plus grande).
+
+Écartés : un LP de test d'entrée par recette (0,4 s par demande, poussière cyclique restante) ; les seuils seuls
+(16 → 9, premier niveau dégradé de 3,3e-4).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

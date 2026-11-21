@@ -148,4 +148,54 @@ class RealGameSolverTest {
             assertThat(plan.recipes()).as(target).allMatch(u -> u.machines() >= 1e-4 * largest);
         }
     }
+
+    @Test
+    void the_cleanup_removes_the_dust_that_spends_the_freeze_slack_without_degrading_the_first_level() {
+        // T5 (N-01 à N-03) : balayage de 644 plans, 16 gardaient de la poussière au ε par défaut et 3 à 1 % (coûts réduits
+        // nuls sous dégénérescence, nettoyage qui faisait entrer une autre poussière). Résidu accepté : Space Elevator
+        // Part 4 (recettes juste sous le seuil) et Silica à 1 %.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        Criterion wr = Criterion.WEIGHTED_RESOURCES;
+        Criterion power = Criterion.POWER;
+        Criterion machines = Criterion.MACHINES;
+        Object[][] cases = {
+                {"Desc_IronRod_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_IronRod_C", 1e-6, new Criterion[] {wr, machines}},
+                {"Desc_ModularFrame_C", 1e-6, new Criterion[] {machines, wr, power}},
+                {"Desc_Motor_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_Motor_C", 1e-6, new Criterion[] {wr, machines}},
+                {"Desc_SpaceElevatorPart_1_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_SpaceElevatorPart_1_C", 1e-6, new Criterion[] {wr, machines}},
+                {"Desc_SpaceElevatorPart_2_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_SpaceElevatorPart_2_C", 1e-6, new Criterion[] {wr, machines}},
+                {"Desc_SpaceElevatorPart_11_C", 1e-6, new Criterion[] {power, machines, wr}},
+                {"Desc_PolymerResin_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_NitricAcid_C", 1e-6, new Criterion[] {wr, power, machines}},
+                {"Desc_NitricAcid_C", 1e-6, new Criterion[] {wr, machines}},
+                {"BP_ItemDescriptorPortableMiner_C", 1e-6, new Criterion[] {machines, wr, power}},
+                {"Desc_IronPlate_C", 0.01, new Criterion[] {power, machines, wr}},
+                {"Desc_IronPlateReinforced_C", 0.01, new Criterion[] {wr, power, machines}},
+        };
+        for (Object[] c : cases) {
+            String target = (String) c[0];
+            double epsilon = (double) c[1];
+            Criterion[] order = (Criterion[]) c[2];
+            PlanRequest request = PlanRequest.of(Map.of(ItemId.of(target), Rate.perMinute(10)), new Progression(unlocked),
+                    MapMaxima.load()).withFreezeTolerance(epsilon);
+
+            Plan plan = (Plan) new ProductionPlanner().plan(catalog, request.withCriteria(order));
+            Plan firstOnly = (Plan) new ProductionPlanner().plan(catalog, request.withCriteria(order[0]));
+
+            String label = target + java.util.Arrays.toString(order) + " ε=" + epsilon;
+            double largest = plan.recipes().stream().mapToDouble(RecipeUsage::machines).max().orElseThrow();
+            assertThat(plan.recipes()).as(label).allMatch(u -> u.machines() >= 1e-4 * largest);
+            // Borne figée du premier niveau, que le plan peut atteindre (au bruit du solveur près : 1e-9 relatif).
+            double optimum = firstOnly.objectives().get(0).value();
+            assertThat(plan.objectives().get(0).value()).as(label)
+                    .isLessThanOrEqualTo(optimum * (1 + epsilon + 1e-9) + 1e-6);
+        }
+    }
 }

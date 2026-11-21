@@ -190,6 +190,28 @@ class LexicographicTest {
     }
 
     @Test
+    void the_cleanup_never_trades_the_first_level_for_dust() {
+        // T5 (N-02) : 3 000 lingots/min et 30 Gear/min. GearA (1 Ingot + 1 Rare → 1 Gear) est bridée par un plafond de
+        // 0,05 Rare/min : 0,0017 machine contre ≈ 102 fonderies, de la poussière (1,6e-5 × la plus grande). Sans elle,
+        // GearB (2 Ingot → 1 Gear) coûte 0,05 minerai de plus, +1,6e-5 relatif sur le premier niveau : sous l'ancienne
+        // tolérance du nettoyage, mais au-delà de ε. Le premier niveau ne cède jamais plus que sa borne figée.
+        GameCatalog catalog = new Fixture().raw("Ore").raw("Rare").solid("Ingot", 2).solid("Gear", 3)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1))
+                .recipe("Recipe_GearA_C", 2, of("Ingot", 1, "Rare", 1), of("Gear", 1))
+                .recipe("Recipe_GearB_C", 2, of("Ingot", 2), of("Gear", 1))
+                .build();
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(3000), id("Gear"), Rate.perMinute(30)),
+                        Progression.of(), maxima("Ore", 100_000, "Rare", 1e9))
+                .withCap(id("Rare"), Rate.perMinute(0.05))
+                .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.MACHINES);
+
+        Plan plan = plan(catalog, request);
+
+        assertThat(recipes(plan)).containsExactly("Recipe_Ingot_C", "Recipe_GearA_C", "Recipe_GearB_C");
+        assertThat(plan.extraction().get(id("Ore")).perMinute()).isCloseTo(3059.95, within(1e-3));
+    }
+
+    @Test
     void a_level_already_at_zero_does_not_move_the_plan() {
         // D3 : Slag est PENALIZED mais aucune recette n'en produit : la pénalité vaut déjà 0, le niveau n'est pas
         // résolu et le plan est celui du seul niveau des ressources.
