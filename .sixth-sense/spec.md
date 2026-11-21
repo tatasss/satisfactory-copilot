@@ -122,3 +122,10 @@ Chaque tranche est livrable et testable seule, conformément à R-05. L'ordre co
 - `copilot-savegame`, `copilot-solver`, la table des maxima de la carte (D-08b).
 - La puissance réelle en sous-cadençage (exposant ≈ 1,32, voir D-11) : c'est l'affaire du solveur.
 - Le message redondant `GameCatalog: Inconsistent catalog: […]`, sauf si T3 touche ce code de toute façon.
+
+## Notes de revue de T1 pour les tranches suivantes (à valider en abordant chaque tranche)
+
+- **T2** : `DocsItem` ne porte pas sa classe native. E-05 aura besoin de savoir quels items viennent de `FGResourceDescriptor`, via un composant hors JSON ou un ensemble `rawResourceNames` dans `DecodedDocs`. Il faudrait aussi une garde globale contre un `mResourceSinkPoints` renommé (« aucun solide n'a de points » = changement de format), sans quoi `sinkable` deviendrait faux partout sans bruit.
+- **T3** : le décodeur écarte les recettes manuelles sans en garder trace. Le mapping ne peut donc pas distinguer un déblocage qui pointe vers une recette manuelle (légitime) d'un déblocage qui pointe vers une recette inexistante. Il faut ajouter à `DecodedDocs` les noms des recettes manuelles, pour fermer le monde des cibles de déblocage. Le monde fermé sur la `Class` des entrées de déblocage se fait par un champ `Class` requis dans `DocsUnlock`, validé dans le décodeur. Pas de `@JsonTypeInfo`.
+- **T4** : la vérification « champs de puissance variable requis » se fait dans le décodeur, après la lecture de `Header`, en lui passant séparément les noms des machines variables.
+- **T5** : l'extracteur d'eau a son propre record (par exemple `DocsWaterPump`) dans `DecodedDocs`, séparé de `fixedMachines`.

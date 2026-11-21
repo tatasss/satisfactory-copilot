@@ -96,6 +96,84 @@ class DocsCatalogLoaderContractTest {
         assertThat(catalog.item(ItemId.of("Desc_A_C"))).map(Item::name).hasValue("Desc_A_C");
     }
 
+    // --- Caractérisation avant le passage aux records (étape 2, T1) : comportements actuels à préserver ---
+
+    @Test
+    void rejects_an_optional_field_explicitly_set_to_null() {
+        String nullSinkPoints = item("Desc_A_C", "RF_SOLID").replace("\"mResourceSinkPoints\":\"1\"", "\"mResourceSinkPoints\":null");
+
+        assertThatThrownBy(() -> load(group("FGItemDescriptor", nullSinkPoints, item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("mResourceSinkPoints");
+    }
+
+    @Test
+    void rejects_a_json_number_where_the_game_writes_a_string() {
+        String numericPower = machine("Build_M_C").replace("\"mPowerConsumption\":\"4.000000\"", "\"mPowerConsumption\":4");
+
+        assertThatThrownBy(() -> load(ITEMS, group("FGBuildableManufacturer", numericPower),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("mPowerConsumption");
+    }
+
+    @Test
+    void rejects_recipes_explicitly_set_to_null_inside_an_unlock_entry() {
+        String schematic = group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\","
+                + "\"mUnlocks\":[{\"mRecipes\":\"\"},{\"mRecipes\":null}]}");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C.mUnlocks[1].mRecipes is not a string but NULL");
+    }
+
+    @Test
+    void rejects_a_null_entry_in_unlocks() {
+        // Jackson accepterait [null] dans une liste de records : la garde actuelle le refuse, il faut la garder.
+        String schematic = group("FGSchematic", "{\"ClassName\":\"Schematic_A_C\",\"mType\":\"EST_Milestone\",\"mUnlocks\":[null]}");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_A_C")
+                .hasMessageContaining("mUnlocks");
+    }
+
+    @Test
+    void ignores_fields_the_loader_does_not_use() {
+        String verbose = item("Desc_A_C", "RF_SOLID").replace("{\"ClassName\"",
+                "{\"mStackSize\":\"SS_MEDIUM\",\"mPingColor\":{\"R\":1},\"mTags\":[1,2],\"ClassName\"");
+
+        GameCatalog catalog = load(group("FGItemDescriptor", verbose, item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.item(ItemId.of("Desc_A_C"))).isPresent();
+    }
+
+    @Test
+    void accepts_a_non_item_descriptor_that_lacks_the_item_fields() {
+        // RF_INVALID (bâtiment, véhicule…) : seul mForm est lu, le reste peut manquer.
+        GameCatalog catalog = load(ITEMS, group("FGBuildingDescriptor", "{\"ClassName\":\"Desc_Wall_C\",\"mForm\":\"RF_INVALID\"}"),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.item(ItemId.of("Desc_Wall_C"))).isEmpty();
+    }
+
+    @Test
+    void ignores_an_incomplete_manual_recipe_without_error() {
+        // mProducedIn est lu en premier : une recette du build gun n'a pas besoin du reste.
+        String manualOnly = "{\"ClassName\":\"Recipe_Wall_C\",\"mProducedIn\":\"(\\\"/Game/Equipment/BuildGun/BP_BuildGun.BP_BuildGun_C\\\")\"}";
+
+        GameCatalog catalog = load(ITEMS, group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", manualOnly,
+                        recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.recipes()).extracting(r -> r.id().value()).containsExactly("Recipe_B_C");
+    }
+
     @Test
     void gives_zero_sink_points_to_an_item_without_the_field() {
         String withoutSinkPoints = item("Desc_A_C", "RF_SOLID").replace(",\"mResourceSinkPoints\":\"1\"", "");

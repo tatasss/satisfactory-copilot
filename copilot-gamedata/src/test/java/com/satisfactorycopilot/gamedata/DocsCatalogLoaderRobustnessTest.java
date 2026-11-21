@@ -78,8 +78,7 @@ class DocsCatalogLoaderRobustnessTest {
                 group("FGBuildableManufacturer", machine("Build_M_C")),
                 group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_NewMachine_C"))))
                 .isInstanceOf(GameDataFormatException.class)
-                .hasMessageContaining("Recipe_B_C")
-                .hasMessageContaining("Build_NewMachine_C");
+                .hasMessageContaining("FGRecipe[0] Recipe_B_C is produced in unknown buildings [Build_NewMachine_C]");
     }
 
     /** Schematic d'alternative réaliste, pour que mType et mRecipes soient réellement lus. */

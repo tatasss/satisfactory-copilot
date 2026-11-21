@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -24,10 +25,15 @@ final class DocsFile {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private final Map<String, List<JsonNode>> classesByNativeClass;
+    /** Source pour les messages d'erreur : chemin du fichier, ou {@code <memory>}. */
+    static final String IN_MEMORY = "<memory>";
 
-    private DocsFile(Map<String, List<JsonNode>> classesByNativeClass) {
+    private final Map<String, List<JsonNode>> classesByNativeClass;
+    private final String source;
+
+    private DocsFile(Map<String, List<JsonNode>> classesByNativeClass, String source) {
         this.classesByNativeClass = classesByNativeClass;
+        this.source = source;
     }
 
     static DocsFile read(Path path) {
@@ -38,7 +44,7 @@ final class DocsFile {
             throw new GameDataFormatException("Cannot read " + path, e);
         }
         try {
-            return parse(content);
+            return parse(content, path.toString());
         } catch (GameDataFormatException e) {
             // Distingue le fichier de structure (en-US.json) du fichier localisé (B-27).
             throw new GameDataFormatException(path + ": " + e.getMessage(), e);
@@ -46,6 +52,10 @@ final class DocsFile {
     }
 
     static DocsFile parse(byte[] content) {
+        return parse(content, IN_MEMORY);
+    }
+
+    private static DocsFile parse(byte[] content, String source) {
         JsonNode root;
         try {
             root = MAPPER.readTree(decode(content));
@@ -77,12 +87,22 @@ final class DocsFile {
             }
             position++;
         }
-        return new DocsFile(byNativeClass);
+        return new DocsFile(byNativeClass, source);
     }
 
     /** Classes d'une native class donnée, ex. {@code "FGRecipe"}. */
     List<JsonNode> classes(String nativeClass) {
         return classesByNativeClass.getOrDefault(nativeClass, List.of());
+    }
+
+    /** Native classes présentes, dans l'ordre du fichier. */
+    Set<String> nativeClasses() {
+        return classesByNativeClass.keySet();
+    }
+
+    /** Chemin du fichier lu, ou {@link #IN_MEMORY} (E-03). */
+    String source() {
+        return source;
     }
 
     Stream<JsonNode> allClasses() {
