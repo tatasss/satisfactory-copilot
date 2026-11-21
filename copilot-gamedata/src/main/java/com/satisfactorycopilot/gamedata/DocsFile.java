@@ -1,5 +1,6 @@
 package com.satisfactorycopilot.gamedata;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -20,7 +21,8 @@ import java.util.stream.Stream;
  */
 final class DocsFile {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final Map<String, List<JsonNode>> classesByNativeClass;
 
@@ -29,10 +31,17 @@ final class DocsFile {
     }
 
     static DocsFile read(Path path) {
+        byte[] content;
         try {
-            return parse(Files.readAllBytes(path));
+            content = Files.readAllBytes(path);
         } catch (IOException e) {
             throw new GameDataFormatException("Cannot read " + path, e);
+        }
+        try {
+            return parse(content);
+        } catch (GameDataFormatException e) {
+            // Distingue le fichier de structure (en-US.json) du fichier localisé (B-27).
+            throw new GameDataFormatException(path + ": " + e.getMessage(), e);
         }
     }
 
@@ -47,10 +56,26 @@ final class DocsFile {
             throw new GameDataFormatException("Expected a JSON array at root");
         }
         Map<String, List<JsonNode>> byNativeClass = new LinkedHashMap<>();
+        int position = 0;
         for (JsonNode group : root) {
-            String nativeClass = shortNativeClass(group.path("NativeClass").asText());
+            JsonNode rawNativeClass = group.get("NativeClass");
+            if (rawNativeClass == null || !rawNativeClass.isTextual()) {
+                throw new GameDataFormatException("Group #" + position + " has no \"NativeClass\" string");
+            }
+            String nativeClass = shortNativeClass(rawNativeClass.textValue());
+            JsonNode groupClasses = group.path("Classes");
+            if (!groupClasses.isArray()) {
+                throw new GameDataFormatException("Group " + nativeClass + " has no \"Classes\" array");
+            }
             List<JsonNode> classes = byNativeClass.computeIfAbsent(nativeClass, k -> new ArrayList<>());
-            group.path("Classes").forEach(classes::add);
+            for (JsonNode gameClass : groupClasses) {
+                if (!gameClass.isObject()) {
+                    throw new GameDataFormatException("Group " + nativeClass + " contains a " + gameClass.getNodeType()
+                            + " instead of a class object");
+                }
+                classes.add(gameClass);
+            }
+            position++;
         }
         return new DocsFile(byNativeClass);
     }

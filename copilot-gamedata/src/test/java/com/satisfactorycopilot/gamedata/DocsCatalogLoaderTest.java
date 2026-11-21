@@ -20,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Teste le mapping sur un extrait réel des Docs.json (UTF-16, généré depuis le jeu) contenant :
  * Plastic, Recycled Plastic (alternative), Xeno-Zapper (établi uniquement),
- * Refinery, Constructor, et un descriptor RF_INVALID (Desc_WorkBench_C).
+ * Refinery, Constructor, Converter (puissance variable, sans recette dans l'extrait)
+ * et un descriptor RF_INVALID (Desc_WorkBench_C).
  */
 class DocsCatalogLoaderTest {
 

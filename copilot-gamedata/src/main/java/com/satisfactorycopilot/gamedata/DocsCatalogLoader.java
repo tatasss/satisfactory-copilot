@@ -13,13 +13,16 @@ import com.satisfactorycopilot.domain.RecipeId;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Traduit les Docs.json du jeu vers le {@link GameCatalog} du domaine.
@@ -29,8 +32,32 @@ import java.util.stream.Stream;
  */
 public final class DocsCatalogLoader {
 
-    static final Set<String> MACHINE_NATIVE_CLASSES =
-            Set.of("FGBuildableManufacturer", "FGBuildableManufacturerVariablePower");
+    /** Ordre significatif : il fixe l'ordre de {@code catalog.machines()}. */
+    static final List<String> MACHINE_NATIVE_CLASSES =
+            List.of("FGBuildableManufacturer", "FGBuildableManufacturerVariablePower");
+
+    /**
+     * Classes natives dont l'absence (renommage par un patch) rendrait le catalogue silencieusement incomplet.
+     * Une garde globale ne suffit pas : perdre une seule de ces classes laisserait un catalogue non vide (B-15).
+     */
+    static final List<String> REQUIRED_NATIVE_CLASSES = List.of(
+            "FGRecipe", "FGSchematic", "FGItemDescriptor", "FGResourceDescriptor",
+            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower");
+
+    /**
+     * Bâtiments non automatisés pouvant figurer dans {@code mProducedIn} (établis, build gun), relevés sur les
+     * données réelles du 2026-11-21. Liste fermée : tout autre nom qui n'est pas une machine est une erreur (B-16).
+     */
+    static final Set<String> NON_AUTOMATED_BUILDINGS = Set.of(
+            "BP_BuildGun_C", "FGBuildGun",
+            "BP_WorkBenchComponent_C", "BP_WorkshopComponent_C",
+            "FGBuildableAutomatedWorkBench", "Build_AutomatedWorkBench_C");
+
+    /** Type ({@code mType}) des schematics de disque dur qui débloquent les alternatives. */
+    static final String ALTERNATE_SCHEMATIC_TYPE = "EST_Alternate";
+
+    /** Préfixe de nom des recettes alternatives dans le jeu ; second signal de B-24b, indépendant des schematics. */
+    static final String ALTERNATE_RECIPE_PREFIX = "Recipe_Alternate_";
 
     /** Le jeu stocke les fluides en litres, le domaine travaille en m³. */
     static final double LITERS_PER_CUBIC_METER = 1000.0;
@@ -52,6 +79,7 @@ public final class DocsCatalogLoader {
     }
 
     static GameCatalog map(DocsFile docs, Optional<DocsFile> localized) {
+        requireNativeClasses(docs);
         Map<String, String> names = localized.map(DocsCatalogLoader::displayNames).orElse(Map.of());
 
         Map<ItemId, Item> items = items(docs, names);
@@ -61,20 +89,40 @@ public final class DocsCatalogLoader {
 
         List<Recipe> recipes = new ArrayList<>();
         for (JsonNode node : docs.classes("FGRecipe")) {
-            toRecipe(node, items, machineIds, alternates, names).ifPresent(recipes::add);
+            withContext(node, () -> toRecipe(node, items, machineIds, alternates, names)).ifPresent(recipes::add);
         }
-        return new GameCatalog(items.values(), machines, recipes);
+        List<Recipe> automated = requireNonEmpty(recipes, "automated recipe");
+        requireAlternatesWhenDeclared(docs, automated);
+        return rejectedByDomain("GameCatalog", () -> new GameCatalog(items.values(), machines, automated));
+    }
+
+    /**
+     * Le domaine signale ses invariants violés par {@link IllegalArgumentException}. Lue depuis les fichiers
+     * du jeu, une telle donnée est une erreur de format, qu'on rapporte avec la classe concernée.
+     */
+    private static <T> T rejectedByDomain(String context, Supplier<T> construction) {
+        try {
+            return construction.get();
+        } catch (IllegalArgumentException e) {
+            throw new GameDataFormatException(context + ": " + e.getMessage(), e);
+        }
+    }
+
+    private static <T> T withContext(JsonNode node, Supplier<T> construction) {
+        return rejectedByDomain(describe(node), construction);
     }
 
     private static Map<ItemId, Item> items(DocsFile docs, Map<String, String> names) {
-        Map<ItemId, Item> items = new HashMap<>();
+        Map<ItemId, Item> items = new LinkedHashMap<>();
         docs.allClasses()
                 .filter(node -> node.has("mForm"))
-                .forEach(node -> toForm(node.path("mForm").asText()).ifPresent(form -> {
-                    String className = node.path("ClassName").asText();
-                    Item item = new Item(ItemId.of(className), name(node, names), form,
-                            node.path("mResourceSinkPoints").asInt(0));
-                    items.putIfAbsent(item.id(), item);
+                .forEach(node -> toForm(requiredText(node, "mForm")).ifPresent(form -> {
+                    String className = requiredText(node, "ClassName");
+                    Item item = withContext(node, () -> new Item(ItemId.of(className), name(node, names), form,
+                            parseInt(node, "mResourceSinkPoints", 0)));
+                    if (items.putIfAbsent(item.id(), item) != null) {
+                        throw new GameDataFormatException("Item declared twice: " + item.id());
+                    }
                 }));
         return items;
     }
@@ -82,28 +130,53 @@ public final class DocsCatalogLoader {
     private static List<Machine> machines(DocsFile docs, Map<String, String> names) {
         return MACHINE_NATIVE_CLASSES.stream()
                 .flatMap(nativeClass -> docs.classes(nativeClass).stream())
-                .map(node -> new Machine(
-                        MachineId.of(node.path("ClassName").asText()),
+                .map(node -> withContext(node, () -> new Machine(
+                        MachineId.of(requiredText(node, "ClassName")),
                         name(node, names),
-                        parseDouble(node, "mPowerConsumption")))
+                        parseDouble(node, "mPowerConsumption"))))
                 .toList();
     }
 
     /** Les recettes alternatives sont celles débloquées par un schematic de type EST_Alternate (disques durs). */
     private static Set<String> alternateRecipeClassNames(DocsFile docs) {
-        return docs.classes("FGSchematic").stream()
-                .filter(node -> "EST_Alternate".equals(node.path("mType").asText()))
-                .flatMap(node -> stream(node.path("mUnlocks")))
-                .flatMap(unlock -> UnrealStructParser.parseClassNames(unlock.path("mRecipes").asText("")).stream())
+        return unlockingSchematicTypes(docs).entrySet().stream()
+                .filter(entry -> entry.getValue().contains(ALTERNATE_SCHEMATIC_TYPE))
+                .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
+    }
+
+    /**
+     * Pour chaque recette débloquée, les types ({@code mType}) des schematics qui la débloquent. Lu pour
+     * <em>tous</em> les schematics (B-28) : un format cassé doit se voir partout, et l'étape 2 (progression)
+     * a besoin de tous les déblocages.
+     */
+    private static Map<String, Set<String>> unlockingSchematicTypes(DocsFile docs) {
+        Map<String, Set<String>> types = new HashMap<>();
+        for (JsonNode schematic : docs.classes("FGSchematic")) {
+            String type = requiredText(schematic, "mType");
+            for (JsonNode unlock : objects(schematic, "mUnlocks")) {
+                UnrealStructParser.parseClassNames(optionalText(unlock, "mRecipes"))
+                        .forEach(recipe -> types.computeIfAbsent(recipe, k -> new HashSet<>()).add(type));
+            }
+        }
+        return types;
     }
 
     private static Optional<Recipe> toRecipe(JsonNode node, Map<ItemId, Item> items, Set<MachineId> machineIds,
                                              Set<String> alternates, Map<String, String> names) {
-        String className = node.path("ClassName").asText();
-        List<MachineId> producedIn = UnrealStructParser.parseClassNames(node.path("mProducedIn").asText("")).stream()
+        String className = requiredText(node, "ClassName");
+        List<String> buildings = UnrealStructParser.parseClassNames(requiredText(node, "mProducedIn"));
+        List<String> unknown = buildings.stream()
+                .filter(b -> !machineIds.contains(MachineId.of(b)) && !NON_AUTOMATED_BUILDINGS.contains(b))
+                .toList();
+        if (!unknown.isEmpty()) {
+            throw new GameDataFormatException(className + " is produced in unknown buildings " + unknown
+                    + ": new machine type, or new manual workbench to declare?");
+        }
+        List<MachineId> producedIn = buildings.stream()
                 .map(MachineId::of)
                 .filter(machineIds::contains)
+                .distinct()
                 .toList();
         if (producedIn.isEmpty()) {
             return Optional.empty(); // établi manuel, build gun, cosmétique... pas de la production automatisée
@@ -116,8 +189,8 @@ public final class DocsCatalogLoader {
                 name(node, names),
                 producedIn.getFirst(),
                 parseDouble(node, "mManufactoringDuration"), // sic : la faute de frappe vient du jeu
-                amounts(node.path("mIngredients").asText(""), items, className),
-                amounts(node.path("mProduct").asText(""), items, className),
+                amounts(requiredText(node, "mIngredients"), items, className),
+                amounts(requiredText(node, "mProduct"), items, className),
                 alternates.contains(className)));
     }
 
@@ -150,30 +223,135 @@ public final class DocsCatalogLoader {
     private static Map<String, String> displayNames(DocsFile localized) {
         Map<String, String> names = new HashMap<>();
         localized.allClasses().forEach(node -> {
-            String displayName = node.path("mDisplayName").asText("");
+            String displayName = optionalText(node, "mDisplayName");
             if (!displayName.isBlank()) {
-                names.putIfAbsent(node.path("ClassName").asText(), displayName);
+                names.putIfAbsent(requiredText(node, "ClassName"), displayName);
             }
         });
         return names;
     }
 
     private static String name(JsonNode node, Map<String, String> localizedNames) {
-        return localizedNames.getOrDefault(node.path("ClassName").asText(), node.path("mDisplayName").asText());
+        return localizedNames.getOrDefault(requiredText(node, "ClassName"), requiredText(node, "mDisplayName"));
+    }
+
+    /**
+     * Champ texte requis. Absent (ex. renommé par un patch) : erreur (B-21), sinon il serait lu comme {@code ""}
+     * et viderait silencieusement ingrédients, noms ou déblocages.
+     */
+    private static String requiredText(JsonNode node, String field) {
+        if (node.get(field) == null) {
+            throw new GameDataFormatException(describe(node) + "." + field + " is missing: has the game data format changed?");
+        }
+        return optionalText(node, field);
+    }
+
+    /**
+     * Champ texte optionnel : {@code ""} s'il est absent. Présent mais pas une chaîne JSON : erreur, car
+     * {@code JsonNode.asText} renverrait {@code ""} en silence pour un tableau ou un objet (B-17).
+     */
+    private static String optionalText(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null) {
+            return "";
+        }
+        if (!value.isTextual()) {
+            throw new GameDataFormatException(describe(node) + "." + field + " is not a string but " + value.getNodeType());
+        }
+        return value.textValue();
+    }
+
+    /** Nom de classe pour les messages d'erreur ; ne lève jamais, pour ne pas masquer l'erreur rapportée. */
+    private static String describe(JsonNode node) {
+        JsonNode className = node.get("ClassName");
+        return className != null && className.isTextual() ? className.textValue() : "<class without ClassName>";
     }
 
     private static double parseDouble(JsonNode node, String field) {
-        String raw = node.path(field).asText();
+        String raw = requiredText(node, field);
         try {
             return Double.parseDouble(raw);
         } catch (NumberFormatException e) {
-            throw new GameDataFormatException(node.path("ClassName").asText() + "." + field + " is not a number: " + raw, e);
+            throw new GameDataFormatException(describe(node) + "." + field + " is not a number: " + raw, e);
         }
     }
 
-    private static Stream<JsonNode> stream(JsonNode array) {
-        List<JsonNode> list = new ArrayList<>();
-        array.forEach(list::add);
-        return list.stream();
+    /** Champ absent : {@code defaultValue}. Champ présent mais non entier : erreur de format. */
+    private static int parseInt(JsonNode node, String field, int defaultValue) {
+        if (!node.has(field)) {
+            return defaultValue;
+        }
+        String raw = requiredText(node, field);
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw new GameDataFormatException(describe(node) + "." + field + " is not an integer: " + raw, e);
+        }
+    }
+
+    /**
+     * Gardes globales : toutes les alternatives passent par le même mécanisme (mType, mUnlocks, mRecipes), donc
+     * un changement de format les perd toutes d'un coup. Deux signaux indépendants :
+     * <ul>
+     *   <li>B-24 : des schematics EST_Alternate existent mais aucune recette n'en sort alternative
+     *       ({@code mRecipes} renommé, format des chemins changé…) ;</li>
+     *   <li>B-24b : des recettes nommées {@code Recipe_Alternate_*} existent mais aucune n'est alternative.
+     *       Ne dépend ni de {@code mType} ni de {@code mUnlocks} : couvre une valeur EST_Alternate renommée,
+     *       que B-24 ne voit pas.</li>
+     * </ul>
+     * Une perte <em>partielle</em> des alternatives n'est pas détectée ici (invariant de déblocage : étape 2).
+     */
+    private static void requireAlternatesWhenDeclared(DocsFile docs, List<Recipe> recipes) {
+        if (recipes.stream().anyMatch(Recipe::alternate)) {
+            return;
+        }
+        boolean declared = docs.classes("FGSchematic").stream()
+                .anyMatch(schematic -> ALTERNATE_SCHEMATIC_TYPE.equals(requiredText(schematic, "mType")));
+        if (declared) {
+            throw new GameDataFormatException("EST_Alternate schematics exist but no automated recipe is alternate: "
+                    + "has the unlock format (mUnlocks / mRecipes) changed?");
+        }
+        if (recipes.stream().anyMatch(r -> r.id().value().startsWith(ALTERNATE_RECIPE_PREFIX))) {
+            throw new GameDataFormatException("Automated " + ALTERNATE_RECIPE_PREFIX + "* recipes exist but none is "
+                    + "alternate: has the alternate schematic type (EST_Alternate) been renamed?");
+        }
+    }
+
+    private static void requireNativeClasses(DocsFile docs) {
+        for (String nativeClass : REQUIRED_NATIVE_CLASSES) {
+            if (docs.classes(nativeClass).isEmpty()) {
+                throw new GameDataFormatException("Required native class " + nativeClass
+                        + " is missing or empty: has the game data format changed?");
+            }
+        }
+    }
+
+    /** Un renommage de native class ou de champ par un patch viderait silencieusement le catalogue. */
+    private static <T extends Collection<?>> T requireNonEmpty(T values, String kind) {
+        if (values.isEmpty()) {
+            throw new GameDataFormatException("No " + kind + " found: has the game data format changed?");
+        }
+        return values;
+    }
+
+    /**
+     * Champ requis tableau d'objets. Un {@code forEach} sur une chaîne ou {@code null} ne parcourrait rien,
+     * en silence (B-23).
+     */
+    private static List<JsonNode> objects(JsonNode node, String field) {
+        JsonNode array = node.get(field);
+        if (array == null || !array.isArray()) {
+            throw new GameDataFormatException(describe(node) + "." + field + " is not an array but "
+                    + (array == null ? "missing" : array.getNodeType()));
+        }
+        List<JsonNode> elements = new ArrayList<>();
+        array.forEach(element -> {
+            if (!element.isObject()) {
+                throw new GameDataFormatException(describe(node) + "." + field + " contains a " + element.getNodeType()
+                        + " instead of an object");
+            }
+            elements.add(element);
+        });
+        return elements;
     }
 }

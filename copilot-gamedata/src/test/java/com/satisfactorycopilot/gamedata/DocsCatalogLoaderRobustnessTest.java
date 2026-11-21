@@ -1,0 +1,294 @@
+package com.satisfactorycopilot.gamedata;
+
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.MachineId;
+import com.satisfactorycopilot.domain.RecipeId;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static com.satisfactorycopilot.gamedata.Docs.amounts;
+import static com.satisfactorycopilot.gamedata.Docs.group;
+import static com.satisfactorycopilot.gamedata.Docs.item;
+import static com.satisfactorycopilot.gamedata.Docs.load;
+import static com.satisfactorycopilot.gamedata.Docs.loadExactly;
+import static com.satisfactorycopilot.gamedata.Docs.machine;
+import static com.satisfactorycopilot.gamedata.Docs.recipe;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Un patch du jeu qui change le format doit faire échouer le chargement bruyamment,
+ * jamais produire un catalogue silencieusement incomplet.
+ */
+class DocsCatalogLoaderRobustnessTest {
+
+    @Test
+    void the_minimal_fixture_loads() {
+        assertThat(load(Docs.minimal()).recipes()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FGRecipe", "FGSchematic", "FGItemDescriptor", "FGResourceDescriptor",
+            "FGBuildableManufacturer", "FGBuildableManufacturerVariablePower"})
+    void fails_when_a_required_native_class_is_missing_for_example_after_a_rename(String nativeClass) {
+        String[] renamed = Arrays.stream(Docs.complete())
+                .map(g -> g.replace("FactoryGame." + nativeClass + "'", "FactoryGame." + nativeClass + "Renamed'"))
+                .toArray(String[]::new);
+
+        assertThatThrownBy(() -> loadExactly(renamed))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(nativeClass);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FGSchematic", "FGBuildableManufacturerVariablePower"})
+    void fails_when_a_required_native_class_has_no_class(String nativeClass) {
+        String[] emptied = Arrays.stream(Docs.complete())
+                .map(g -> g.contains("FactoryGame." + nativeClass + "'") ? group(nativeClass) : g)
+                .toArray(String[]::new);
+
+        assertThatThrownBy(() -> loadExactly(emptied))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(nativeClass);
+    }
+
+    @Test
+    void fails_when_no_automated_recipe_is_found() {
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "BP_WorkBenchComponent_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("No automated recipe");
+    }
+
+    @Test
+    void rejects_a_recipe_produced_in_a_building_that_is_neither_a_machine_nor_a_known_manual_one() {
+        // Monde fermé (B-16) : un nouveau type de machine ajouté par un patch ne doit pas faire disparaître ses recettes.
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_NewMachine_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Recipe_B_C")
+                .hasMessageContaining("Build_NewMachine_C");
+    }
+
+    /** Schematic d'alternative réaliste, pour que mType et mRecipes soient réellement lus. */
+    static final String ALTERNATE_SCHEMATIC = group("FGSchematic", "{\"ClassName\":\"Schematic_Alt_C\",\"mType\":\"EST_Alternate\","
+            + "\"mUnlocks\":[{\"mRecipes\":\"(\\\"/Game/Recipes/Recipe_B.Recipe_B_C'\\\")\"}]}");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ClassName", "mDisplayName", "mForm", "mIngredients", "mProduct", "mProducedIn",
+            "mManufactoringDuration", "mPowerConsumption", "mResourceSinkPoints", "mType", "mRecipes"})
+    void rejects_a_text_field_that_became_an_array_instead_of_reading_it_as_empty(String field) {
+        // JsonNode.asText("") renverrait "" : par ex. toutes les recettes perdraient leurs ingrédients sans bruit.
+        String[] groups = Arrays.stream(Docs.withRequired(Stream.concat(Stream.of(Docs.minimal()), Stream.of(ALTERNATE_SCHEMATIC))
+                        .toArray(String[]::new)))
+                .map(g -> g.replaceAll("\"" + field + "\":\"(?:[^\"\\\\]|\\\\.)*\"", "\"" + field + "\":[]"))
+                .toArray(String[]::new);
+
+        assertThatThrownBy(() -> loadExactly(groups))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ClassName", "mDisplayName", "mIngredients", "mProduct", "mProducedIn",
+            "mManufactoringDuration", "mPowerConsumption", "mType"})
+    void rejects_a_required_field_that_was_removed_for_example_by_a_rename(String field) {
+        // Un champ renommé par un patch est absent : il ne doit pas être lu comme "" (B-21).
+        String value = "\"" + field + "\":\"(?:[^\"\\\\]|\\\\.)*\"";
+        String[] groups = Arrays.stream(Docs.withRequired(Stream.concat(Stream.of(Docs.minimal()), Stream.of(ALTERNATE_SCHEMATIC))
+                        .toArray(String[]::new)))
+                .map(g -> g.replaceAll("," + value + "|" + value + ",", ""))
+                .toArray(String[]::new);
+
+        assertThatThrownBy(() -> loadExactly(groups))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"mUnlocks\":\"(x)\",", "\"mUnlocks\":null,", "\"mUnlocks\":{},", "\"mUnlocks\":[\"x\"],", ""})
+    void rejects_unlocks_that_are_not_an_array_of_objects_or_are_missing(String unlocks) {
+        // Sinon le parcours ne voit rien et aucune recette n'est marquée alternative, sans bruit (B-23).
+        String schematic = group("FGSchematic", "{" + unlocks + "\"ClassName\":\"Schematic_Alt_C\",\"mType\":\"EST_Alternate\"}");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], schematic)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_Alt_C")
+                .hasMessageContaining("mUnlocks");
+    }
+
+    @Test
+    void fails_when_alternate_schematics_exist_but_no_recipe_ends_up_alternate() {
+        // Garde globale (B-24) : mRecipes renommé ou structure d'unlock changée. Une valeur EST_Alternate
+        // renommée n'est PAS vue ici : c'est le second signal B-24b (test suivant).
+        String renamedRecipes = ALTERNATE_SCHEMATIC.replace("\"mRecipes\"", "\"mRecipesRenamed\"");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], renamedRecipes)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("EST_Alternate");
+    }
+
+    @Test
+    void fails_when_alternate_named_recipes_exist_but_none_is_alternate_for_example_after_an_mtype_rename() {
+        // Second signal (B-24b) : si EST_Alternate est renommé, B-24 ne voit aucun schematic « déclaré ».
+        String renamedType = ALTERNATE_SCHEMATIC.replace("EST_Alternate", "EST_HardDriveAlternate")
+                .replace("Recipe_B.Recipe_B_C", "Recipe_Alternate_B.Recipe_Alternate_B_C");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1],
+                group("FGRecipe", recipe("Recipe_Alternate_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")),
+                renamedType)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Recipe_Alternate_* recipes exist but none is alternate");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"[] | mRecipes is not a string", "\"(/Game/Recipes/Recipe_B.Recipe_B_C)\" | No class name found"})
+    void rejects_a_broken_recipe_list_in_any_schematic_not_only_alternates(String recipes, String expected) {
+        // B-28 : l'étape 2 lira les déblocages de tous les schematics ; un format cassé doit se voir partout.
+        String milestone = group("FGSchematic", "{\"ClassName\":\"Schematic_Milestone_C\",\"mType\":\"EST_Milestone\","
+                + "\"mUnlocks\":[{\"mRecipes\":" + recipes + "}]}");
+
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], milestone)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(expected);
+    }
+
+    @Test
+    void marks_the_recipe_unlocked_by_an_alternate_schematic_as_alternate() {
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2], ALTERNATE_SCHEMATIC));
+
+        assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).hasValueSatisfying(r -> assertThat(r.alternate()).isTrue());
+    }
+
+    @ParameterizedTest(name = "{1} removed from {0}")
+    @CsvSource({
+            "FGItemDescriptor, ClassName", "FGItemDescriptor, mDisplayName",
+            "FGBuildableManufacturer, ClassName", "FGBuildableManufacturer, mDisplayName",
+            "FGRecipe, ClassName", "FGRecipe, mDisplayName",
+            "FGSchematic, mType"})
+    void rejects_a_shared_required_field_removed_from_a_single_kind_of_class(String nativeClass, String field) {
+        // B-29a : retiré de tous les groupes, ClassName/mDisplayName échoueraient toujours sur le premier item lu.
+        String value = "\"" + field + "\":\"(?:[^\"\\\\]|\\\\.)*\"";
+        String[] groups = Arrays.stream(Docs.complete())
+                .map(g -> g.contains("FactoryGame." + nativeClass + "'") ? g.replaceAll("," + value + "|" + value + ",", "") : g)
+                .toArray(String[]::new);
+
+        assertThatThrownBy(() -> loadExactly(groups))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(field + " is missing");
+    }
+
+    @Test
+    void rejects_an_item_declared_twice_instead_of_keeping_the_first_one() {
+        // Sinon un fluide déclaré d'abord comme solide échapperait à la conversion litres → m³.
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGResourceDescriptor", item("Desc_A_C", "RF_LIQUID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1000"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Desc_A_C");
+    }
+
+    @Test
+    void rejects_sink_points_that_are_not_an_integer() {
+        String badSinkPoints = item("Desc_A_C", "RF_SOLID").replace("\"mResourceSinkPoints\":\"1\"", "\"mResourceSinkPoints\":\"abc\"");
+
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", badSinkPoints, item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Desc_A_C.mResourceSinkPoints");
+    }
+
+    static Stream<Arguments> data_rejected_by_the_domain() {
+        String recipe = recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C");
+        return Stream.of(
+                Arguments.of("zero amount", "Recipe_B_C", new String[]{
+                        group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                        group("FGBuildableManufacturer", machine("Build_M_C")),
+                        group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "0"), amounts("Desc_B_C", "1"), "Build_M_C"))}),
+                Arguments.of("negative sink points", "Desc_A_C", new String[]{
+                        group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID").replace("\"1\"}", "\"-5\"}"), item("Desc_B_C", "RF_SOLID")),
+                        group("FGBuildableManufacturer", machine("Build_M_C")),
+                        group("FGRecipe", recipe)}),
+                Arguments.of("NaN power", "Build_M_C", new String[]{
+                        group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                        group("FGBuildableManufacturer", machine("Build_M_C").replace("4.000000", "NaN")),
+                        group("FGRecipe", recipe)}),
+                Arguments.of("duplicate recipe", "Recipe_B_C", new String[]{
+                        group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                        group("FGBuildableManufacturer", machine("Build_M_C")),
+                        group("FGRecipe", recipe, recipe)}));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("data_rejected_by_the_domain")
+    void reports_data_rejected_by_the_domain_as_a_format_error(String label, String context, String[] groups) {
+        assertThatThrownBy(() -> load(groups))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining(context)
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void keeps_items_in_file_order_so_that_the_solver_input_is_deterministic() {
+        List<String> names = List.of("Desc_Z_C", "Desc_Y_C", "Desc_X_C", "Desc_W_C", "Desc_V_C", "Desc_U_C", "Desc_B_C", "Desc_A_C");
+
+        GameCatalog catalog = load(
+                group("FGItemDescriptor", names.stream().map(n -> item(n, "RF_SOLID")).toArray(String[]::new)),
+                group("FGResourceDescriptor", item("Desc_Ore_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.items()).extracting(i -> i.id().value())
+                .containsExactlyElementsOf(Stream.concat(names.stream(), Stream.of("Desc_Ore_C")).toList());
+    }
+
+    @Test
+    void lists_fixed_power_machines_before_variable_power_ones_whatever_the_file_order() {
+        GameCatalog catalog = load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturerVariablePower", machine("Build_V_C")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C")));
+
+        assertThat(catalog.machines()).extracting(m -> m.id().value()).containsExactly("Build_M_C", "Build_V_C");
+    }
+
+    @Test
+    void names_the_catalog_as_context_without_repeating_the_domain_prefix() {
+        String recipe = recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C");
+
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe, recipe)))
+                .hasMessage("GameCatalog: Duplicate recipe id: Recipe_B_C");
+    }
+
+    @Test
+    void tolerates_the_same_machine_listed_twice_in_produced_in() {
+        GameCatalog catalog = load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"),
+                        "Build_M_C", "Build_M_C")));
+
+        assertThat(catalog.recipe(RecipeId.of("Recipe_B_C")))
+                .hasValueSatisfying(r -> assertThat(r.machine()).isEqualTo(MachineId.of("Build_M_C")));
+    }
+}

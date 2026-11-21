@@ -1,0 +1,112 @@
+package com.satisfactorycopilot.gamedata;
+
+import com.satisfactorycopilot.domain.GameCatalog;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+/** Construit des Docs.json minimaux en mémoire pour les tests de robustesse. */
+final class Docs {
+
+    private Docs() {
+    }
+
+    /** Classes natives qu'un test peut omettre : un substitut neutre est ajouté s'il manque (B-15). */
+    static final Map<String, String> PLACEHOLDERS = placeholders();
+
+    /** Charge les groupes donnés, complétés des classes natives requises absentes. */
+    static GameCatalog load(String... groups) {
+        return loadExactly(withRequired(groups));
+    }
+
+    /** Charge exactement les groupes donnés, sans substitut. */
+    static GameCatalog loadExactly(String... groups) {
+        return DocsCatalogLoader.map(DocsFile.parse(json(groups)), Optional.empty());
+    }
+
+    static String[] withRequired(String... groups) {
+        List<String> all = new ArrayList<>(List.of(groups));
+        PLACEHOLDERS.forEach((nativeClass, placeholder) -> {
+            if (all.stream().noneMatch(g -> g.contains("FactoryGame." + nativeClass + "'"))) {
+                all.add(placeholder);
+            }
+        });
+        return all.toArray(String[]::new);
+    }
+
+    private static Map<String, String> placeholders() {
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("FGResourceDescriptor", group("FGResourceDescriptor", item("Desc_PlaceholderOre_C", "RF_SOLID")));
+        placeholders.put("FGBuildableManufacturerVariablePower",
+                group("FGBuildableManufacturerVariablePower", machine("Build_PlaceholderVariable_C")));
+        placeholders.put("FGSchematic", group("FGSchematic",
+                "{\"ClassName\":\"Schematic_Placeholder_C\",\"mType\":\"EST_Milestone\",\"mUnlocks\":[]}"));
+        // Recette fabriquée au build gun uniquement : ignorée par le loader, n'ajoute rien au catalogue.
+        placeholders.put("FGRecipe", group("FGRecipe",
+                recipe("Recipe_Placeholder_C", "", "", "BP_BuildGun_C")));
+        return Collections.unmodifiableMap(placeholders); // ordre stable, contrairement à Map.copyOf
+    }
+
+    /** Toutes les classes natives requises, sans substitut : base des tests B-15. */
+    static String[] complete() {
+        return withRequired(minimal());
+    }
+
+    static byte[] json(String... groups) {
+        return ("[" + String.join(",", groups) + "]").getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String group(String nativeClass, String... classes) {
+        return "{\"NativeClass\":\"/Script/CoreUObject.Class'/Script/FactoryGame." + nativeClass + "'\","
+                + "\"Classes\":[" + String.join(",", classes) + "]}";
+    }
+
+    static String item(String className, String form) {
+        return "{\"ClassName\":\"" + className + "\",\"mDisplayName\":\"" + className + "\","
+                + "\"mForm\":\"" + form + "\",\"mResourceSinkPoints\":\"1\"}";
+    }
+
+    static String machine(String className) {
+        return "{\"ClassName\":\"" + className + "\",\"mDisplayName\":\"" + className + "\","
+                + "\"mPowerConsumption\":\"4.000000\"}";
+    }
+
+    /** {@code producedIn} : noms de classe, ex. "Build_M_C". */
+    static String recipe(String className, String ingredients, String products, String... producedIn) {
+        String machines = Arrays.stream(producedIn)
+                .map(m -> "\\\"/Game/Buildable/" + m + "." + m + "\\\"")
+                .collect(Collectors.joining(",", "(", ")"));
+        return "{\"ClassName\":\"" + className + "\",\"mDisplayName\":\"" + className + "\","
+                + "\"mIngredients\":\"" + ingredients + "\",\"mProduct\":\"" + products + "\","
+                + "\"mManufactoringDuration\":\"2.000000\",\"mProducedIn\":\"" + machines + "\"}";
+    }
+
+    /** Liste au format Unreal, déjà échappée pour JSON : {@code amounts("Desc_A_C", "1", "Desc_B_C", "2")}. */
+    static String amounts(String... classAndAmount) {
+        StringBuilder sb = new StringBuilder("(");
+        for (int i = 0; i < classAndAmount.length; i += 2) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("(ItemClass=\\\"/Game/Resource/").append(classAndAmount[i]).append('.')
+                    .append(classAndAmount[i]).append("'\\\",Amount=").append(classAndAmount[i + 1]).append(')');
+        }
+        return sb.append(')').toString();
+    }
+
+    /** Catalogue minimal valide : deux items solides, une machine, une recette A → B. */
+    static String[] minimal() {
+        return new String[]{
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"))
+        };
+    }
+}
