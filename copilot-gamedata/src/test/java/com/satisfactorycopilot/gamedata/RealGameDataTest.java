@@ -5,6 +5,7 @@ import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.PowerRange;
+import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
@@ -99,5 +100,17 @@ class RealGameDataTest {
             assertThat(converter.unlockedRecipes()).hasSize(19)
                     .allMatch(id -> catalog.recipe(id).orElseThrow().machine().value().equals("Build_Converter_C"));
         });
+
+        // Étape 3, T1a : progression (P-01 à P-03), relevés du 21/11/2026.
+        assertThat(catalog.startingSchematics()).extracting(s -> s.id().value()).containsExactly("Schematic_StartingRecipes_C");
+        assertThat(Stream.of(0, 2, 5, 9).map(n -> catalog.availableRecipes(Progression.upToTier(catalog, n)).stream()
+                .filter(r -> !r.synthetic()).count())).containsExactly(11L, 16L, 46L, 128L);
+        RecipeId water = RecipeId.of("Synthetic_WaterExtraction_C");
+        assertThat(catalog.availableRecipes(Progression.upToTier(catalog, 2))).extracting(Recipe::id).doesNotContain(water);
+        assertThat(catalog.availableRecipes(Progression.upToTier(catalog, 3))).extracting(Recipe::id).contains(water);
+
+        // Étape 3, T1b (M-02) : un maximum de la carte pour chaque source libre, ni plus ni moins (R-07).
+        assertThat(MapMaxima.load().keySet()).containsExactlyInAnyOrderElementsOf(
+                catalog.freeSources().stream().map(Item::id).toList());
     }
 }

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A solver (planned, not yet written) will work on top of that model. Java 21 multi-module Maven build. Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
+Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A linear-programming solver (`copilot-solver`, step 3, being built slice by slice) computes production plans on top of that model. Java 21 multi-module Maven build. Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
 
 ## Commands
 
@@ -18,7 +18,7 @@ Use the Maven wrapper (Maven 3.9.16). `mvn` is not on PATH on this machine. Use 
 ./mvnw -pl copilot-domain test -Dtest='RecipeTest#computes_ingredient_rates_at_full_clock'   # one method
 ```
 
-`RealGameDataTest` loads the real installed game data. It is skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder (which holds `en-US.json` and `fr.json`). Run it after a game patch to catch format changes. Its thresholds (recipe/machine counts) were recorded on the 2026-11-20 game version.
+`RealGameDataTest` loads the real installed game data. It is skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder (which holds `en-US.json` and `fr.json`). Run it after a game patch to catch format changes. Its thresholds (recipe/machine counts) were recorded on the 2026-11-20 game version. `RealGameSolverTest` (in `copilot-solver`) is gated the same way: it plans 10 Computers/min at tier 9 on the real data.
 
 Tests use JUnit 5 + AssertJ, with `snake_case` method names that describe the behavior.
 
@@ -43,9 +43,9 @@ Hexagonal split, enforced by the module boundaries:
   - `Item.rawResource` marks the items extracted from the map (`FGResourceDescriptor`). They are **not** all free sources for the solver: water also has a synthetic extraction recipe (D-09). `Item.sinkable` says whether an item can go into the AWESOME Sink.
     - The adapter sets both. `sinkable` = solid with sink points > 0, an inference that matches all real items: the game has no sinkable field.
     - `sinkPoints` alone is not a sinkability signal: fluids have points but are never sinkable, and the domain rejects a sinkable fluid.
-  - `Schematic` (id, name, `SchematicType` with 8 values, tier ≥ 0, unlocked automated recipes, granted schematics, `event` for FICSMAS) is the unit of player progression (D-05).
+  - `Schematic` (id, name, `SchematicType` with 8 values, tier ≥ 0, unlocked automated recipes, granted schematics, `event` for FICSMAS, `starting`) is the unit of player progression (D-05). `starting` is set by the adapter (never an event schematic).
     - `tier` only means something for milestones.
-    - Available recipes need the transitive closure over `grantedSchematics`. That closure belongs to the progression layer.
+    - Progression lives in the domain (S3-3): `Progression` (unlocked schematic ids, `Progression.upToTier(catalog, n)` = milestones ≤ n + tutorials, never events) and `GameCatalog.closure(progression)` (unlocked + starting schematics, closed over `grantedSchematics`, cycle-safe, unknown id → IAE) and `availableRecipes(progression)`, both in catalog order. Real data: 11 / 16 / 46 / 128 automated recipes at tiers 0 / 2 / 5 / 9.
     - Each `Recipe` carries its provenance in `unlockedBy`.
     - `GameCatalog` checks that the provenance is consistent both ways: a schematic lists a recipe exactly when the recipe lists the schematic.
     - It also checks that `alternate` is true exactly when an `ALTERNATE` schematic unlocks the recipe.
@@ -98,6 +98,18 @@ Hexagonal split, enforced by the module boundaries:
 - No build recipe, several build recipes, or a build recipe that nothing unlocks is a format error.
 - The synthetic recipe is added after the unlock guards.
 - `GameCatalog.freeSources()` gives the raw resources that no synthetic recipe produces. Those are the solver's free sources (12 real ones, water excluded).
+
+**Starting schematic (step 3).** The adapter flags as `starting` the `EST_Custom`, non-event, ungranted schematic that unlocks at least one automated recipe (real: `Schematic_StartingRecipes_C` only; the other ungranted Custom schematics are AWESOME Shop, partner and FICSMAS content with no automated recipe). More than one candidate is a format error ("at most one"); `RealGameDataTest` requires exactly the real one.
+
+**Map maxima (D-08b).** `src/main/resources/map-maxima.json` holds the theoretical map maximum of each free source (all nodes at 250 % clock, sourced from the wiki, survey date 2026-11-21) with its assumptions and sources. `MapMaxima.load()` reads it into `Map<ItemId, Rate>` in file order, fail-loud (non-positive or non-numeric value, duplicate or blank id, trailing JSON, empty table). `RealGameDataTest` checks that its keys are exactly `freeSources()` (R-07).
+
+- **`copilot-solver`**: depends on `copilot-domain` and ojAlgo (58.0.0, MIT, no dependencies); `copilot-gamedata` only in test scope. The caller passes the catalog and the map maxima.
+  - `ProductionPlanner.plan(catalog, PlanRequest)` returns a sealed `PlanResult`: `Plan` or `Infeasible` (`UNREACHABLE` from the pre-LP reachability diagnostic, which names the items without source and the targets locked by the progression; `LP_INFEASIBLE`). Any other solver state, a non-finite value or a plan rejected by the verifier is an `IllegalStateException` (a bug, never a result). Invalid requests (unknown item, cap on a non-free source, ALLOWED on a free source, free source without map maximum, target < 1e-6/min, null entries) are `IllegalArgumentException`.
+  - `LpModel`: variables nᵣ ≥ 0 per available recipe, eₛ ∈ [0, cap] per free source (cap defaults to the map maximum), sᵢ ≥ 0 surplus **only** for ALLOWED items; balance Σ net·n + e − s = target. Criteria are separate `Expression`s (T1: weighted resources Σ e / map maximum). Values are read through `Variable`s, never by position.
+  - Surplus policy (`PlanRules`, shared with the verifier because it is the request's rule): free source → always FORBIDDEN (S3-4); otherwise the caller's override, else ALLOWED if sinkable, FORBIDDEN if not.
+  - `NetRates.perMachine` is the single net-coefficient helper of the LP and the graph (R-09). `PlanVerifier` deliberately does **not** use it: it recomputes quantity × 60 / cycle from the catalog's recipes (never the ones the plan carries), so a conversion or sign bug shared with the LP is caught (D-16, R-01). It checks targets, caps, surplus policy, availability, finiteness, and everything the plan reports (surplus, sink points, power, machines, rounding, graph conservation).
+  - `Plan` carries its effective targets (the request's in T1; λ-scaled in T3), recipe usages with the proposal ⌈n⌉ machines at x % (clock capped at 100 %), extraction, `Surplus` per item with its sink points, totals and a `FlowGraph` (producers feed consumers pro rata; cycles allowed).
+  - Known limit: a recipe cycle with no external entry is reported UNREACHABLE although a steady-state LP could run it.
 
 Power lives on the recipe: `Recipe.power()` is a `PowerRange` [min, max] MW at 100% clock, and `average()` is the in-game mean (D-10). `Machine.powerMW` stays the game's nominal value, which is 0 for the 3 variable-power machines.
 - For a fixed machine the range is [P, P]. The recipe's own variable fields are ignored, which covers 2 real anomalies.

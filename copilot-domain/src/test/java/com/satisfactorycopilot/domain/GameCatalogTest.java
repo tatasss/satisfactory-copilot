@@ -105,7 +105,7 @@ class GameCatalogTest {
     }
 
     static Schematic schematic(SchematicId id, SchematicType type, RecipeId... unlocks) {
-        return new Schematic(id, id.value(), type, 1, Set.of(unlocks), Set.of(), false);
+        return new Schematic(id, id.value(), type, 1, Set.of(unlocks), Set.of(), false, false);
     }
 
     @Test
@@ -131,7 +131,7 @@ class GameCatalogTest {
                         List.of(schematic(HARD_DRIVE, SchematicType.ALTERNATE, PLASTIC_RECIPE)), "alternate"),
                 Arguments.of("grants an unknown schematic", plasticUnlockedBy(false, MILESTONE),
                         List.of(new Schematic(MILESTONE, "M", SchematicType.MILESTONE, 5, Set.of(PLASTIC_RECIPE),
-                                Set.of(SchematicId.of("Schematic_Ghost_C")), false)), "grants unknown schematic"));
+                                Set.of(SchematicId.of("Schematic_Ghost_C")), false, false)), "grants unknown schematic"));
     }
 
     @ParameterizedTest(name = "{0}")

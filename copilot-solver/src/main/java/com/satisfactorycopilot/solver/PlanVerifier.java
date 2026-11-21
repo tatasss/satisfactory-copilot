@@ -1,0 +1,223 @@
+package com.satisfactorycopilot.solver;
+
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
+import com.satisfactorycopilot.domain.ItemAmount;
+import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Rate;
+import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.solver.FlowGraph.Edge;
+import com.satisfactorycopilot.solver.FlowGraph.Node;
+import com.satisfactorycopilot.solver.FlowGraph.RecipeNode;
+import com.satisfactorycopilot.solver.FlowGraph.SourceNode;
+import com.satisfactorycopilot.solver.FlowGraph.SurplusNode;
+import com.satisfactorycopilot.solver.FlowGraph.TargetNode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Vérificateur indépendant du LP (D-16, R-01). Il ne lit ni le modèle ojAlgo ni {@code NetRates} : il prend les
+ * recettes <em>du catalogue</em> (jamais celles que porte le plan) et recalcule lui-même chaque débit, quantité × 60 /
+ * durée du cycle, pour qu'une erreur de conversion ou de signe commune au LP ne passe pas inaperçue. Il contrôle :
+ * <ul>
+ *   <li>les cibles du plan (celles de la demande en T1) et leur atteinte ;</li>
+ *   <li>les plafonds, la politique de surplus et la disponibilité des recettes pour la progression ;</li>
+ *   <li>des valeurs finies et positives ;</li>
+ *   <li>tout ce que le plan annonce : surplus, points du Sink, puissance, nombre de machines, arrondis et graphe.</li>
+ * </ul>
+ * Seules les règles de la demande ({@link PlanRules} : politique, plafond, cible) sont partagées avec le LP : ce
+ * sont la spécification du plan, pas le calcul.
+ */
+public final class PlanVerifier {
+
+    /** Tolérance relative des bilans, au-dessus de celle du solveur (R-03). */
+    static final double TOLERANCE = 1e-6;
+
+    private PlanVerifier() {
+    }
+
+    /** Violations du plan, vide s'il est correct. */
+    public static List<String> verify(GameCatalog catalog, PlanRequest request, Plan plan) {
+        List<String> violations = new ArrayList<>();
+        Set<RecipeId> available = catalog.availableRecipes(request.progression()).stream().map(Recipe::id)
+                .collect(Collectors.toSet());
+        Set<ItemId> free = catalog.freeSources().stream().map(Item::id).collect(Collectors.toSet());
+
+        if (!plan.targets().equals(request.targets())) {
+            violations.add("plan targets " + plan.targets() + " differ from the request targets " + request.targets());
+        }
+        plan.targets().keySet().stream().filter(id -> catalog.item(id).isEmpty())
+                .forEach(id -> violations.add("target " + id + " is not a catalog item"));
+
+        Map<ItemId, Double> balance = new HashMap<>();
+        Map<ItemId, Double> throughput = new HashMap<>();
+        Map<Flow, Double> expectedFlows = new LinkedHashMap<>();
+        double machines = 0;
+        double power = 0;
+        for (RecipeUsage usage : plan.recipes()) {
+            RecipeId id = usage.recipe().id();
+            Optional<Recipe> known = catalog.recipe(id);
+            if (known.isEmpty()) {
+                violations.add(id + " is not a catalog recipe");
+                continue;
+            }
+            Recipe recipe = known.get();
+            if (!recipe.equals(usage.recipe())) {
+                violations.add(id + " carried by the plan differs from the catalog recipe");
+            }
+            if (!available.contains(id)) {
+                violations.add(id + " is not available for the progression");
+            }
+            double n = usage.machines();
+            if (!(n >= 0) || !Double.isFinite(n)) {
+                violations.add(id + " has a negative or non-finite machine count " + n);
+                continue;
+            }
+            checkRounding(usage, violations);
+            machines += n;
+            power += n * (recipe.power().minMW() + recipe.power().maxMW()) / 2;
+            perMinute(recipe).forEach((item, net) -> {
+                balance.merge(item, n * net, Double::sum);
+                throughput.merge(item, Math.abs(n * net), Double::sum);
+                if (n * net != 0) {
+                    expectedFlows.merge(new Flow(new RecipeNode(id), item, net > 0), Math.abs(n * net), Double::sum);
+                }
+            });
+        }
+        plan.extraction().forEach((item, rate) -> {
+            double e = rate.perMinute();
+            if (!free.contains(item)) {
+                violations.add(item + " is extracted but is not a free source");
+                return;
+            }
+            if (e < 0) {
+                violations.add(item + " has a negative extraction " + e);
+            }
+            Rate cap = PlanRules.cap(item, request);
+            if (cap != null && e > cap.perMinute() + tolerance(cap.perMinute())) {
+                violations.add(item + " extraction " + e + " exceeds its cap " + cap.perMinute());
+            }
+            balance.merge(item, e, Double::sum);
+            throughput.merge(item, Math.abs(e), Double::sum);
+            expectedFlows.merge(new Flow(new SourceNode(item), item, true), e, Double::sum);
+        });
+
+        Set<ItemId> items = new LinkedHashSet<>();
+        catalog.items().forEach(i -> items.add(i.id()));
+        items.addAll(plan.targets().keySet());
+        double sinkPoints = 0;
+        for (ItemId id : items) {
+            Optional<Item> item = catalog.item(id);
+            double target = plan.targets().getOrDefault(id, Rate.ZERO).perMinute();
+            double left = balance.getOrDefault(id, 0.0) - target;
+            double tolerance = tolerance(Math.max(target, throughput.getOrDefault(id, 0.0)));
+            if (target > 0) {
+                expectedFlows.merge(new Flow(new TargetNode(id), id, false), target, Double::sum);
+            }
+            if (!(left >= -tolerance)) {
+                violations.add(id + " misses its target " + target + " by " + (-left));
+            }
+            boolean forbidden = item.isEmpty() || PlanRules.policy(item.get(), request, free) == SurplusPolicy.FORBIDDEN;
+            Surplus reported = plan.surplus().get(id);
+            double reportedRate = reported == null ? 0 : reported.rate().perMinute();
+            if (forbidden && left > tolerance) {
+                violations.add(id + " has a forbidden surplus " + left);
+            }
+            if (forbidden && reported != null) {
+                violations.add(id + " reports a surplus although its surplus is forbidden");
+            }
+            if (!forbidden && Math.abs(reportedRate - Math.max(0, left)) > tolerance) {
+                violations.add(id + " reports a surplus of " + reportedRate + " but " + left + " is left over");
+            }
+            if (reported != null) {
+                expectedFlows.merge(new Flow(new SurplusNode(id), id, false), reportedRate, Double::sum);
+                double points = item.filter(Item::sinkable).map(i -> reportedRate * i.sinkPoints()).orElse(0.0);
+                if (Math.abs(reported.sinkPointsPerMinute() - points) > tolerance(points)) {
+                    violations.add(id + " reports " + reported.sinkPointsPerMinute() + " sink points/min, expected " + points);
+                }
+                sinkPoints += points;
+            }
+        }
+        plan.surplus().keySet().stream().filter(id -> !items.contains(id))
+                .forEach(id -> violations.add("surplus on " + id + ", which is not a catalog item"));
+
+        if (Math.abs(plan.sinkPointsPerMinute() - sinkPoints) > tolerance(sinkPoints)) {
+            violations.add("total sink points " + plan.sinkPointsPerMinute() + " differ from " + sinkPoints);
+        }
+        if (Math.abs(plan.averagePowerMW() - power) > tolerance(power)) {
+            violations.add("average power " + plan.averagePowerMW() + " MW differs from " + power);
+        }
+        if (Math.abs(plan.machines() - machines) > tolerance(machines)) {
+            violations.add("machines total " + plan.machines() + " differs from " + machines);
+        }
+        checkGraph(plan.graph(), expectedFlows, violations);
+        return violations;
+    }
+
+    /** Débit net par machine à 100 %, recalculé à la main : quantité × 60 / durée du cycle. */
+    private static Map<ItemId, Double> perMinute(Recipe recipe) {
+        Map<ItemId, Double> net = new LinkedHashMap<>();
+        double perCycleToPerMinute = 60.0 / recipe.cycleSeconds();
+        for (ItemAmount in : recipe.ingredients()) {
+            net.merge(in.item(), -in.quantity() * perCycleToPerMinute, Double::sum);
+        }
+        for (ItemAmount out : recipe.products()) {
+            net.merge(out.item(), out.quantity() * perCycleToPerMinute, Double::sum);
+        }
+        return net;
+    }
+
+    private static void checkRounding(RecipeUsage usage, List<String> violations) {
+        double n = usage.machines();
+        int rounded = usage.roundedMachines();
+        if (rounded < 1 || rounded < n * (1 - TOLERANCE) || rounded - 1 >= n) {
+            violations.add(usage.recipe().id() + " has " + rounded + " rounded machines for " + n);
+        } else if (Math.abs(usage.clockPercent() - Math.min(100, n / rounded * 100)) > TOLERANCE * 100) {
+            violations.add(usage.recipe().id() + " has a clock of " + usage.clockPercent() + " % for " + n
+                    + " machines rounded to " + rounded);
+        }
+    }
+
+    /** Pour chaque nœud et chaque item, les arcs entrants (sortants) somment exactement ce que le plan consomme (produit). */
+    private static void checkGraph(FlowGraph graph, Map<Flow, Double> expected, List<String> violations) {
+        Map<Flow, Double> actual = new LinkedHashMap<>();
+        Set<Node> nodes = Set.copyOf(graph.nodes());
+        for (Edge edge : graph.edges()) {
+            double rate = edge.rate().perMinute();
+            if (!(rate > 0)) {
+                violations.add("graph edge " + edge + " has a non-positive rate");
+            }
+            if (!nodes.contains(edge.from()) || !nodes.contains(edge.to())) {
+                violations.add("graph edge " + edge + " links a node absent from the graph");
+            }
+            actual.merge(new Flow(edge.from(), edge.item(), true), rate, Double::sum);
+            actual.merge(new Flow(edge.to(), edge.item(), false), rate, Double::sum);
+        }
+        Set<Flow> all = new LinkedHashSet<>(expected.keySet());
+        all.addAll(actual.keySet());
+        for (Flow flow : all) {
+            double want = expected.getOrDefault(flow, 0.0);
+            double got = actual.getOrDefault(flow, 0.0);
+            if (Math.abs(want - got) > tolerance(want)) {
+                violations.add("graph " + (flow.out() ? "outflow" : "inflow") + " of " + flow.item() + " at "
+                        + flow.node() + " is " + got + ", expected " + want);
+            }
+        }
+    }
+
+    private record Flow(Node node, ItemId item, boolean out) {
+    }
+
+    private static double tolerance(double magnitude) {
+        return TOLERANCE * Math.max(1, Math.abs(magnitude));
+    }
+}

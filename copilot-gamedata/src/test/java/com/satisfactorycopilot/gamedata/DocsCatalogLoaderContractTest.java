@@ -177,6 +177,38 @@ class DocsCatalogLoaderContractTest {
                 .hasValue(Set.of(SchematicId.of("Schematic_9-1-1_C")));
     }
 
+    // --- Étape 3, T1 : schematic de démarrage (revue de T1) ---
+
+    static String event(String schematic) {
+        return schematic.replace("\"mRelevantEvents\":\"\"", "\"mRelevantEvents\":\"(EV_Christmas)\"");
+    }
+
+    @Test
+    void flags_as_starting_the_ungranted_non_event_custom_schematic_that_unlocks_automated_recipes() {
+        // Réel : seul Schematic_StartingRecipes_C (lingot, plaque et tige de fer). Ne le sont pas : un CUSTOM sans
+        // recette automatisée (boutique AWESOME, contenus partenaires), un CUSTOM accordé (9-1-1), un CUSTOM FICSMAS.
+        GameCatalog catalog = load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic",
+                        Docs.schematic("Schematic_Start_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C")),
+                        Docs.schematic("Schematic_Shop_C", "EST_Custom"),
+                        Docs.schematic("Schematic_9-1_C", "EST_Milestone", Docs.schematicUnlock("Schematic_9-1-1_C")),
+                        Docs.schematic("Schematic_9-1-1_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C")),
+                        event(Docs.schematic("Schematic_Ficsmas_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C"))))));
+
+        assertThat(catalog.startingSchematics()).extracting(s -> s.id().value()).containsExactly("Schematic_Start_C");
+    }
+
+    @Test
+    void rejects_several_starting_schematics() {
+        // Garde « au plus un » : un second candidat signale un changement de format (le jeu n'en a qu'un).
+        assertThatThrownBy(() -> load(Docs.withRequired(Docs.minimal()[0], Docs.minimal()[1], Docs.minimal()[2],
+                group("FGSchematic",
+                        Docs.schematic("Schematic_Start_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C")),
+                        Docs.schematic("Schematic_Other_C", "EST_Custom", Docs.recipeUnlock("Recipe_B_C"))))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Schematic_Start_C").hasMessageContaining("Schematic_Other_C");
+    }
+
     // --- Étape 2, T4 : puissance par recette ---
 
     /** Ajoute les champs de puissance variable du jeu à une recette construite par {@link Docs#recipe}. */

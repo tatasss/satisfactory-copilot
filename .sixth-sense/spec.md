@@ -45,7 +45,7 @@ Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme 
 
 ## Tranches
 
-### T1 — Un critère, cibles fixes, surplus par défaut, vérificateur et graphe
+### T1 — Un critère, cibles fixes, surplus par défaut, vérificateur et graphe (implémentée)
 
 **Progression (domaine)**
 
@@ -103,6 +103,33 @@ Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme 
 |---|--------------|
 | W-01 | Le critère `POWER` agrège la puissance au minimum, à la moyenne ou au maximum, au choix de l'appelant. La moyenne est le défaut. |
 | W-02 | Le plan donne la puissance calculée par le LP, qui est un majorant (D-11). Il donne aussi la puissance de la proposition sous-cadencée, calculée avec la loi de puissance de l'horloge du jeu (exposant ≈ 1,32). La formule exacte sera vérifiée sur le wiki avant l'implémentation de T4. |
+
+### Notes de revue de T1 (2026-11-21)
+
+Chasse aux cas limites et second avis Opus : aucun défaut critique ; LP, correspondance des variables, fermeture et
+maxima justes sur les données réelles (balayage de 1 755 demandes, aucune exception du vérificateur). Décisions prises
+à l'issue de la revue :
+- **Vérificateur indépendant des coefficients** : il recalcule quantité × 60 / cycle depuis les recettes du catalogue,
+  sans `NetRates` (partagé par le LP et le graphe seulement, S-03). Il contrôle aussi les recettes portées par le plan,
+  les valeurs non finies, les cibles portées par le plan, et tout ce que le plan annonce (surplus, points, puissance,
+  machines, arrondis, graphe). Sabotage de `NetRates` (débit par heure) : chaque plan est rejeté.
+- **`LpModel`** à variables explicites (machines, extraction, surplus pour les seuls items ALLOWED), un critère par
+  `Expression`, lecture par `Variable` : prépare T2 et T3, et supprime à la source le bruit de surplus (≈ 5e-8) qui
+  apparaissait sur une source libre.
+- **`Plan`** porte ses cibles effectives et le surplus par item avec ses points (`Surplus`, S-07).
+- **Schematic de démarrage** : drapeau `Schematic.starting` posé par l'adaptateur (CUSTOM, hors événement, non accordé,
+  débloque une recette automatisée), garde « au plus un » (et non « exactement un » : les fixtures n'en ont pas) ;
+  `RealGameDataTest` exige exactement `Schematic_StartingRecipes_C`. L'heuristique du domaine retenait 12 schematics,
+  dont 11 sans recette (boutique AWESOME, partenaires, FICSMAS non marqué).
+- Un état du solveur autre qu'optimal ou INFEASIBLE est une `IllegalStateException`, pas une infaisabilité.
+- Mineurs : cible < 1e-6/min refusée (elle se perdait dans la tolérance), entrées nulles refusées, arrondi tolérant au
+  bruit et horloge plafonnée à 100 %, `Progression.of` tolère les doublons, `MapMaxima` refuse les jetons en trop et
+  les clés vides, diagnostic qui distingue « recette non débloquée » et « cycle sans entrée ».
+
+Limites connues : un cycle de recettes sans entrée est jugé inatteignable ; une source libre produite par une recette
+sans consommateur rend le plan infaisable (S3-4 ; aucun cas réel : les 20 recettes concernées sont des conversions et
+des déballages coûteux) ; l'échelle d'ε_abs pour T2 et les duaux pour T3 restent à traiter (points ouverts de
+`CONTEXT.md`).
 
 ## Vérification de fin (par tranche)
 
