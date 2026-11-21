@@ -33,6 +33,13 @@ final class Fixture {
     private final List<Item> items = new ArrayList<>();
     private final List<RecipeSpec> recipes = new ArrayList<>();
     private boolean syntheticWater;
+    private final Map<String, Double> powers = new LinkedHashMap<>();
+
+    /** Puissance [P, P] d'une recette, au lieu des {@link #MACHINE_MW} par défaut. */
+    Fixture power(String recipeId, double mw) {
+        powers.put(recipeId, mw);
+        return this;
+    }
 
     /** Eau (ressource brute fluide) et sa recette synthétique d'extraction, 120 m³/min à 20 MW (D-09), au palier 0. */
     Fixture syntheticWater() {
@@ -92,6 +99,10 @@ final class Fixture {
         return amounts;
     }
 
+    private double power(String recipeId) {
+        return powers.getOrDefault(recipeId, MACHINE_MW);
+    }
+
     static SchematicId tierSchematic(int tier) {
         return SchematicId.of(tier == 0 ? "Schematic_Start_C" : "Schematic_T" + tier + "_C");
     }
@@ -104,7 +115,7 @@ final class Fixture {
             RecipeId id = RecipeId.of(spec.id());
             byTier.computeIfAbsent(spec.tier(), t -> new java.util.LinkedHashSet<>()).add(id);
             built.add(new Recipe(id, spec.id(), MACHINE, spec.cycleSeconds(), spec.in(), spec.out(), false,
-                    Set.of(tierSchematic(spec.tier())), new PowerRange(MACHINE_MW, MACHINE_MW), false));
+                    Set.of(tierSchematic(spec.tier())), new PowerRange(power(spec.id()), power(spec.id())), false));
         }
         if (syntheticWater) {
             RecipeId water = RecipeId.of("Synthetic_WaterExtraction_C");

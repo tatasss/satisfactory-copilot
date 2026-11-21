@@ -10,6 +10,7 @@ import org.ojalgo.optimisation.Variable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,31 @@ public final class ProductionPlanner {
     /** En deçà, un débit ou un nombre de machines issu du LP est considéré comme nul. */
     static final double ZERO = 1e-9;
 
+    /**
+     * Marge absolue du figement, dans l'unité du niveau (ppm de la carte, MW, machines, unités/min), multipliée par
+     * min(1, plus petite cible) pour rester négligeable même avec une cible minuscule (revue de T2). Elle évite qu'un
+     * optimum nul fige un niveau à 0 exactement (R-03).
+     */
+    static final double FREEZE_ABSOLUTE = 1e-6;
+
+    /**
+     * Passe de nettoyage, en complément des coûts réduits : recettes sous {@link #DUST} × le plus grand nombre de
+     * machines du plan, acceptée seulement si le dernier niveau ne se dégrade pas de plus de {@link #CLEANUP_SLACK}
+     * (relatif) ; sinon on revient au plan d'origine.
+     */
+    static final double DUST = 1e-4;
+    static final double CLEANUP_SLACK = 1e-4;
+    static final int MAX_CLEANUP_PASSES = 3;
+
+    /** Seuil relatif d'un coût réduit non nul (prototype de la revue de T2). */
+    static final double REDUCED_COST = 1e-9;
+
+    /**
+     * Part maximale du plan (relative au plus grand nombre de machines) sous laquelle l'entrée possible d'une recette
+     * dans la marge du figement est de la poussière : elle est alors fixée à 0 (coûts réduits).
+     */
+    static final double ENTRY_DUST = 1e-3;
+
     public PlanResult plan(GameCatalog catalog, PlanRequest request) {
         List<Recipe> recipes = catalog.availableRecipes(request.progression());
         List<Item> sources = catalog.freeSources();
@@ -38,24 +64,147 @@ public final class ProductionPlanner {
         if (unreachable.isPresent()) {
             return unreachable.get();
         }
+        double margin = FREEZE_ABSOLUTE * Math.min(1, request.targets().values().stream()
+                .mapToDouble(Rate::perMinute).min().orElse(1));
 
-        LpModel lp = new LpModel(catalog, request, recipes, sources, free);
-        Optimisation.Result result = lp.minimise(lp.weightedResources);
-        if (result.getState() == Optimisation.State.INFEASIBLE) {
-            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                    "no plan satisfies the targets within the caps and surplus policies");
+        // Lexicographique (D-03, L-02) : un LP par niveau. L'optimum de chaque niveau est figé pour les suivants, et
+        // les recettes à 0 de coût réduit non nul (nulles dans tout optimum de ce niveau) sont fixées à 0 : les
+        // niveaux suivants ne peuvent plus dépenser la marge du figement en « poussière » (revue de T2).
+        List<Level> levels = new ArrayList<>(request.criteria());
+        Map<Level, Double> frozen = new LinkedHashMap<>();
+        Map<Level, Double> optima = new LinkedHashMap<>();
+        Set<Recipe> fixed = new HashSet<>();
+        LpModel lp = null;
+        Optimisation.Result result = null;
+        for (int k = 0; k < levels.size(); k++) {
+            Level level = levels.get(k);
+            if (k > 0 && lp.evaluate(level, result) <= margin) {
+                // Déjà optimal (coefficients ≥ 0 sur des variables ≥ 0) : le résoudre ne ferait que déplacer le plan
+                // dans la marge des niveaux précédents.
+                frozen.put(level, margin);
+                optima.put(level, 0.0);
+                continue;
+            }
+            lp = new LpModel(catalog, request, recipes, sources, free, frozen, fixed);
+            if (k == 0 && lp.hasPenalty()) {
+                levels.add(SurplusPenalty.SURPLUS_PENALTY); // L-03 : toujours en dernier
+            }
+            result = lp.minimise(level);
+            if (k == 0 && result.getState() == Optimisation.State.INFEASIBLE) {
+                return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                        "no plan satisfies the targets within the caps and surplus policies");
+            }
+            if (!result.getState().isOptimal()) {
+                // Échec numérique, état inattendu, ou niveau suivant infaisable malgré la tolérance (R-03) : un bug à
+                // signaler, pas une infaisabilité (non borné : T3).
+                throw new IllegalStateException("LP solver ended in state " + result.getState() + " at level " + level);
+            }
+            double optimum = lp.evaluate(level, result);
+            double bound = optimum * (1 + request.freezeTolerance()) + margin;
+            frozen.put(level, bound);
+            optima.put(level, optimum);
+            fixed.addAll(onlyDustWithinTheFreeze(lp, result, bound - optimum));
         }
-        if (!result.getState().isOptimal()) {
-            // Échec numérique ou état inattendu du solveur : un bug à signaler, pas une infaisabilité (non borné : T3).
-            throw new IllegalStateException("LP solver ended in state " + result.getState());
+        if (levels.size() >= 2) {
+            Map.Entry<LpModel, Optimisation.Result> cleaned = cleanup(catalog, request, recipes, sources, free, levels,
+                    optima, fixed, margin, lp, result);
+            lp = cleaned.getKey();
+            result = cleaned.getValue();
         }
-        Plan plan = toPlan(catalog, request, lp, result);
+        List<Objective> objectives = new ArrayList<>();
+        for (Level level : levels) {
+            objectives.add(new Objective(level, lp.evaluate(level, result)));
+        }
+        Plan plan = toPlan(catalog, request, lp, result, objectives);
         List<String> violations = PlanVerifier.verify(catalog, request, plan);
         if (!violations.isEmpty()) {
             // D-16 : un plan qui ne passe pas le vérificateur est un bug du solveur, jamais un résultat.
             throw new IllegalStateException("solver produced an invalid plan: " + violations);
         }
         return plan;
+    }
+
+    /**
+     * Recettes à 0 qui ne pourraient entrer, dans la marge du figement, que comme poussière. À l'optimum d'un niveau,
+     * toute solution dont ce niveau reste sous sa borne vérifie xⱼ ≤ marge / coût réduitⱼ ; si ce plafond est sous
+     * {@link #ENTRY_DUST} × le plus grand nombre de machines, la recette est fixée à 0 pour les niveaux suivants. Avec la
+     * tolérance par défaut, cela revient au lexicographique exact ; avec un ε choisi (1 %), un vrai compromis reste
+     * possible (L-02).
+     */
+    private static Set<Recipe> onlyDustWithinTheFreeze(LpModel lp, Optimisation.Result result, double slack) {
+        Optional<?> gradient = result.getReducedGradient();
+        if (gradient.isEmpty()) {
+            return Set.of();
+        }
+        org.ojalgo.structure.Access1D<?> reduced = result.getReducedGradient().get().get();
+        double scale = 0;
+        for (long i = 0; i < reduced.count(); i++) {
+            scale = Math.max(scale, Math.abs(reduced.doubleValue(i)));
+        }
+        double largest = lp.machines.values().stream().mapToDouble(n -> lp.value(n, result)).max().orElse(0);
+        Set<Recipe> zero = new HashSet<>();
+        for (Map.Entry<Recipe, org.ojalgo.optimisation.Variable> e : lp.machines.entrySet()) {
+            double cost = Math.abs(reduced.doubleValue(lp.model.indexOf(e.getValue())));
+            if (lp.value(e.getValue(), result) <= ZERO && cost > REDUCED_COST * Math.max(1, scale)
+                    && slack / cost < ENTRY_DUST * largest) {
+                zero.add(e.getKey());
+            }
+        }
+        return zero;
+    }
+
+    /**
+     * Passe de nettoyage (au moins deux niveaux) : force à 0 les recettes infimes et minimise de nouveau le dernier
+     * niveau. Les niveaux précédents restent figés, relâchés de {@link #CLEANUP_SLACK} : leurs bornes incluent sinon
+     * le gain infime de la poussière, et un plan sans poussière les dépasserait (solution dégénérée, revue de T2). Le
+     * résultat n'est retenu que si chaque niveau reste sous son optimum × (1 + {@link #CLEANUP_SLACK}) + marge, le
+     * dernier comparé au plan d'origine ; sinon, on garde le plan d'origine.
+     */
+    private static Map.Entry<LpModel, Optimisation.Result> cleanup(GameCatalog catalog, PlanRequest request,
+            List<Recipe> recipes, List<Item> sources, Set<ItemId> free, List<Level> levels, Map<Level, Double> optima,
+            Set<Recipe> fixed, double margin, LpModel lp, Optimisation.Result result) {
+        Level last = levels.get(levels.size() - 1);
+        Map<Level, Double> reference = new LinkedHashMap<>(optima);
+        reference.put(last, lp.evaluate(last, result));
+        Map<Level, Double> earlier = new LinkedHashMap<>();
+        optima.forEach((level, optimum) -> {
+            if (level != last) {
+                earlier.put(level, optimum * (1 + request.freezeTolerance() + CLEANUP_SLACK) + margin);
+            }
+        });
+        Set<Recipe> excluded = new HashSet<>(fixed);
+        LpModel current = lp;
+        Optimisation.Result currentResult = result;
+        for (int pass = 0; pass < MAX_CLEANUP_PASSES; pass++) {
+            Set<Recipe> dust = dust(current, currentResult);
+            if (dust.isEmpty()) {
+                return Map.entry(current, currentResult);
+            }
+            excluded.addAll(dust);
+            LpModel cleaned = new LpModel(catalog, request, recipes, sources, free, earlier, excluded);
+            Optimisation.Result cleanedResult = cleaned.minimise(last);
+            if (!cleanedResult.getState().isOptimal() || reference.entrySet().stream().anyMatch(e ->
+                    cleaned.evaluate(e.getKey(), cleanedResult) > e.getValue() * (1 + CLEANUP_SLACK) + margin)) {
+                return Map.entry(lp, result);
+            }
+            current = cleaned;
+            currentResult = cleanedResult;
+        }
+        return Map.entry(current, currentResult);
+    }
+
+    /** Poussière : recettes utilisées sous {@link #DUST} × le plus grand nombre de machines du plan. */
+    private static Set<Recipe> dust(LpModel lp, Optimisation.Result result) {
+        Map<Recipe, Double> used = new LinkedHashMap<>();
+        lp.machines.forEach((recipe, n) -> {
+            double value = lp.value(n, result);
+            if (value > ZERO) {
+                used.put(recipe, value);
+            }
+        });
+        double largest = used.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        return used.entrySet().stream().filter(e -> e.getValue() < DUST * largest).map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
     }
 
     /** Demande cohérente avec le catalogue ; sinon IllegalArgumentException (erreur de l'appelant, pas un plan). */
@@ -66,7 +215,7 @@ public final class ProductionPlanner {
         request.surplus().keySet().stream().filter(id -> catalog.item(id).isEmpty())
                 .forEach(id -> errors.add("unknown item in surplus policies " + id));
         request.surplus().forEach((id, policy) -> {
-            if (free.contains(id) && policy == SurplusPolicy.ALLOWED) {
+            if (free.contains(id) && policy != SurplusPolicy.FORBIDDEN) {
                 errors.add("free source " + id + " never has a surplus (S3-4)");
             }
         });
@@ -79,7 +228,8 @@ public final class ProductionPlanner {
         }
     }
 
-    private static Plan toPlan(GameCatalog catalog, PlanRequest request, LpModel lp, Optimisation.Result result) {
+    private static Plan toPlan(GameCatalog catalog, PlanRequest request, LpModel lp, Optimisation.Result result,
+                               List<Objective> objectives) {
         List<RecipeUsage> usages = new ArrayList<>();
         double power = 0;
         double machines = 0;
@@ -114,7 +264,7 @@ public final class ProductionPlanner {
         }
         FlowGraph graph = FlowGraph.of(catalog.items().stream().map(Item::id).toList(), usages, extraction,
                 request.targets(), surplusRates);
-        return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph);
+        return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives);
     }
 
     /** Ramène à 0 le bruit du solveur ; une valeur non finie est un bug du solveur. */

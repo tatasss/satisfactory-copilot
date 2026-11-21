@@ -40,7 +40,7 @@ class PlanVerifierTest {
             usages.add(new RecipeUsage(recipe((String) recipeAndMachines[i]), n, (int) Math.ceil(n), 100));
         }
         Map<ItemId, Rate> extraction = ore == 0 ? Map.of() : Map.of(id("Ore"), Rate.perMinute(ore));
-        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()));
+        return new Plan(usages, REQUEST.targets(), extraction, Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of());
     }
 
     static List<String> verify(Plan plan) {
@@ -53,7 +53,8 @@ class PlanVerifierTest {
     }
 
     static Plan with(Plan p, Map<ItemId, Surplus> surplus, double sinkPoints, double power, double machines) {
-        return new Plan(p.recipes(), p.targets(), p.extraction(), surplus, sinkPoints, power, machines, p.graph());
+        return new Plan(p.recipes(), p.targets(), p.extraction(), surplus, sinkPoints, power, machines, p.graph(),
+                p.objectives());
     }
 
     @Test
@@ -68,7 +69,7 @@ class PlanVerifierTest {
         Recipe forged = new Recipe(real.id(), real.name(), real.machine(), real.cycleSeconds(), List.of(),
                 real.products(), real.alternate(), real.unlockedBy(), real.power(), real.synthetic());
         Plan plan = new Plan(List.of(new RecipeUsage(forged, 1, 1, 100), new RecipeUsage(recipe("Recipe_Burn_C"), 1, 1, 100)),
-                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()));
+                REQUEST.targets(), Map.of(id("Ore"), Rate.perMinute(30)), Map.of(), 0, 0, 0, new FlowGraph(List.of(), List.of()), List.of());
 
         assertThat(verify(plan)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("catalog"));
     }
@@ -83,7 +84,7 @@ class PlanVerifierTest {
     void checks_the_targets_carried_by_the_plan() {
         Plan p = solved();
         Plan ghost = new Plan(p.recipes(), Map.of(id("Ghost"), Rate.perMinute(1)), p.extraction(), p.surplus(),
-                p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph());
+                p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives());
 
         assertThat(verify(ghost)).anyMatch(v -> v.contains("Desc_Ghost_C"))
                 .anyMatch(v -> v.contains("targets") && v.contains("request"));
@@ -115,7 +116,7 @@ class PlanVerifierTest {
                 .anyMatch(v -> v.contains("machines"));
         RecipeUsage refine = p.recipes().get(0);
         Plan badRounding = new Plan(List.of(new RecipeUsage(refine.recipe(), refine.machines(), 0, 100), p.recipes().get(1)),
-                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph());
+                p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(), p.averagePowerMW(), p.machines(), p.graph(), p.objectives());
         assertThat(verify(badRounding)).anyMatch(v -> v.contains("Recipe_Refine_C") && v.contains("rounded"));
     }
 
@@ -123,7 +124,7 @@ class PlanVerifierTest {
     void checks_the_flow_graph() {
         Plan p = solved();
         Plan noGraph = new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
-                p.averagePowerMW(), p.machines(), new FlowGraph(List.of(), List.of()));
+                p.averagePowerMW(), p.machines(), new FlowGraph(List.of(), List.of()), List.of());
 
         assertThat(verify(noGraph)).anyMatch(v -> v.contains("graph"));
     }
@@ -165,5 +166,29 @@ class PlanVerifierTest {
         assertThat(verify(plan(-30, "Recipe_Refine_C", 1, "Recipe_Burn_C", -1)))
                 .anyMatch(v -> v.contains("Recipe_Burn_C") && v.contains("negative"))
                 .anyMatch(v -> v.contains("Desc_Ore_C") && v.contains("negative"));
+    }
+
+    @Test
+    void checks_the_reported_objectives() {
+        Plan p = solved();
+        Objective resources = p.objectives().get(0);
+
+        // Valeur fausse ; niveau manquant ; niveau en trop.
+        assertThat(verify(withObjectives(p, List.of(new Objective(resources.level(), resources.value() + 1)))))
+                .anyMatch(v -> v.contains("WEIGHTED_RESOURCES"));
+        assertThat(verify(withObjectives(p, List.of()))).anyMatch(v -> v.contains("objective levels"));
+        PlanRequest penalized = REQUEST.withSurplus(id("Junk"), SurplusPolicy.PENALIZED);
+        Plan withPenalty = (Plan) new ProductionPlanner().plan(CATALOG, penalized);
+        Objective penalty = withPenalty.objectives().get(1);
+        assertThat(PlanVerifier.verify(CATALOG, penalized, withObjectives(withPenalty,
+                List.of(withPenalty.objectives().get(0), new Objective(penalty.level(), penalty.value() + 1)))))
+                .anyMatch(v -> v.contains("SURPLUS_PENALTY"));
+        assertThat(verify(withObjectives(p, List.of(resources, new Objective(Criterion.POWER, p.averagePowerMW())))))
+                .anyMatch(v -> v.contains("objective levels"));
+    }
+
+    static Plan withObjectives(Plan p, List<Objective> objectives) {
+        return new Plan(p.recipes(), p.targets(), p.extraction(), p.surplus(), p.sinkPointsPerMinute(),
+                p.averagePowerMW(), p.machines(), p.graph(), objectives);
     }
 }

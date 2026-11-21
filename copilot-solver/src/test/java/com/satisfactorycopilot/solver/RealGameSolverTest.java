@@ -4,12 +4,16 @@ import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import com.satisfactorycopilot.gamedata.DocsCatalogLoader;
 import com.satisfactorycopilot.gamedata.MapMaxima;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,5 +41,55 @@ class RealGameSolverTest {
         });
         // Reproductibilité (R-03) : même demande, même plan, à l'égalité exacte près.
         assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void plans_lexicographically_with_every_alternate_recipe() {
+        // T2 (L-04) : avec les 109 alternatives, les égalités abondent ; trois niveaux les départagent, et deux
+        // appels donnent exactement le même plan.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        PlanRequest request = PlanRequest.of(Map.of(ItemId.of("Desc_Computer_C"), Rate.perMinute(10)),
+                new Progression(unlocked), MapMaxima.load())
+                .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES);
+
+        PlanResult first = new ProductionPlanner().plan(catalog, request);
+        PlanResult second = new ProductionPlanner().plan(catalog, request);
+
+        assertThat(first).isInstanceOfSatisfying(Plan.class, plan -> {
+            assertThat(PlanVerifier.verify(catalog, request, plan)).isEmpty();
+            assertThat(plan.objectives()).extracting(Objective::level)
+                    .containsExactly(Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES);
+            assertThat(plan.recipes()).anyMatch(u -> u.recipe().alternate());
+        });
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void leaves_no_dust_whatever_the_order_of_the_criteria() {
+        // Revue de T2 : l'ordre [POWER, WR] laissait des fractions infimes de recettes (ex. 3,6e-5 × la plus grande).
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        // Et les solutions dégénérées où la poussière tient dans les bornes figées (Steel Plate, Turbo Fuel).
+        Map<String, Criterion[]> cases = new java.util.LinkedHashMap<>();
+        cases.put("Desc_ComputerSuper_C", new Criterion[] {Criterion.POWER, Criterion.WEIGHTED_RESOURCES});
+        cases.put("Desc_ModularFrameHeavy_C", new Criterion[] {Criterion.POWER, Criterion.WEIGHTED_RESOURCES});
+        cases.put("Desc_Plastic_C", new Criterion[] {Criterion.POWER, Criterion.WEIGHTED_RESOURCES});
+        cases.put("Desc_SteelPlate_C", new Criterion[] {Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES});
+        cases.put("Desc_TurboFuel_C", new Criterion[] {Criterion.MACHINES, Criterion.WEIGHTED_RESOURCES, Criterion.POWER});
+        for (Map.Entry<String, Criterion[]> c : cases.entrySet()) {
+            String target = c.getKey();
+            PlanRequest request = PlanRequest.of(Map.of(ItemId.of(target), Rate.perMinute(10)), new Progression(unlocked),
+                    MapMaxima.load()).withCriteria(c.getValue());
+
+            Plan plan = (Plan) new ProductionPlanner().plan(catalog, request);
+
+            double largest = plan.recipes().stream().mapToDouble(RecipeUsage::machines).max().orElseThrow();
+            assertThat(plan.recipes()).as(target).allMatch(u -> u.machines() >= 1e-4 * largest);
+        }
     }
 }

@@ -19,33 +19,54 @@ import java.util.Set;
  * <ul>
  *   <li>nᵣ ≥ 0 machines par recette disponible ;</li>
  *   <li>eₛ ∈ [0, plafond] extraction par source libre ;</li>
- *   <li>sᵢ ≥ 0 surplus, seulement pour un item dont le surplus est {@link SurplusPolicy#ALLOWED} : un item
- *       {@link SurplusPolicy#FORBIDDEN} n'a pas de variable, son surplus est nul par construction.</li>
+ *   <li>sᵢ ≥ 0 surplus, seulement pour un item dont le surplus est {@link SurplusPolicy#ALLOWED} ou
+ *       {@link SurplusPolicy#PENALIZED} : un item {@link SurplusPolicy#FORBIDDEN} n'a pas de variable, son surplus est
+ *       nul par construction.</li>
  * </ul>
- * Bilan de chaque item : Σᵣ netᵣ,ᵢ × nᵣ + eᵢ − sᵢ = cibleᵢ. Chaque critère est une {@link Expression} à part, pour que
- * T2 puisse la minimiser puis la figer. Les valeurs se lisent par {@link Variable}, jamais par position.
+ * Bilan de chaque item : Σᵣ netᵣ,ᵢ × nᵣ + eᵢ − sᵢ = cibleᵢ.
+ * <p>
+ * Chaque niveau de l'objectif ({@link Criterion}, {@link SurplusPenalty}) est une {@link Expression} à part, dont les
+ * coefficients sont gardés pour l'évaluer. Les niveaux déjà optimisés sont figés en bornes supérieures (D-03, L-02) :
+ * le modèle est reconstruit pour chaque niveau. Les valeurs se lisent par {@link Variable}, jamais par position.
  */
 final class LpModel {
+
+    /** Millionièmes de la carte : unité du critère des ressources pondérées. */
+    static final double PPM = 1e6;
 
     final ExpressionsBasedModel model = new ExpressionsBasedModel();
     final Map<Recipe, Variable> machines = new LinkedHashMap<>();
     final Map<ItemId, Variable> extraction = new LinkedHashMap<>();
     final Map<ItemId, Variable> surplus = new LinkedHashMap<>();
-    /** Critère S3-2 : Σ extraction / maximum de la carte. */
-    final Expression weightedResources;
+    private final Map<Level, Map<Variable, Double>> levels = new LinkedHashMap<>();
+    private final Map<Level, Expression> expressions = new LinkedHashMap<>();
 
-    LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources, Set<ItemId> free) {
+    /**
+     * @param frozen   borne supérieure de chaque niveau déjà optimisé, dans son unité
+     * @param excluded recettes forcées à 0 : coût réduit non nul à un niveau précédent, ou poussière nettoyée
+     */
+    LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources, Set<ItemId> free,
+            Map<Level, Double> frozen, Set<Recipe> excluded) {
+        Map<Variable, Double> weighted = new LinkedHashMap<>();
+        Map<Variable, Double> power = new LinkedHashMap<>();
+        Map<Variable, Double> count = new LinkedHashMap<>();
+        Map<Variable, Double> penalty = new LinkedHashMap<>();
         Map<Recipe, Map<ItemId, Double>> net = new LinkedHashMap<>();
         for (Recipe recipe : recipes) {
-            machines.put(recipe, model.newVariable("n:" + recipe.id().value()).lower(0));
+            Variable n = model.newVariable("n:" + recipe.id().value()).lower(0);
+            if (excluded.contains(recipe)) {
+                n.upper(0);
+            }
+            machines.put(recipe, n);
             net.put(recipe, NetRates.perMachine(recipe));
+            power.put(n, recipe.power().average());
+            count.put(n, 1.0);
         }
-        weightedResources = model.newExpression("criterion:weightedResources");
         for (Item source : sources) {
             Variable e = model.newVariable("e:" + source.id().value()).lower(0)
                     .upper(PlanRules.cap(source.id(), request).perMinute());
             extraction.put(source.id(), e);
-            weightedResources.set(e, 1 / request.mapMaxima().get(source.id()).perMinute());
+            weighted.put(e, PPM / request.mapMaxima().get(source.id()).perMinute());
         }
         for (Item item : catalog.items()) {
             Expression balance = model.newExpression("balance:" + item.id().value());
@@ -59,19 +80,43 @@ final class LpModel {
             if (e != null) {
                 balance.set(e, 1);
             }
-            if (PlanRules.policy(item, request, free) == SurplusPolicy.ALLOWED) {
+            SurplusPolicy policy = PlanRules.policy(item, request, free);
+            if (policy != SurplusPolicy.FORBIDDEN) {
                 Variable s = model.newVariable("s:" + item.id().value()).lower(0);
                 surplus.put(item.id(), s);
                 balance.set(s, -1);
+                if (policy == SurplusPolicy.PENALIZED) {
+                    penalty.put(s, 1.0);
+                }
             }
             balance.level(PlanRules.target(item.id(), request));
         }
+        levels.put(Criterion.WEIGHTED_RESOURCES, weighted);
+        levels.put(Criterion.POWER, power);
+        levels.put(Criterion.MACHINES, count);
+        levels.put(SurplusPenalty.SURPLUS_PENALTY, penalty);
+        levels.forEach((level, coefficients) -> {
+            Expression expression = model.newExpression("level:" + level);
+            coefficients.forEach(expression::set);
+            expressions.put(level, expression);
+        });
+        frozen.forEach((level, bound) -> expressions.get(level).upper(bound));
     }
 
-    /** Minimise ce critère seul (T2 : les autres auront été figés en contraintes). */
-    Optimisation.Result minimise(Expression criterion) {
-        criterion.weight(1);
+    /** Y a-t-il au moins un surplus pénalisé, donc un niveau {@link SurplusPenalty#SURPLUS_PENALTY} à ajouter ? */
+    boolean hasPenalty() {
+        return !levels.get(SurplusPenalty.SURPLUS_PENALTY).isEmpty();
+    }
+
+    /** Minimise ce niveau seul ; les niveaux précédents sont figés par le constructeur. */
+    Optimisation.Result minimise(Level level) {
+        expressions.get(level).weight(1);
         return model.minimise();
+    }
+
+    /** Valeur d'un niveau pour une solution, dans son unité. */
+    double evaluate(Level level, Optimisation.Result result) {
+        return levels.get(level).entrySet().stream().mapToDouble(e -> e.getValue() * value(e.getKey(), result)).sum();
     }
 
     double value(Variable variable, Optimisation.Result result) {

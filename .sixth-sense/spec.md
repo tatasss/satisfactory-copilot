@@ -80,7 +80,7 @@ Le plan est **vérifié indépendamment** du LP (D-16) et présenté sous forme 
 | S-10 | **Tests de référence** (R-01), sur des chaînes calculées à la main et commentées dans le test : Plastic, dont le Heavy Oil Residue interdit en surplus impose une recette consommatrice ; la boucle Recycled Plastic ↔ Rubber ; 10 Computers en recettes standard. |
 | S-11 | **Données réelles** : 10 Computers/min avec `upToTier(9)` et les maxima de la carte donnent un `Plan`, validé par le vérificateur et identique sur deux appels successifs. |
 
-### T2 — Critères lexicographiques (D-02, D-03)
+### T2 — Critères lexicographiques (D-02, D-03) (implémentée)
 
 | # | Comportement |
 |---|--------------|
@@ -128,8 +128,32 @@ maxima justes sur les données réelles (balayage de 1 755 demandes, aucune exce
 
 Limites connues : un cycle de recettes sans entrée est jugé inatteignable ; une source libre produite par une recette
 sans consommateur rend le plan infaisable (S3-4 ; aucun cas réel : les 20 recettes concernées sont des conversions et
-des déballages coûteux) ; l'échelle d'ε_abs pour T2 et les duaux pour T3 restent à traiter (points ouverts de
+des déballages coûteux) ; les duaux pour T3 restent à traiter (points ouverts de
 `CONTEXT.md`).
+
+### Notes de T2 (2026-11-21)
+
+Décisions prises pendant la tranche :
+- **Unités** : ressources pondérées en **ppm de la carte** (Σ e / max × 10⁶), pour qu'une marge absolue fixe soit
+  négligeable ; marge = 1e-6 × min(1, plus petite cible), dans l'unité du niveau (revue). ε ∈ [1e-6, 0,5] : sous 1e-6,
+  le figement passait sous la tolérance du solveur et du vérificateur (1 cas sur 48 levait une IllegalStateException).
+- **Poussière** : le dernier niveau dépensait la marge du figement en fractions infimes de recettes (jusqu'à 3e-7
+  machine). Une première passe de nettoyage (seuil 10⁻³, validée en cours de tranche) a été jugée fautive par la revue :
+  elle dégradait la requête par défaut à un seul critère (D1 : une petite recette optimale remplacée par une plus
+  chère) et ne nettoyait qu'en partie. Retenu à la place :
+  - après chaque niveau, une recette à 0 dont l'entrée possible dans la marge (marge / coût réduit) serait sous 10⁻³ ×
+    le plus grand nombre de machines est fixée à 0 ; c'est le lexicographique exact au ε par défaut, et un ε choisi
+    (1 %) garde de vrais compromis (comportement 5) ;
+  - passe de nettoyage à partir de deux niveaux, seuil 10⁻⁴, niveaux précédents relâchés de 10⁻⁴, acceptée seulement si
+    chaque niveau reste à 10⁻⁴ de son optimum, sinon retour au plan d'origine (3 passes au plus).
+- Un niveau qui vaut déjà ≤ marge n'est pas résolu (la pénalité nulle ne déplace plus le plan).
+- `PENALIZED` départage, il ne coûte pas : la pénalité est le dernier niveau (L-03).
+
+Revue (chasse aux cas limites et second avis Opus) : cœur lexicographique juste (1 820 configurations réelles, aucune
+exception au ε par défaut) ; défauts de la première passe de nettoyage corrigés comme ci-dessus. Balayage final : 240
+plans × 2 ε, aucune exception ; poussière résiduelle dans 4 plans sur 240 au ε par défaut, aucune à 1 %. Les gardes
+« niveau déjà optimal », « marge suivant les petites cibles » et « critère d'acceptation du nettoyage » ne sont pas
+distinguées par un test : les coûts réduits couvrent déjà les cas construits (mutations survivantes).
 
 ## Vérification de fin (par tranche)
 

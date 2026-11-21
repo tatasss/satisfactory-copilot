@@ -8,10 +8,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.satisfactorycopilot.solver.Fixture.id;
 import static com.satisfactorycopilot.solver.ProductionPlannerTest.maxima;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /** Validation d'une demande de plan (S-01). */
@@ -48,8 +50,54 @@ class PlanRequestTest {
         nullPolicy.put(id("Ingot"), null);
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new PlanRequest(PLATES, Progression.of(), Map.of(), maxima("Ore", 100), nullPolicy))
+                .isThrownBy(() -> new PlanRequest(PLATES, Progression.of(), Map.of(), maxima("Ore", 100), nullPolicy,
+                        List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE))
                 .withMessageContaining("Desc_Ingot_C");
+    }
+
+    @Test
+    void defaults_to_weighted_resources_and_a_freeze_tolerance_of_one_millionth() {
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThat(request.criteria()).containsExactly(Criterion.WEIGHTED_RESOURCES);
+        assertThat(request.freezeTolerance()).isEqualTo(1e-6);
+        assertThat(request.withCriteria(Criterion.POWER, Criterion.MACHINES).criteria())
+                .containsExactly(Criterion.POWER, Criterion.MACHINES);
+    }
+
+    @Test
+    void rejects_an_empty_or_duplicated_criteria_list() {
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThatIllegalArgumentException().isThrownBy(request::withCriteria);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> request.withCriteria(Criterion.POWER, Criterion.POWER))
+                .withMessageContaining("POWER");
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -1e-6, 1e-7, 0.51, Double.NaN})
+    void rejects_a_freeze_tolerance_outside_its_range(double epsilon) {
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> request.withFreezeTolerance(epsilon));
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {1e-6, 0.01, 0.5})
+    void accepts_a_freeze_tolerance_within_its_range(double epsilon) {
+        // Sous 1e-6, le figement passe sous la tolérance du solveur et du vérificateur (revue de T2).
+        PlanRequest request = PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100));
+
+        assertThat(request.withFreezeTolerance(epsilon).freezeTolerance()).isEqualTo(epsilon);
+    }
+
+    @Test
+    void rejects_a_penalized_surplus_on_a_free_source() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> plan(PlanRequest.of(PLATES, Progression.of(), maxima("Ore", 100))
+                        .withSurplus(id("Ore"), SurplusPolicy.PENALIZED)))
+                .withMessageContaining("Desc_Ore_C");
     }
 
     @Test

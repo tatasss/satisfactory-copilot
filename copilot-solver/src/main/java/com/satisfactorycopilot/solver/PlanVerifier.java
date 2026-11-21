@@ -115,6 +115,8 @@ public final class PlanVerifier {
         catalog.items().forEach(i -> items.add(i.id()));
         items.addAll(plan.targets().keySet());
         double sinkPoints = 0;
+        double penalty = 0;
+        boolean anyPenalized = false;
         for (ItemId id : items) {
             Optional<Item> item = catalog.item(id);
             double target = plan.targets().getOrDefault(id, Rate.ZERO).perMinute();
@@ -126,7 +128,12 @@ public final class PlanVerifier {
             if (!(left >= -tolerance)) {
                 violations.add(id + " misses its target " + target + " by " + (-left));
             }
-            boolean forbidden = item.isEmpty() || PlanRules.policy(item.get(), request, free) == SurplusPolicy.FORBIDDEN;
+            SurplusPolicy policy = item.map(i -> PlanRules.policy(i, request, free)).orElse(SurplusPolicy.FORBIDDEN);
+            boolean forbidden = policy == SurplusPolicy.FORBIDDEN;
+            if (policy == SurplusPolicy.PENALIZED) {
+                anyPenalized = true;
+                penalty += Math.max(0, left);
+            }
             Surplus reported = plan.surplus().get(id);
             double reportedRate = reported == null ? 0 : reported.rate().perMinute();
             if (forbidden && left > tolerance) {
@@ -159,8 +166,38 @@ public final class PlanVerifier {
         if (Math.abs(plan.machines() - machines) > tolerance(machines)) {
             violations.add("machines total " + plan.machines() + " differs from " + machines);
         }
+        double weighted = 0;
+        for (Map.Entry<ItemId, Rate> e : plan.extraction().entrySet()) {
+            Rate maximum = request.mapMaxima().get(e.getKey());
+            if (maximum != null) {
+                weighted += e.getValue().perMinute() / maximum.perMinute() * 1_000_000; // ppm de la carte
+            }
+        }
+        Map<Level, Double> recomputed = Map.of(Criterion.WEIGHTED_RESOURCES, weighted, Criterion.POWER, power,
+                Criterion.MACHINES, machines, SurplusPenalty.SURPLUS_PENALTY, penalty);
+        checkObjectives(plan, request, anyPenalized, recomputed, violations);
         checkGraph(plan.graph(), expectedFlows, violations);
         return violations;
+    }
+
+    /** Niveaux attendus (critères de la demande, puis la pénalité s'il y a un surplus pénalisé) et leurs valeurs. */
+    private static void checkObjectives(Plan plan, PlanRequest request, boolean anyPenalized,
+                                        Map<Level, Double> recomputed, List<String> violations) {
+        List<Level> expected = new ArrayList<>(request.criteria());
+        if (anyPenalized) {
+            expected.add(SurplusPenalty.SURPLUS_PENALTY);
+        }
+        List<Level> reported = plan.objectives().stream().map(Objective::level).toList();
+        if (!reported.equals(expected)) {
+            violations.add("objective levels " + reported + " differ from the expected " + expected);
+            return;
+        }
+        for (Objective objective : plan.objectives()) {
+            double value = recomputed.get(objective.level());
+            if (!(Math.abs(objective.value() - value) <= tolerance(value))) {
+                violations.add("objective " + objective.level() + " is " + objective.value() + ", recomputed " + value);
+            }
+        }
     }
 
     /** Débit net par machine à 100 %, recalculé à la main : quantité × 60 / durée du cycle. */
