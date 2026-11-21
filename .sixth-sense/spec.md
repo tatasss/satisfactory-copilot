@@ -268,6 +268,22 @@ exception hors TurboFuel (autre point ouvert), une seule reprise sur 8 000 deman
 | Q-03 | Inchangés : le premier niveau, le LP de λ (déjà sans presolve) et le rejeu du nettoyage (qui retombe sur le plan d'origine). |
 | Q-04 | `LpModel` reçoit l'option « sans presolve » par l'environnement `WITHOUT_PRESOLVE` existant ; aucun état global d'ojAlgo n'est modifié. |
 
+Résultat : 8 000 demandes aléatoires réelles, l'exception Quartz disparaît, seule reste TurboFuel (LP de λ, autre point
+ouvert) ; poussière inchangée (2 et 1 sur 644). {AluminaSolution 10⁷, PackagedNitrogenGas 10⁻³} : 3 → 1 configuration
+en échec sur 24.
+
+Revue (Dylan Dog, puis second avis Opus) : aucun défaut critique ni important dans le diff ; mutations « sans reprise »
+et « LP de λ avec presolve » tuées. Retenus et faits : Javadoc de `lexicographic`, ligne AluminaSolution de
+`CONTEXT.md`, renommage de la fabrique d'environnement. Notés sans correction :
+- **Question de spec (Q-02)** : l'échelle de λ (`scaled`) ne descend d'un palier que si le premier niveau est
+  infaisable ; un niveau suivant en échec après la reprise lève une exception au lieu d'essayer le palier suivant.
+  C'est le chemin de la configuration AluminaSolution restante (trace : `lexicographic` ← `scaled` ← `plan`).
+- Le rejeu du nettoyage peut tomber dans le même piège et garder la poussière (repli sûr, hors périmètre, Q-03).
+- Seul un état non optimal déclenche la reprise : un presolve OPTIMAL mais au-delà du figement passerait inaperçu.
+- Un échec du premier niveau dû au presolve serait rapporté comme une infaisabilité, sans reprise (aucun cas connu).
+- Le test unitaire dépend du comportement du presolve d'ojAlgo 58 ; pas de test sentinelle (il faudrait reproduire
+  les fixations privées des coûts réduits).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

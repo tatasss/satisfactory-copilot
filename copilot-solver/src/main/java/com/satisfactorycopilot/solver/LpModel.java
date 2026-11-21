@@ -47,7 +47,7 @@ final class LpModel {
      * Environnement sans presolve : pour le mode λ, dont les duaux doivent être ceux du modèle tel qu'il est écrit, et
      * pour la reprise d'un niveau en échec ({@link #withoutPresolve}).
      */
-    private static final Optimisation.Environment WITHOUT_PRESOLVE = withoutPresolve();
+    private static final Optimisation.Environment WITHOUT_PRESOLVE = environmentWithoutPresolve();
 
     final ExpressionsBasedModel model;
     /** λ' = λ × {@link #norm} en mode λ, sinon {@code null}. */
@@ -200,7 +200,7 @@ final class LpModel {
         return result.doubleValue(model.indexOf(variable));
     }
 
-    private static Optimisation.Environment withoutPresolve() {
+    private static Optimisation.Environment environmentWithoutPresolve() {
         Optimisation.Environment environment = Optimisation.newEnvironment();
         environment.clearPresolvers();
         return environment;
