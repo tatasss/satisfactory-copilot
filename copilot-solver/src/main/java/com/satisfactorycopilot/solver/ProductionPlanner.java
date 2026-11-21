@@ -192,7 +192,8 @@ public final class ProductionPlanner {
     /**
      * Lexicographique (D-03, L-02) : un LP par niveau ; vide si le premier niveau est infaisable. L'optimum de chaque
      * niveau est figé pour les suivants, et les recettes qui ne pourraient y entrer que comme poussière sont fixées à 0
-     * (revue de T2). Le plan porte {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
+     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6). Le plan porte
+     * {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
      */
     private static Optional<Plan> lexicographic(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
             List<Item> sources, Set<ItemId> free, double scale, List<Bottleneck> bottlenecks) {
@@ -218,6 +219,13 @@ public final class ProductionPlanner {
                 levels.add(SurplusPenalty.SURPLUS_PENALTY); // L-03 : toujours en dernier
             }
             result = lp.minimise(level);
+            if (k > 0 && !result.getState().isOptimal()) {
+                // T6 (Q-01) : avec une cible minuscule, le presolve d'ojAlgo peut fixer la dernière recette au-delà du
+                // figement ; le même modèle sans presolve aboutit. Le presolve reste la règle : sans lui, d'autres cas
+                // échouent (balayage de T6).
+                lp = LpModel.withoutPresolve(catalog, request, recipes, sources, free, frozen, fixed);
+                result = lp.minimise(level);
+            }
             if (k == 0 && result.getState() == Optimisation.State.INFEASIBLE) {
                 return Optional.empty();
             }

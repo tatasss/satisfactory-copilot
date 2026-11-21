@@ -289,6 +289,21 @@ class LexicographicTest {
     }
 
     @Test
+    void a_later_level_survives_the_presolve_fixing_the_last_recipe_of_a_tiny_target() {
+        // T6 (Q-01) : 0,001 Crystal/min. Les coûts réduits écartent Alt (plus chère en quartz) ; il ne reste que Crystal,
+        // dans un intervalle si étroit que le presolve d'ojAlgo la fixait au milieu, au-delà du figement des ressources.
+        GameCatalog catalog = new Fixture().raw("Quartz").solid("Crystal", 50)
+                .recipe("Recipe_Crystal_C", 8, of("Quartz", 5), of("Crystal", 3)).power("Recipe_Crystal_C", 22)
+                .recipe("Recipe_Alt_C", 8, of("Quartz", 6), of("Crystal", 3)).power("Recipe_Alt_C", 1)
+                .build();
+
+        Plan plan = plan(catalog, PlanRequest.of(Map.of(id("Crystal"), Rate.perMinute(0.001)), Progression.of(),
+                maxima("Quartz", 13_500)).withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES));
+
+        assertThat(recipes(plan)).containsExactly("Recipe_Crystal_C");
+    }
+
+    @Test
     void a_level_already_at_zero_does_not_move_the_plan() {
         // D3 : Slag est PENALIZED mais aucune recette n'en produit : la pénalité vaut déjà 0, le niveau n'est pas
         // résolu et le plan est celui du seul niveau des ressources.

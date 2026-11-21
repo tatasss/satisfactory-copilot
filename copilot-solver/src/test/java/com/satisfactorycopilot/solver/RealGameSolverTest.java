@@ -150,6 +150,26 @@ class RealGameSolverTest {
     }
 
     @Test
+    void a_tiny_target_survives_the_presolve_fixing_its_last_recipe() {
+        // T6 (Q-01) : 0,001 cristal de quartz/min. Le presolve d'ojAlgo fixait la seule recette restante au milieu d'un
+        // intervalle de 3e-10 machine, au-delà du figement : INFEASIBLE au niveau MACHINES. Le niveau est repris sans
+        // presolve.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        for (PowerBasis basis : PowerBasis.values()) {
+            PlanRequest request = PlanRequest.of(Map.of(ItemId.of("Desc_QuartzCrystal_C"), Rate.perMinute(0.001)),
+                            Progression.upToTier(catalog, 9), MapMaxima.load())
+                    .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES).withPowerBasis(basis);
+
+            PlanResult first = new ProductionPlanner().plan(catalog, request);
+
+            assertThat(first).as(basis.name()).isInstanceOfSatisfying(Plan.class,
+                    plan -> assertThat(PlanVerifier.verify(catalog, request, plan)).isEmpty());
+            assertThat(new ProductionPlanner().plan(catalog, request)).isEqualTo(first);
+        }
+    }
+
+    @Test
     void the_cleanup_removes_the_dust_that_spends_the_freeze_slack_without_degrading_the_first_level() {
         // T5 (N-01 à N-03) : balayage de 644 plans, 16 gardaient de la poussière au ε par défaut et 3 à 1 % (coûts réduits
         // nuls sous dégénérescence, nettoyage qui faisait entrer une autre poussière). Résidu accepté : Space Elevator

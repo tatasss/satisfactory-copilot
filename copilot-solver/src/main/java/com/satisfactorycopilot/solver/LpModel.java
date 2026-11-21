@@ -43,8 +43,11 @@ final class LpModel {
     /** Millionièmes de la carte : unité du critère des ressources pondérées. */
     static final double PPM = 1e6;
 
-    /** Environnement sans presolve, pour le seul mode λ : ses duaux doivent être ceux du modèle tel qu'il est écrit. */
-    private static final Optimisation.Environment WITHOUT_PRESOLVE = withoutPresolve();
+    /**
+     * Environnement sans presolve : pour le mode λ, dont les duaux doivent être ceux du modèle tel qu'il est écrit, et
+     * pour la reprise d'un niveau en échec ({@link #withoutPresolve}).
+     */
+    private static final Optimisation.Environment WITHOUT_PRESOLVE = environmentWithoutPresolve();
 
     final ExpressionsBasedModel model;
     /** λ' = λ × {@link #norm} en mode λ, sinon {@code null}. */
@@ -65,18 +68,28 @@ final class LpModel {
      */
     LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources, Set<ItemId> free,
             Map<Level, Double> frozen, Set<Recipe> excluded) {
-        this(catalog, request, recipes, sources, free, frozen, excluded, false);
+        this(catalog, request, recipes, sources, free, frozen, excluded, false, true);
+    }
+
+    /**
+     * Même modèle, sans presolve (T6, Q-01) : reprise d'un niveau en échec. Avec une cible minuscule, le presolve
+     * d'ojAlgo fixe une variable au milieu d'un intervalle plus étroit que sa tolérance, au-delà du figement.
+     */
+    static LpModel withoutPresolve(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
+                                   Set<ItemId> free, Map<Level, Double> frozen, Set<Recipe> excluded) {
+        return new LpModel(catalog, request, recipes, sources, free, frozen, excluded, false, false);
     }
 
     /** Modèle du facteur d'échelle λ, à maximiser par {@link #maximiseScale()}. */
     static LpModel maxScale(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
                             Set<ItemId> free) {
-        return new LpModel(catalog, request, recipes, sources, free, Map.of(), Set.of(), true);
+        return new LpModel(catalog, request, recipes, sources, free, Map.of(), Set.of(), true, false);
     }
 
     private LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
-                    Set<ItemId> free, Map<Level, Double> frozen, Set<Recipe> excluded, boolean scaled) {
-        model = scaled ? WITHOUT_PRESOLVE.newModel() : new ExpressionsBasedModel();
+                    Set<ItemId> free, Map<Level, Double> frozen, Set<Recipe> excluded, boolean scaled,
+                    boolean presolve) {
+        model = presolve ? new ExpressionsBasedModel() : WITHOUT_PRESOLVE.newModel();
         norm = scaled ? request.targets().values().stream().mapToDouble(Rate::perMinute).max().orElse(1) : 1;
         scale = scaled ? model.newVariable("lambda").lower(0) : null;
         if (scaled && request.mode() == PlanMode.FIXED) {
@@ -187,7 +200,7 @@ final class LpModel {
         return result.doubleValue(model.indexOf(variable));
     }
 
-    private static Optimisation.Environment withoutPresolve() {
+    private static Optimisation.Environment environmentWithoutPresolve() {
         Optimisation.Environment environment = Optimisation.newEnvironment();
         environment.clearPresolvers();
         return environment;
