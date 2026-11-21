@@ -218,6 +218,13 @@ public final class ProductionPlanner {
                 levels.add(SurplusPenalty.SURPLUS_PENALTY); // L-03 : toujours en dernier
             }
             result = lp.minimise(level);
+            if (k > 0 && !result.getState().isOptimal()) {
+                // T6 (Q-01) : avec une cible minuscule, le presolve d'ojAlgo peut fixer la dernière recette au-delà du
+                // figement ; le même modèle sans presolve aboutit. Le presolve reste la règle : sans lui, d'autres cas
+                // échouent (balayage de T6).
+                lp = LpModel.withoutPresolve(catalog, request, recipes, sources, free, frozen, fixed);
+                result = lp.minimise(level);
+            }
             if (k == 0 && result.getState() == Optimisation.State.INFEASIBLE) {
                 return Optional.empty();
             }

@@ -248,6 +248,26 @@ le filtre par coûts réduits, antérieur, peut exclure un vrai compromis face �
 n'est pas réexaminé pour une nouvelle poussière. Contre-épreuve : 8 000 demandes aléatoires réelles, 2 exceptions,
 déjà présentes sur `master` et hors nettoyage (points ouverts de `CONTEXT.md`).
 
+### T6 — Reprise sans presolve d'un niveau en échec (point ouvert, validée le 2026-11-22)
+
+Branche `fix/solver-presolve` depuis `master` @ `8732637`.
+
+Cas : {QuartzCrystal 0,001/min}, palier 9, [WR, POWER, MACHINES], toutes bases : `INFEASIBLE at level MACHINES`. Les
+coûts réduits ont fixé presque toutes les recettes à 0 ; il reste `Recipe_QuartzCrystal_C`, dont l'intervalle admissible
+ne fait plus que 3e-10 machine. Le presolve d'ojAlgo la fixe au milieu (« badly scaled »), soit +3,3e-6 relatif, au-delà
+du figement ε = 1e-6. Sans presolve, sans le filtre ou avec une marge 1 000 fois plus large, le calcul aboutit.
+
+Pistes (16 graines × 500 demandes aléatoires réelles) : jamais de presolve règle Quartz mais casse {MotorLightweight
+0,005/min} (INFEASIBLE au niveau POWER) ; cibles ramenées à 1 : 11 exceptions ; reprise avec l'autre réglage : aucune
+exception hors TurboFuel (autre point ouvert), une seule reprise sur 8 000 demandes.
+
+| # | Comportement |
+|---|--------------|
+| Q-01 | Si un niveau k > 0 du lexicographique ne sort pas optimal, il est résolu une seconde fois **sans presolve**, sur le même modèle (mêmes figements, mêmes recettes fixées). |
+| Q-02 | Si la reprise échoue aussi : `IllegalStateException`, comme avant (un bug, jamais un résultat). |
+| Q-03 | Inchangés : le premier niveau, le LP de λ (déjà sans presolve) et le rejeu du nettoyage (qui retombe sur le plan d'origine). |
+| Q-04 | `LpModel` reçoit l'option « sans presolve » par l'environnement `WITHOUT_PRESOLVE` existant ; aucun état global d'ojAlgo n'est modifié. |
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.
