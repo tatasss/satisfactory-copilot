@@ -4,7 +4,9 @@ import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemAmount;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Machine;
 import com.satisfactorycopilot.domain.MachineId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
@@ -36,8 +38,10 @@ class DocsCatalogLoaderContractTest {
     void keeps_recipes_produced_in_a_variable_power_machine() {
         GameCatalog catalog = load(ITEMS,
                 group("FGBuildableManufacturer", machine("Build_M_C")),
-                group("FGBuildableManufacturerVariablePower", machine("Build_Converter_C")),
-                group("FGRecipe", recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_Converter_C")));
+                group("FGBuildableManufacturerVariablePower", variableMachine("Build_Converter_C")),
+                // E-16 : une recette de machine variable porte ses champs de puissance variable.
+                group("FGRecipe", withVariablePower(recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"),
+                        "Build_Converter_C"), "100.000000", "300.000000")));
 
         assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).map(Recipe::machine)
                 .hasValue(MachineId.of("Build_Converter_C"));
@@ -169,6 +173,41 @@ class DocsCatalogLoaderContractTest {
 
         assertThat(catalog.schematic(SchematicId.of("Schematic_9-1_C"))).map(Schematic::grantedSchematics)
                 .hasValue(Set.of(SchematicId.of("Schematic_9-1-1_C")));
+    }
+
+    // --- Étape 2, T4 : puissance par recette ---
+
+    /** Ajoute les champs de puissance variable du jeu à une recette construite par {@link Docs#recipe}. */
+    static String withVariablePower(String recipe, String constant, String factor) {
+        return recipe.replace("\"mManufactoringDuration\"", "\"mVariablePowerConsumptionConstant\":\"" + constant
+                + "\",\"mVariablePowerConsumptionFactor\":\"" + factor + "\",\"mManufactoringDuration\"");
+    }
+
+    @Test
+    void gives_a_fixed_machine_recipe_the_machine_power_even_with_variable_fields() {
+        // E-15 : 2 recettes réelles (SpaceElevatorPart_10/11) portent (500, 1000) dans une machine fixe ; on les ignore.
+        GameCatalog catalog = load(ITEMS, group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGRecipe", withVariablePower(
+                        recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"), "500.000000", "1000.000000")));
+
+        assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).map(Recipe::power).hasValue(new PowerRange(4, 4));
+    }
+
+    /** Machine à puissance variable telle que le jeu la décrit : {@code mPowerConsumption} vaut 0. */
+    static String variableMachine(String className) {
+        return machine(className).replace("\"mPowerConsumption\":\"4.000000\"", "\"mPowerConsumption\":\"0.000000\"");
+    }
+
+    @Test
+    void gives_a_variable_machine_recipe_its_constant_plus_factor_range() {
+        // E-16 : Converter réel (100, 300) → [100, 400], moyenne en jeu 250 MW.
+        GameCatalog catalog = load(ITEMS, group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGBuildableManufacturerVariablePower", variableMachine("Build_Converter_C")),
+                group("FGRecipe", withVariablePower(
+                        recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_Converter_C"), "100.000000", "300.000000")));
+
+        assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).map(Recipe::power).hasValue(new PowerRange(100, 400));
+        assertThat(catalog.machine(MachineId.of("Build_Converter_C"))).map(Machine::powerMW).hasValue(0.0);
     }
 
     // --- Caractérisation avant le passage aux records (étape 2, T1) : comportements actuels à préserver ---

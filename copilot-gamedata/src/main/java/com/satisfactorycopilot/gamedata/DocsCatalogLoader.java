@@ -7,6 +7,7 @@ import com.satisfactorycopilot.domain.ItemForm;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Machine;
 import com.satisfactorycopilot.domain.MachineId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
@@ -73,12 +74,15 @@ public final class DocsCatalogLoader {
         List<Machine> machines = Stream.concat(docs.fixedMachines().stream(), docs.variableMachines().stream())
                 .map(m -> machine(m, localizedNames))
                 .toList();
-        Set<MachineId> machineIds = machines.stream().map(Machine::id).collect(Collectors.toSet());
+        Map<MachineId, Machine> machinesById = machines.stream().collect(Collectors.toMap(Machine::id, m -> m,
+                (first, second) -> { throw new GameDataFormatException("Machine declared twice: " + first.id()); }));
+        Set<MachineId> variableMachines = docs.variableMachines().stream().map(m -> MachineId.of(m.className()))
+                .collect(Collectors.toSet());
         Map<String, List<DecodedDocs.DecodedSchematic>> unlockers = unlockers(docs.schematics());
 
         List<Recipe> recipes = new ArrayList<>();
         for (DecodedDocs.DecodedRecipe recipe : docs.automatedRecipes()) {
-            recipes.add(rejectedByDomain(recipe.className(), () -> toRecipe(recipe, items, machineIds, unlockers, localizedNames)));
+            recipes.add(rejectedByDomain(recipe.className(), () -> toRecipe(recipe, items, machinesById, variableMachines, unlockers, localizedNames)));
         }
         List<Recipe> automated = requireNonEmpty(recipes, "automated recipe");
         requireAlternatesWhenDeclared(docs.schematics(), automated);
@@ -146,14 +150,15 @@ public final class DocsCatalogLoader {
                 !raw.relevantEvents().isBlank()));
     }
 
-    private static Recipe toRecipe(DecodedDocs.DecodedRecipe raw, Map<ItemId, Item> items, Set<MachineId> machineIds,
+    private static Recipe toRecipe(DecodedDocs.DecodedRecipe raw, Map<ItemId, Item> items, Map<MachineId, Machine> machinesById,
+                                   Set<MachineId> variableMachines,
                                    Map<String, List<DecodedDocs.DecodedSchematic>> unlockers, Map<String, String> names) {
         String className = raw.className();
         List<DecodedDocs.DecodedSchematic> by = unlockers.getOrDefault(className, List.of());
         // Les bâtiments inconnus et les recettes manuelles ont déjà été écartés au décodage (B-16).
         List<MachineId> producedIn = raw.producedIn().stream()
                 .map(MachineId::of)
-                .filter(machineIds::contains)
+                .filter(machinesById::containsKey)
                 .distinct()
                 .toList();
         if (producedIn.size() > 1) {
@@ -168,7 +173,21 @@ public final class DocsCatalogLoader {
                 amounts(raw.product(), items, className),
                 // Alternative = débloquée par un disque dur (S2-3), et la provenance complète est conservée.
                 by.stream().anyMatch(sch -> sch.type() == SchematicType.ALTERNATE),
-                by.stream().map(sch -> SchematicId.of(sch.className())).collect(Collectors.toSet()));
+                by.stream().map(sch -> SchematicId.of(sch.className())).collect(Collectors.toSet()),
+                power(raw, machinesById.get(producedIn.getFirst()), variableMachines));
+    }
+
+    /**
+     * Puissance de la recette (D-10). Machine fixe : sa puissance, les champs variables de la recette étant ignorés
+     * (E-15). Machine variable : [constant, constant + factor] ; la moyenne en jeu est constant + factor / 2 (E-16).
+     */
+    private static PowerRange power(DecodedDocs.DecodedRecipe raw, Machine machine, Set<MachineId> variableMachines) {
+        if (!variableMachines.contains(machine.id())) {
+            return new PowerRange(machine.powerMW(), machine.powerMW());
+        }
+        double constant = parseDouble(raw.className(), "mVariablePowerConsumptionConstant", raw.variablePowerConstant());
+        double factor = parseDouble(raw.className(), "mVariablePowerConsumptionFactor", raw.variablePowerFactor());
+        return new PowerRange(constant, constant + factor);
     }
 
     private static List<ItemAmount> amounts(List<RawItemAmount> raw, Map<ItemId, Item> items, String recipe) {
@@ -217,6 +236,10 @@ public final class DocsCatalogLoader {
     }
 
     private static double parseDouble(String className, String field, String raw) {
+        if (raw == null) {
+            // Le décodeur l'exclut ; un DecodedDocs construit à la main ne doit pas donner une NPE anonyme.
+            throw new GameDataFormatException(className + "." + field + " is missing");
+        }
         try {
             return Double.parseDouble(raw);
         } catch (NumberFormatException e) {

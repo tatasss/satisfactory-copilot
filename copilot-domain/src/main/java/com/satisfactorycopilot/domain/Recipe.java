@@ -16,7 +16,8 @@ import java.util.Set;
  * appartient au solveur.
  *
  * @param alternate  débloquée par un schematic {@link SchematicType#ALTERNATE} (disque dur)
- * @param unlockedBy schematics qui débloquent la recette (provenance, S2-3) ; vide pour une recette synthétique
+ * @param unlockedBy schematics qui débloquent la recette (provenance, S2-3)
+ * @param power      consommation électrique à 100 % d'horloge (D-10)
  */
 public record Recipe(
         RecipeId id,
@@ -26,7 +27,8 @@ public record Recipe(
         List<ItemAmount> ingredients,
         List<ItemAmount> products,
         boolean alternate,
-        Set<SchematicId> unlockedBy) {
+        Set<SchematicId> unlockedBy,
+        PowerRange power) {
 
     public Recipe {
         Objects.requireNonNull(id, "id");
@@ -38,6 +40,7 @@ public record Recipe(
         ingredients = List.copyOf(Objects.requireNonNull(ingredients, "ingredients"));
         products = List.copyOf(Objects.requireNonNull(products, "products"));
         unlockedBy = Set.copyOf(Objects.requireNonNull(unlockedBy, "unlockedBy"));
+        Objects.requireNonNull(power, "power");
         if (products.isEmpty()) {
             throw new IllegalArgumentException("recipe " + id + " must produce at least one item");
         }

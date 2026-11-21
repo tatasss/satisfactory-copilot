@@ -93,13 +93,29 @@ class DocsDecoderTest {
                 List.of(new DocsMachine("Build_M_C", "M", "4.000000")),
                 List.of(),
                 List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),
-                        List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_M_C"), "2.000000")),
+                        List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_M_C"), "2.000000", null, null)),
                 List.of(new DecodedDocs.DecodedSchematic("Schematic_A_C", "A", SchematicType.MILESTONE, 1, "",
                         List.of("Recipe_B_C"), List.of())));
 
         GameCatalog catalog = DocsCatalogLoader.map(decoded, Map.of());
 
         assertThat(catalog.recipe(RecipeId.of("Recipe_B_C"))).isPresent();
+    }
+
+    @Test
+    void names_the_recipe_when_a_hand_built_variable_power_field_is_missing() {
+        // Le décodeur exige ces champs ; un DecodedDocs construit à la main ne doit pas donner une NPE anonyme.
+        DecodedDocs decoded = new DecodedDocs(
+                List.of(new DocsItem("Desc_A_C", "A", "RF_SOLID", "1"), new DocsItem("Desc_B_C", "B", "RF_SOLID", "2")),
+                Set.of(), List.of(), List.of(new DocsMachine("Build_Converter_C", "Converter", "0.000000")),
+                List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),
+                        List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_Converter_C"), "2.000000", null, "300.000000")),
+                List.of(new DecodedDocs.DecodedSchematic("Schematic_A_C", "A", SchematicType.MILESTONE, 1, "",
+                        List.of("Recipe_B_C"), List.of())));
+
+        assertThatThrownBy(() -> DocsCatalogLoader.map(decoded, Map.of()))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Recipe_B_C.mVariablePowerConsumptionConstant");
     }
 
     @Test

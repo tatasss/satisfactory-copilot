@@ -91,4 +91,6 @@ Hexagonal split, enforced by the module boundaries:
   - Format problems raise `GameDataFormatException`. Domain invariant violations raise `IllegalArgumentException`, and the loader wraps them into `GameDataFormatException` with the game class as context.
   - Tests build Docs.json in memory with the `Docs` test helper. `Docs.load` fills in the missing required native classes with placeholders, and `Docs.loadExactly` does not. The placeholder schematic unlocks the recipes given to the test, because of the unlock invariant. `Docs.schematic(...)` and `Docs.recipeUnlock(...)` build complete schematics. Mapping tests can instead build `DecodedDocs` records by hand, with no placeholders.
 
-Variable-power machines currently have `powerMW = 0`. Their recipe-dependent power draw is deliberately not modeled yet.
+Power lives on the recipe: `Recipe.power()` is a `PowerRange` [min, max] MW at 100% clock, and `average()` is the in-game mean (D-10). `Machine.powerMW` stays the game's nominal value, which is 0 for the 3 variable-power machines.
+- For a fixed machine the range is [P, P]. The recipe's own variable fields are ignored, which covers 2 real anomalies.
+- For a variable machine (Converter, Particle Accelerator, Quantum Encoder) the range is [`mVariablePowerConsumptionConstant`, constant + `mVariablePowerConsumptionFactor`]. The decoder requires both fields for such recipes.

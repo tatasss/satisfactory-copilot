@@ -84,7 +84,7 @@ class GameCatalogTest {
     static Recipe plasticUnlockedBy(boolean alternate, SchematicId... unlockedBy) {
         Recipe p = RecipeTest.plastic();
         return new Recipe(p.id(), p.name(), p.machine(), p.cycleSeconds(), p.ingredients(), p.products(),
-                alternate, Set.of(unlockedBy));
+                alternate, Set.of(unlockedBy), p.power());
     }
 
     static Schematic schematic(SchematicId id, SchematicType type, RecipeId... unlocks) {

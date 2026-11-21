@@ -5,9 +5,9 @@ import java.util.Objects;
 /**
  * Machine de production (Constructor, Refinery...).
  *
- * @param powerMW consommation à 100 % d'horloge. Vaut 0 pour les machines à puissance variable
- *                (Particle Accelerator, Converter, Quantum Encoder), dont la consommation dépend
- *                de la recette : cas à modéliser plus tard.
+ * @param powerMW consommation nominale déclarée par le jeu, <strong>à titre informatif</strong> : elle vaut 0 pour les
+ *                machines à puissance variable (Particle Accelerator, Converter, Quantum Encoder). La puissance à
+ *                utiliser est celle de la recette, {@link Recipe#power()} (D-10).
  */
 public record Machine(MachineId id, String name, double powerMW) {
 

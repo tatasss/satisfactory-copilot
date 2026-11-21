@@ -104,7 +104,7 @@ Notes de la revue de T3b (non bloquantes, pour la PR) :
 
 Hors périmètre : calculer la fermeture transitive des accords et les « recettes disponibles » pour une progression. C'est le rôle de la couche progression (D-07), et le domaine fournit les données. Les schematics accordés au démarrage, comme `Schematic_StartingRecipes_C` qu'aucun schematic n'accorde, seront traités par la progression.
 
-### T4 — Puissance par recette
+### T4 — Puissance par recette (implémentée)
 
 | # | Comportement |
 |---|--------------|
@@ -150,4 +150,5 @@ Hors périmètre : calculer la fermeture transitive des accords et les « recett
 - **T3** : le décodeur écarte les recettes manuelles sans en garder trace. Le mapping ne peut donc pas distinguer un déblocage qui pointe vers une recette manuelle (légitime) d'un déblocage qui pointe vers une recette inexistante. Il faut ajouter à `DecodedDocs` les noms des recettes manuelles, pour fermer le monde des cibles de déblocage. Le monde fermé sur la `Class` des entrées de déblocage se fait par un champ `Class` requis dans `DocsUnlock`, validé dans le décodeur. Pas de `@JsonTypeInfo`.
 - **T4** : la vérification « champs de puissance variable requis » se fait dans le décodeur, après la lecture de `Header`, en lui passant séparément les noms des machines variables.
 - **T5 (revue de T2)** : les **sources libres** du solveur sont les ressources brutes **qui ne sont produites par aucune recette synthétique**, c'est-à-dire toutes sauf l'eau. Il faut une requête `GameCatalog` pour les obtenir, fondée sur `Recipe.synthetic()` (E-20). R-07 (« chaque ressource brute figure dans la table des maxima de la carte ») porte sur cet ensemble, pas sur `rawResources()`, puisque l'eau n'a pas de maximum de carte.
+- **T5 (revue de T4)** : E-18 ne dit pas **comment trouver** la recette de construction de l'extracteur. Les recettes manuelles sont écartées sans que leur `mProduct` soit lu, et ce produit est `Desc_WaterPump_C`, un descripteur de bâtiment, pas `Build_WaterPump_C`. Il faut une règle explicite et une garde : aucun schematic trouvé ⇒ `GameDataFormatException`, sans quoi l'eau deviendrait inatteignable en silence. Second point : ajouter un booléen `synthetic` à côté d'`alternate` crée deux booléens positionnels voisins faciles à inverser, et autorise l'état invalide synthétique + alternative. À trancher en abordant T5.
 - **T5** : l'extracteur d'eau a son propre record (par exemple `DocsWaterPump`) dans `DecodedDocs`, séparé de `fixedMachines`.

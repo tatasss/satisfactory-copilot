@@ -41,7 +41,9 @@ record DecodedDocs(
             List<RawItemAmount> ingredients,
             List<RawItemAmount> product,
             List<String> producedIn,
-            String manufacturingDuration) {
+            String manufacturingDuration,
+            String variablePowerConstant,
+            String variablePowerFactor) {
 
         DecodedRecipe {
             ingredients = List.copyOf(ingredients);

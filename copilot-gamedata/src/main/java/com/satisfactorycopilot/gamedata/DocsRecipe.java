@@ -18,7 +18,10 @@ record DocsRecipe(
         @JsonProperty(value = "mProduct", required = true) @JsonSetter(nulls = Nulls.FAIL) String product,
         @JsonProperty(value = "mProducedIn", required = true) @JsonSetter(nulls = Nulls.FAIL) String producedIn,
         // sic : la faute de frappe vient du jeu
-        @JsonProperty(value = "mManufactoringDuration", required = true) @JsonSetter(nulls = Nulls.FAIL) String manufacturingDuration) {
+        @JsonProperty(value = "mManufactoringDuration", required = true) @JsonSetter(nulls = Nulls.FAIL) String manufacturingDuration,
+        // Exigés par le décodeur pour une recette d'une machine variable seulement (E-16) ; ignorés sinon (E-15).
+        @JsonProperty("mVariablePowerConsumptionConstant") String variablePowerConstant,
+        @JsonProperty("mVariablePowerConsumptionFactor") String variablePowerFactor) {
 
     /** Ce qui suffit à décider si la recette est automatisée. */
     @JsonIgnoreProperties(ignoreUnknown = true)

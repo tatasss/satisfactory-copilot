@@ -3,6 +3,8 @@ package com.satisfactorycopilot.gamedata;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.MachineId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +63,18 @@ class RealGameDataTest {
             assertThat(s.tier()).isEqualTo(5);
             assertThat(s.unlockedRecipes()).contains(RecipeId.of("Recipe_Plastic_C"));
         });
+
+        // Étape 2, T4 : puissance par recette (D-10), relevés du 21/11/2026.
+        Set<String> variable = Set.of("Build_HadronCollider_C", "Build_Converter_C", "Build_QuantumEncoder_C");
+        assertThat(catalog.recipes()).filteredOn(r -> variable.contains(r.machine().value())).hasSize(43)
+                .allMatch(r -> r.power().maxMW() > r.power().minMW());
+        assertThat(catalog.recipe(RecipeId.of("Recipe_Coal_Iron_C"))).map(Recipe::power).hasValue(new PowerRange(100, 400));
+        assertThat(Stream.of("Recipe_SpaceElevatorPart_10_C", "Recipe_SpaceElevatorPart_11_C")).allSatisfy(id -> {
+            Recipe anomaly = catalog.recipe(RecipeId.of(id)).orElseThrow();
+            double machinePower = catalog.machine(anomaly.machine()).orElseThrow().powerMW();
+            assertThat(anomaly.power()).isEqualTo(new PowerRange(machinePower, machinePower));
+        });
+        assertThat(variable).allSatisfy(id -> assertThat(catalog.machine(MachineId.of(id)).orElseThrow().powerMW()).isZero());
 
         // Étape 2, T3b : schematics accordés par d'autres schematics.
         assertThat(catalog.schematics().stream().mapToInt(s -> s.grantedSchematics().size()).sum()).isEqualTo(130);

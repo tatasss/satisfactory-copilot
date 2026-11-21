@@ -337,6 +337,53 @@ class DocsCatalogLoaderRobustnessTest {
         assertThat(catalog.schematic(SchematicId.of("Schematic_A_C"))).map(Schematic::grantedSchematics).hasValue(Set.of());
     }
 
+    // --- Étape 2, T4 : puissance des machines variables ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mVariablePowerConsumptionConstant", "mVariablePowerConsumptionFactor"})
+    void requires_both_variable_power_fields_for_a_variable_machine_recipe(String missing) {
+        String recipe = DocsCatalogLoaderContractTest.withVariablePower(
+                recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_Converter_C"), "100.000000", "300.000000")
+                .replaceAll("\"" + missing + "\":\"[^\"]*\",", "");
+
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGBuildableManufacturerVariablePower", DocsCatalogLoaderContractTest.variableMachine("Build_Converter_C")),
+                group("FGRecipe", recipe)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("FGRecipe[0] Recipe_B_C." + missing + " is missing");
+    }
+
+    @ParameterizedTest(name = "constant={0}, factor={1}")
+    @CsvSource({"100.000000, -300.000000", "abc, 300.000000", "100.000000, NaN"})
+    void rejects_variable_power_values_that_do_not_form_a_valid_range(String constant, String factor) {
+        String recipe = DocsCatalogLoaderContractTest.withVariablePower(
+                recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_Converter_C"), constant, factor);
+
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group("FGBuildableManufacturerVariablePower", DocsCatalogLoaderContractTest.variableMachine("Build_Converter_C")),
+                group("FGRecipe", recipe)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Recipe_B_C");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {"same native class | FGBuildableManufacturer", "fixed and variable | FGBuildableManufacturerVariablePower"})
+    void rejects_a_machine_declared_twice_as_a_format_error(String label, String secondGroup) {
+        assertThatThrownBy(() -> load(
+                group("FGItemDescriptor", item("Desc_A_C", "RF_SOLID"), item("Desc_B_C", "RF_SOLID")),
+                group("FGBuildableManufacturer", machine("Build_M_C")),
+                group(secondGroup.strip(), machine("Build_M_C")),
+                // Champs de puissance variable fournis : sinon le décodeur s'arrêterait avant le doublon (cas « variable »).
+                group("FGRecipe", DocsCatalogLoaderContractTest.withVariablePower(
+                        recipe("Recipe_B_C", amounts("Desc_A_C", "1"), amounts("Desc_B_C", "1"), "Build_M_C"), "100.000000", "300.000000"))))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("Machine declared twice: Build_M_C");
+    }
+
     @Test
     void rejects_an_item_declared_twice_instead_of_keeping_the_first_one() {
         // Sinon un fluide déclaré d'abord comme solide échapperait à la conversion litres → m³.

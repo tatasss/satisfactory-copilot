@@ -103,7 +103,9 @@ final class DocsDecoder {
         fixed.forEach(m -> machineNames.add(m.className()));
         variable.forEach(m -> machineNames.add(m.className()));
         Set<String> knownRecipes = new HashSet<>();
-        List<DecodedDocs.DecodedRecipe> automated = automatedRecipes(docs, machineNames, knownRecipes);
+        Set<String> variableMachineNames = new HashSet<>();
+        variable.forEach(m -> variableMachineNames.add(m.className()));
+        List<DecodedDocs.DecodedRecipe> automated = automatedRecipes(docs, machineNames, variableMachineNames, knownRecipes);
         bindAll(docs, CUSTOMIZATION_RECIPES, DocsCustomizationRecipe.class).forEach(c -> knownRecipes.add(c.className()));
         return new DecodedDocs(items, rawResourceNames, fixed, variable, automated, schematics(docs, knownRecipes));
     }
@@ -175,6 +177,7 @@ final class DocsDecoder {
      * est écartée sans exiger le reste ; un bâtiment inconnu est une erreur (monde fermé, B-16).
      */
     private static List<DecodedDocs.DecodedRecipe> automatedRecipes(DocsFile docs, Set<String> machineNames,
+                                                                    Set<String> variableMachineNames,
                                                                     Set<String> allRecipeNames) {
         List<DecodedDocs.DecodedRecipe> recipes = new ArrayList<>();
         List<JsonNode> classes = docs.classes("FGRecipe");
@@ -192,10 +195,19 @@ final class DocsDecoder {
             }
             if (buildings.stream().anyMatch(machineNames::contains)) {
                 DocsRecipe raw = at.bind(DocsRecipe.class);
+                if (buildings.stream().anyMatch(variableMachineNames::contains)) {
+                    // E-16 : sans ces champs, la puissance d'une machine variable serait inconnue (0 MW dans le jeu).
+                    if (raw.variablePowerConstant() == null) {
+                        throw at.fieldError("mVariablePowerConsumptionConstant is missing: has the game data format changed?");
+                    }
+                    if (raw.variablePowerFactor() == null) {
+                        throw at.fieldError("mVariablePowerConsumptionFactor is missing: has the game data format changed?");
+                    }
+                }
                 recipes.add(new DecodedDocs.DecodedRecipe(raw.className(), raw.displayName(),
                         at.parseField("mIngredients", () -> UnrealStructParser.parseItemAmounts(raw.ingredients())),
                         at.parseField("mProduct", () -> UnrealStructParser.parseItemAmounts(raw.product())),
-                        buildings, raw.manufacturingDuration()));
+                        buildings, raw.manufacturingDuration(), raw.variablePowerConstant(), raw.variablePowerFactor()));
             }
         }
         return recipes;
