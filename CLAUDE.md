@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A linear-programming solver (`copilot-solver`, step 3, being built slice by slice) computes production plans on top of that model. Java 21 multi-module Maven build. Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
+Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files and builds a domain model of items, machines and recipes. A linear-programming solver (`copilot-solver`, step 3, being built slice by slice) computes production plans on top of that model. Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+, so the project and the CI moved from 21 to 25). Code comments, Javadoc and messages are written in **French**, so keep new comments in French.
 
 ## Commands
 
