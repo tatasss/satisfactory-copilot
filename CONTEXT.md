@@ -80,11 +80,11 @@ que la revue de code devra vérifier.
 - **Poussière résiduelle (T5, résidu accepté)** : sur 644 plans (182 items × 7 ordres de critères), 2 gardent des recettes juste sous le seuil de 10⁻⁴ au ε par défaut (Space Elevator Part 4, ≈ 9e-5 × la plus grande) et 1 à ε = 1 % (Silica).
 - **LP de λ non borné en mode fixe (contre-épreuve de T5)** : sur 8 000 demandes aléatoires réelles, {LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, [POWER], base MAX, ε = 1 % : LP de λ UNBOUNDED en mode fixe (IllegalStateException).
 
-Questions de conception à trancher (relevées en revue, 2026-11-22) :
+Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.
 - **Plancher de précision du figement (T6)** : ε minimal (1e-6) est de l'ordre de l'arrondi du presolve d'ojAlgo. Si d'autres ruptures apparaissent, relever ε minimal (1e-5) ou donner à la marge un plancher égal à la tolérance du solveur, plutôt qu'ajouter des reprises.
 
-Limites connues (risques résiduels, sans correction) :
+Limites connues (risques résiduels, sans correction ; **reportées en v2**) :
 - **Reprise sans presolve (T6)** : seul un état non optimal la déclenche ; un résultat « optimal » mais au-delà du figement passerait inaperçu (le vérificateur ne contrôle pas les figements). Un échec du premier niveau dû au presolve serait rapporté comme une infaisabilité, sans reprise. Le test unitaire dépend du presolve d'ojAlgo 58 : aucun test sentinelle ne signale une reprise devenue inutile après une mise à jour.
 - **Échelle de λ (T7)** : une rupture au premier niveau d'un palier sort toujours de l'échelle ; le message levé ne dit pas quel palier a rompu ; le mutant « rupture aussi au premier niveau » n'est pas testable sans rupture numérique construite.
 - **Nettoyage de la poussière (T5)** : le rejeu peut être infaisable (retirer la poussière demande une recette hors support) ou tomber dans le piège du presolve ; la poussière reste alors sans signal. Un plan nettoyé n'est pas réexaminé pour une nouvelle poussière. La restriction au support n'est tuée que par un test sur données réelles.
