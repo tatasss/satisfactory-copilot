@@ -284,6 +284,41 @@ et « LP de λ avec presolve » tuées. Retenus et faits : Javadoc de `lexicogra
 - Le test unitaire dépend du comportement du presolve d'ojAlgo 58 ; pas de test sentinelle (il faudrait reproduire
   les fixations privées des coûts réduits).
 
+### T7 — Échelle de λ et échec d'un niveau suivant (question de T6, validée le 2026-11-22)
+
+Branche `fix/solver-scale-ladder` depuis `master` @ `9d927f7`.
+
+Cas : {AluminaSolution 10⁷, PackagedNitrogenGas 10⁻³}, palier 9 + alternatives, [MACHINES, POWER], mode fixe, base
+AVERAGE, ε = 1e-6 : `INFEASIBLE at level POWER` (`lexicographic` ← `scaled` ← `plan`). L'échelle ne descendait que sur
+un premier niveau infaisable. Prototype : les paliers 1 − 1e-6 et 1 − 1e-4 échouent au niveau POWER, 1 − 1e-2 aboutit
+(λ = 0,005097 contre λ* = 0,005148) ; sur 8 000 demandes aléatoires réelles, le repli ne se déclenche nulle part
+ailleurs.
+
+| # | Comportement |
+|---|--------------|
+| E-01 | Dans l'échelle de λ seulement (mode fixe infaisable, mode maximiser), un niveau k > 0 qui échoue encore après la reprise sans presolve fait passer au palier suivant, comme un premier niveau infaisable. |
+| E-02 | Hors de l'échelle (mode fixe, premier essai à λ = 1) : `IllegalStateException`, comme avant (Q-02). |
+| E-03 | Si aucun palier n'aboutit et qu'au moins un a échoué par rupture numérique (k > 0), l'`IllegalStateException` du dernier échec est levée ; si tous ont échoué au premier niveau, comportement inchangé (`Infeasible` λ = 0, goulots nommés). |
+| E-04 | Le λ annoncé reste celui du plan vérifié, donc possiblement sous-estimé (ici de 1 %). |
+
+Résultat : les 24 configurations AluminaSolution aboutissent ; 8 000 demandes aléatoires réelles inchangées (seule
+reste TurboFuel, autre point ouvert).
+
+Revue (Dylan Dog) : code juste (le rattrapage n'absorbe ni le vérificateur, ni `toPlan`, ni le nettoyage), mais E-03
+n'était couvert par aucun test (mutant « λ = 0 au lieu de relancer » survivant) et E-01 seulement par un test sur
+données réelles. Corrigé : la descente des paliers est extraite (`ProductionPlanner.descend`, générique) et testée en CI
+sur un essai simulé (`ScaleLadderTest`) ; le mutant est tué. Notés sans correction : la frontière E-01/E-02 au premier
+niveau (mutant « rupture aussi à k = 0 ») n'est pas testable sans rupture numérique construite ; une rupture au premier
+niveau d'un palier sort toujours de l'échelle (hors périmètre, aucun cas connu) ; le message levé ne dit pas quel palier
+a rompu.
+
+Second avis Opus : refactorisation équivalente au code d'origine. Faits : toute la table des paliers et la « dernière »
+rupture sont fixées par `ScaleLadderTest` ; Javadoc de `SCALE_STEPS`, de `lexicographic`, de `descend`, commentaire du
+lancer et `CLAUDE.md` mis à jour. **Question de conception, non tranchée** : dans l'échelle, λ est de fait le premier
+critère ; E-01 le cède (1 % ici, jusqu'à 90 % au palier 0,1) pour pouvoir optimiser un critère secondaire, sans signal
+dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants
+sans les résoudre (couvrirait aussi E-02).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

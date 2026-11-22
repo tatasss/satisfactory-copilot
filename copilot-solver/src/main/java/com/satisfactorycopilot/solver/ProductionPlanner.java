@@ -61,7 +61,8 @@ public final class ProductionPlanner {
     /**
      * Paliers du plan à λ (revue finale) : λ* × (1 − 1e-6) d'abord, pour ne pas se résoudre sur le fil de l'optimum ; si
      * le LP lexicographique est infaisable (λ* surestimé quand les cibles ont des ordres de grandeur très différents),
-     * on redescend. Le λ annoncé est celui du plan vérifié, qui peut donc sous-estimer λ* dans ces cas.
+     * ou si un niveau suivant y rompt numériquement ({@link LevelBreakdown}, T7), on redescend. Le λ annoncé est celui
+     * du plan vérifié, qui peut donc sous-estimer λ* dans ces cas.
      */
     static final double[] SCALE_STEPS = {1 - 1e-6, 1 - 1e-4, 1 - 1e-2, 0.5, 0.1};
 
@@ -122,26 +123,52 @@ public final class ProductionPlanner {
             throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
         }
         double smallest = request.targets().values().stream().mapToDouble(Rate::perMinute).min().orElseThrow();
+        Optional<Map.Entry<Double, Plan>> found = descend(best, smallest, lambda ->
+                lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda, bottlenecks));
+        if (found.isPresent()) {
+            double lambda = found.get().getKey();
+            Plan plan = verified(catalog, request, found.get().getValue());
+            if (request.mode() == PlanMode.MAXIMISE) {
+                return plan;
+            }
+            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                    "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
+                    lambda, Optional.of(plan), bottlenecks);
+        }
+        return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
+                        + bottlenecks, 0, Optional.empty(), bottlenecks);
+    }
+
+    /**
+     * Descente des paliers de λ ({@link #SCALE_STEPS} × λ*) : renvoie le premier palier dont l'essai aboutit, avec son
+     * λ ; sans rupture antérieure, vide si aucun n'aboutit ou si λ × la plus petite cible tombe sous
+     * {@link PlanRequest#MIN_TARGET}. Une
+     * {@link LevelBreakdown} (niveau suivant rompu même sans presolve) fait essayer le palier suivant, comme un premier
+     * niveau infaisable (T7, E-01) ; si aucun palier n'aboutit, la dernière est levée plutôt que d'annoncer λ = 0, ce
+     * qui masquerait une rupture numérique (E-03). Toute autre exception sort aussitôt.
+     */
+    static <T> Optional<Map.Entry<Double, T>> descend(double best, double smallest,
+                                                      java.util.function.DoubleFunction<Optional<T>> attempt) {
+        LevelBreakdown breakdown = null;
         for (double step : SCALE_STEPS) {
             double lambda = Math.max(0, best) * step;
             if (lambda * smallest < PlanRequest.MIN_TARGET) {
                 break;
             }
-            Optional<Plan> found = lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda,
-                    bottlenecks);
-            if (found.isPresent()) {
-                Plan plan = verified(catalog, request, found.get());
-                if (request.mode() == PlanMode.MAXIMISE) {
-                    return plan;
+            try {
+                Optional<T> found = attempt.apply(lambda);
+                if (found.isPresent()) {
+                    return Optional.of(Map.entry(lambda, found.get()));
                 }
-                return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                        "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
-                        lambda, Optional.of(plan), bottlenecks);
+            } catch (LevelBreakdown e) {
+                breakdown = e;
             }
         }
-        return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
-                        + bottlenecks, 0, Optional.empty(), bottlenecks);
+        if (breakdown != null) {
+            throw breakdown;
+        }
+        return Optional.empty();
     }
 
     /**
@@ -192,7 +219,8 @@ public final class ProductionPlanner {
     /**
      * Lexicographique (D-03, L-02) : un LP par niveau ; vide si le premier niveau est infaisable. L'optimum de chaque
      * niveau est figé pour les suivants, et les recettes qui ne pourraient y entrer que comme poussière sont fixées à 0
-     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6). Le plan porte
+     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6) ; s'il échoue encore,
+     * {@link LevelBreakdown} est levée (une {@code IllegalStateException} ordinaire au premier niveau). Le plan porte
      * {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
      */
     private static Optional<Plan> lexicographic(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
@@ -231,8 +259,10 @@ public final class ProductionPlanner {
             }
             if (!result.getState().isOptimal()) {
                 // Échec numérique, état inattendu, ou niveau suivant infaisable malgré la tolérance (R-03) : un bug à
-                // signaler, pas une infaisabilité. Critères ≥ 0 minimisés : jamais non borné.
-                throw new IllegalStateException("LP solver ended in state " + result.getState() + " at level " + level);
+                // signaler, pas une infaisabilité, sauf dans l'échelle de λ, où un niveau suivant rompu fait essayer le
+                // palier suivant ({@link #descend}, T7). Critères ≥ 0 minimisés : jamais non borné.
+                String message = "LP solver ended in state " + result.getState() + " at level " + level;
+                throw k > 0 ? new LevelBreakdown(message) : new IllegalStateException(message);
             }
             double optimum = lp.evaluate(level, result);
             double bound = optimum * (1 + request.freezeTolerance()) + margin;
@@ -421,6 +451,16 @@ public final class ProductionPlanner {
         PlanPower power = new PlanPower(new PowerRange(minPower, maxPower), new PowerRange(clockedMin, clockedMax));
         return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives,
                 scale, bottlenecks);
+    }
+
+    /**
+     * Niveau suivant (k > 0) non optimal, même repris sans presolve : une rupture numérique. Hors de l'échelle de λ,
+     * c'est un bug signalé tel quel (Q-02, E-02) ; dans l'échelle, elle fait essayer le palier suivant (T7, E-01).
+     */
+    static final class LevelBreakdown extends IllegalStateException {
+        LevelBreakdown(String message) {
+            super(message);
+        }
     }
 
     /** Ramène à 0 le bruit du solveur ; une valeur non finie est un bug du solveur. */
