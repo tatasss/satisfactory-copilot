@@ -122,38 +122,51 @@ public final class ProductionPlanner {
             throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
         }
         double smallest = request.targets().values().stream().mapToDouble(Rate::perMinute).min().orElseThrow();
+        Optional<Map.Entry<Double, Plan>> found = descend(best, smallest, lambda ->
+                lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda, bottlenecks));
+        if (found.isPresent()) {
+            double lambda = found.get().getKey();
+            Plan plan = verified(catalog, request, found.get().getValue());
+            if (request.mode() == PlanMode.MAXIMISE) {
+                return plan;
+            }
+            return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                    "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
+                    lambda, Optional.of(plan), bottlenecks);
+        }
+        return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
+                "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
+                        + bottlenecks, 0, Optional.empty(), bottlenecks);
+    }
+
+    /**
+     * Descente des paliers de λ ({@link #SCALE_STEPS} × λ*) : renvoie le premier palier dont l'essai aboutit, avec son
+     * λ ; vide si aucun n'aboutit, ou si λ × la plus petite cible tombe sous {@link PlanRequest#MIN_TARGET}. Une
+     * {@link LevelBreakdown} (niveau suivant rompu même sans presolve) fait essayer le palier suivant, comme un premier
+     * niveau infaisable (T7, E-01) ; si aucun palier n'aboutit, la dernière est levée plutôt que d'annoncer λ = 0, ce
+     * qui masquerait une rupture numérique (E-03). Toute autre exception sort aussitôt.
+     */
+    static <T> Optional<Map.Entry<Double, T>> descend(double best, double smallest,
+                                                      java.util.function.DoubleFunction<Optional<T>> attempt) {
         LevelBreakdown breakdown = null;
         for (double step : SCALE_STEPS) {
             double lambda = Math.max(0, best) * step;
             if (lambda * smallest < PlanRequest.MIN_TARGET) {
                 break;
             }
-            Optional<Plan> found;
             try {
-                found = lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda, bottlenecks);
-            } catch (LevelBreakdown e) {
-                // T7 (E-01) : un niveau suivant rompu même sans presolve, comme un premier niveau infaisable, fait
-                // essayer le palier suivant (λ* surestimé quand les cibles ont des ordres de grandeur très différents).
-                breakdown = e;
-                continue;
-            }
-            if (found.isPresent()) {
-                Plan plan = verified(catalog, request, found.get());
-                if (request.mode() == PlanMode.MAXIMISE) {
-                    return plan;
+                Optional<T> found = attempt.apply(lambda);
+                if (found.isPresent()) {
+                    return Optional.of(Map.entry(lambda, found.get()));
                 }
-                return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                        "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
-                        lambda, Optional.of(plan), bottlenecks);
+            } catch (LevelBreakdown e) {
+                breakdown = e;
             }
         }
         if (breakdown != null) {
-            // E-03 : annoncer « rien n'est productible » masquerait une rupture numérique ; c'est un bug à signaler.
             throw breakdown;
         }
-        return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
-                "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
-                        + bottlenecks, 0, Optional.empty(), bottlenecks);
+        return Optional.empty();
     }
 
     /**

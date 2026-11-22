@@ -301,6 +301,17 @@ ailleurs.
 | E-03 | Si aucun palier n'aboutit et qu'au moins un a échoué par rupture numérique (k > 0), l'`IllegalStateException` du dernier échec est levée ; si tous ont échoué au premier niveau, comportement inchangé (`Infeasible` λ = 0, goulots nommés). |
 | E-04 | Le λ annoncé reste celui du plan vérifié, donc possiblement sous-estimé (ici de 1 %). |
 
+Résultat : les 24 configurations AluminaSolution aboutissent ; 8 000 demandes aléatoires réelles inchangées (seule
+reste TurboFuel, autre point ouvert).
+
+Revue (Dylan Dog) : code juste (le rattrapage n'absorbe ni le vérificateur, ni `toPlan`, ni le nettoyage), mais E-03
+n'était couvert par aucun test (mutant « λ = 0 au lieu de relancer » survivant) et E-01 seulement par un test sur
+données réelles. Corrigé : la descente des paliers est extraite (`ProductionPlanner.descend`, générique) et testée en CI
+sur un essai simulé (`ScaleLadderTest`) ; le mutant est tué. Notés sans correction : la frontière E-01/E-02 au premier
+niveau (mutant « rupture aussi à k = 0 ») n'est pas testable sans rupture numérique construite ; une rupture au premier
+niveau d'un palier sort toujours de l'échelle (hors périmètre, aucun cas connu) ; le message levé ne dit pas quel palier
+a rompu.
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.
