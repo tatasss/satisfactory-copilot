@@ -61,7 +61,8 @@ public final class ProductionPlanner {
     /**
      * Paliers du plan à λ (revue finale) : λ* × (1 − 1e-6) d'abord, pour ne pas se résoudre sur le fil de l'optimum ; si
      * le LP lexicographique est infaisable (λ* surestimé quand les cibles ont des ordres de grandeur très différents),
-     * on redescend. Le λ annoncé est celui du plan vérifié, qui peut donc sous-estimer λ* dans ces cas.
+     * ou si un niveau suivant y rompt numériquement ({@link LevelBreakdown}, T7), on redescend. Le λ annoncé est celui
+     * du plan vérifié, qui peut donc sous-estimer λ* dans ces cas.
      */
     static final double[] SCALE_STEPS = {1 - 1e-6, 1 - 1e-4, 1 - 1e-2, 0.5, 0.1};
 
@@ -141,7 +142,8 @@ public final class ProductionPlanner {
 
     /**
      * Descente des paliers de λ ({@link #SCALE_STEPS} × λ*) : renvoie le premier palier dont l'essai aboutit, avec son
-     * λ ; vide si aucun n'aboutit, ou si λ × la plus petite cible tombe sous {@link PlanRequest#MIN_TARGET}. Une
+     * λ ; sans rupture antérieure, vide si aucun n'aboutit ou si λ × la plus petite cible tombe sous
+     * {@link PlanRequest#MIN_TARGET}. Une
      * {@link LevelBreakdown} (niveau suivant rompu même sans presolve) fait essayer le palier suivant, comme un premier
      * niveau infaisable (T7, E-01) ; si aucun palier n'aboutit, la dernière est levée plutôt que d'annoncer λ = 0, ce
      * qui masquerait une rupture numérique (E-03). Toute autre exception sort aussitôt.
@@ -217,7 +219,8 @@ public final class ProductionPlanner {
     /**
      * Lexicographique (D-03, L-02) : un LP par niveau ; vide si le premier niveau est infaisable. L'optimum de chaque
      * niveau est figé pour les suivants, et les recettes qui ne pourraient y entrer que comme poussière sont fixées à 0
-     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6). Le plan porte
+     * (revue de T2). Un niveau suivant qui ne sort pas optimal est repris une fois sans presolve (T6) ; s'il échoue encore,
+     * {@link LevelBreakdown} est levée (une {@code IllegalStateException} ordinaire au premier niveau). Le plan porte
      * {@code scale} et {@code bottlenecks} tels quels ; il n'est pas encore vérifié.
      */
     private static Optional<Plan> lexicographic(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
@@ -256,7 +259,8 @@ public final class ProductionPlanner {
             }
             if (!result.getState().isOptimal()) {
                 // Échec numérique, état inattendu, ou niveau suivant infaisable malgré la tolérance (R-03) : un bug à
-                // signaler, pas une infaisabilité. Critères ≥ 0 minimisés : jamais non borné.
+                // signaler, pas une infaisabilité, sauf dans l'échelle de λ, où un niveau suivant rompu fait essayer le
+                // palier suivant ({@link #descend}, T7). Critères ≥ 0 minimisés : jamais non borné.
                 String message = "LP solver ended in state " + result.getState() + " at level " + level;
                 throw k > 0 ? new LevelBreakdown(message) : new IllegalStateException(message);
             }

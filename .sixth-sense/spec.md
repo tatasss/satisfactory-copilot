@@ -312,6 +312,13 @@ niveau (mutant « rupture aussi à k = 0 ») n'est pas testable sans rupture num
 niveau d'un palier sort toujours de l'échelle (hors périmètre, aucun cas connu) ; le message levé ne dit pas quel palier
 a rompu.
 
+Second avis Opus : refactorisation équivalente au code d'origine. Faits : toute la table des paliers et la « dernière »
+rupture sont fixées par `ScaleLadderTest` ; Javadoc de `SCALE_STEPS`, de `lexicographic`, de `descend`, commentaire du
+lancer et `CLAUDE.md` mis à jour. **Question de conception, non tranchée** : dans l'échelle, λ est de fait le premier
+critère ; E-01 le cède (1 % ici, jusqu'à 90 % au palier 0,1) pour pouvoir optimiser un critère secondaire, sans signal
+dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants
+sans les résoudre (couvrirait aussi E-02).
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

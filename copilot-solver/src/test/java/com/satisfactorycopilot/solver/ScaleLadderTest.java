@@ -41,7 +41,9 @@ class ScaleLadderTest {
 
     @Test
     void a_breakdown_is_raised_when_no_step_succeeds() {
-        // E-03 : une rupture au premier palier, puis des premiers niveaux infaisables : la rupture est levée, pas λ = 0.
+        // E-03 : des ruptures aux paliers 1 et 3, des premiers niveaux infaisables ailleurs : la dernière rupture est
+        // levée, pas λ = 0, après avoir essayé toute la table des paliers.
+        ProductionPlanner.LevelBreakdown last = new ProductionPlanner.LevelBreakdown("at level MACHINES");
         List<Double> tried = new ArrayList<>();
 
         assertThatThrownBy(() -> ProductionPlanner.descend(1, 1, lambda -> {
@@ -49,9 +51,12 @@ class ScaleLadderTest {
             if (tried.size() == 1) {
                 throw BREAKDOWN;
             }
+            if (tried.size() == 3) {
+                throw last;
+            }
             return Optional.<String>empty();
-        })).isSameAs(BREAKDOWN);
-        assertThat(tried).hasSize(ProductionPlanner.SCALE_STEPS.length);
+        })).isSameAs(last);
+        assertThat(tried).containsExactly(1 - 1e-6, 1 - 1e-4, 1 - 1e-2, 0.5, 0.1);
     }
 
     @Test
