@@ -284,6 +284,23 @@ et « LP de λ avec presolve » tuées. Retenus et faits : Javadoc de `lexicogra
 - Le test unitaire dépend du comportement du presolve d'ojAlgo 58 ; pas de test sentinelle (il faudrait reproduire
   les fixations privées des coûts réduits).
 
+### T7 — Échelle de λ et échec d'un niveau suivant (question de T6, validée le 2026-11-22)
+
+Branche `fix/solver-scale-ladder` depuis `master` @ `9d927f7`.
+
+Cas : {AluminaSolution 10⁷, PackagedNitrogenGas 10⁻³}, palier 9 + alternatives, [MACHINES, POWER], mode fixe, base
+AVERAGE, ε = 1e-6 : `INFEASIBLE at level POWER` (`lexicographic` ← `scaled` ← `plan`). L'échelle ne descendait que sur
+un premier niveau infaisable. Prototype : les paliers 1 − 1e-6 et 1 − 1e-4 échouent au niveau POWER, 1 − 1e-2 aboutit
+(λ = 0,005097 contre λ* = 0,005148) ; sur 8 000 demandes aléatoires réelles, le repli ne se déclenche nulle part
+ailleurs.
+
+| # | Comportement |
+|---|--------------|
+| E-01 | Dans l'échelle de λ seulement (mode fixe infaisable, mode maximiser), un niveau k > 0 qui échoue encore après la reprise sans presolve fait passer au palier suivant, comme un premier niveau infaisable. |
+| E-02 | Hors de l'échelle (mode fixe, premier essai à λ = 1) : `IllegalStateException`, comme avant (Q-02). |
+| E-03 | Si aucun palier n'aboutit et qu'au moins un a échoué par rupture numérique (k > 0), l'`IllegalStateException` du dernier échec est levée ; si tous ont échoué au premier niveau, comportement inchangé (`Infeasible` λ = 0, goulots nommés). |
+| E-04 | Le λ annoncé reste celui du plan vérifié, donc possiblement sous-estimé (ici de 1 %). |
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

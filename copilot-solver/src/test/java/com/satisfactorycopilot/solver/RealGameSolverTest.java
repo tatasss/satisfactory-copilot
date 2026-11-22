@@ -150,6 +150,29 @@ class RealGameSolverTest {
     }
 
     @Test
+    void the_scale_ladder_steps_down_when_a_later_level_breaks_down_numerically() {
+        // T7 (E-01) : cibles de 10⁷ et 10⁻³ ; aux paliers λ* × (1 − 1e-6) et (1 − 1e-4), le niveau POWER restait
+        // infaisable même sans presolve, et l'exception sortait de l'échelle au lieu d'essayer le palier suivant.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        Map<ItemId, Rate> targets = new java.util.LinkedHashMap<>();
+        targets.put(ItemId.of("Desc_AluminaSolution_C"), Rate.perMinute(1e7));
+        targets.put(ItemId.of("Desc_PackagedNitrogenGas_C"), Rate.perMinute(1e-3));
+        PlanRequest request = PlanRequest.of(targets, new Progression(unlocked), MapMaxima.load())
+                .withCriteria(Criterion.MACHINES, Criterion.POWER).withPowerBasis(PowerBasis.AVERAGE);
+        // λ* de référence : la même demande en base MIN, où le premier palier aboutit.
+        double best = ((Infeasible) new ProductionPlanner().plan(catalog, request.withPowerBasis(PowerBasis.MIN))).lambda();
+
+        Infeasible infeasible = (Infeasible) new ProductionPlanner().plan(catalog, request);
+
+        assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.LP_INFEASIBLE);
+        assertThat(infeasible.lambda()).isBetween(0.98 * best, best);
+        assertThat(PlanVerifier.verify(catalog, request, infeasible.partial().orElseThrow())).isEmpty();
+    }
+
+    @Test
     void a_tiny_target_survives_the_presolve_fixing_its_last_recipe() {
         // T6 (Q-01) : 0,001 cristal de quartz/min. Le presolve d'ojAlgo fixait la seule recette restante au milieu d'un
         // intervalle de 3e-10 machine, au-delà du figement : INFEASIBLE au niveau MACHINES. Le niveau est repris sans

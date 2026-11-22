@@ -122,13 +122,21 @@ public final class ProductionPlanner {
             throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
         }
         double smallest = request.targets().values().stream().mapToDouble(Rate::perMinute).min().orElseThrow();
+        LevelBreakdown breakdown = null;
         for (double step : SCALE_STEPS) {
             double lambda = Math.max(0, best) * step;
             if (lambda * smallest < PlanRequest.MIN_TARGET) {
                 break;
             }
-            Optional<Plan> found = lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda,
-                    bottlenecks);
+            Optional<Plan> found;
+            try {
+                found = lexicographic(catalog, request.scaled(lambda), recipes, sources, free, lambda, bottlenecks);
+            } catch (LevelBreakdown e) {
+                // T7 (E-01) : un niveau suivant rompu même sans presolve, comme un premier niveau infaisable, fait
+                // essayer le palier suivant (λ* surestimé quand les cibles ont des ordres de grandeur très différents).
+                breakdown = e;
+                continue;
+            }
             if (found.isPresent()) {
                 Plan plan = verified(catalog, request, found.get());
                 if (request.mode() == PlanMode.MAXIMISE) {
@@ -138,6 +146,10 @@ public final class ProductionPlanner {
                         "the targets are reachable only up to a fraction of " + lambda + "; bottlenecks: " + bottlenecks,
                         lambda, Optional.of(plan), bottlenecks);
             }
+        }
+        if (breakdown != null) {
+            // E-03 : annoncer « rien n'est productible » masquerait une rupture numérique ; c'est un bug à signaler.
+            throw breakdown;
         }
         return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
                 "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
@@ -232,7 +244,8 @@ public final class ProductionPlanner {
             if (!result.getState().isOptimal()) {
                 // Échec numérique, état inattendu, ou niveau suivant infaisable malgré la tolérance (R-03) : un bug à
                 // signaler, pas une infaisabilité. Critères ≥ 0 minimisés : jamais non borné.
-                throw new IllegalStateException("LP solver ended in state " + result.getState() + " at level " + level);
+                String message = "LP solver ended in state " + result.getState() + " at level " + level;
+                throw k > 0 ? new LevelBreakdown(message) : new IllegalStateException(message);
             }
             double optimum = lp.evaluate(level, result);
             double bound = optimum * (1 + request.freezeTolerance()) + margin;
@@ -421,6 +434,16 @@ public final class ProductionPlanner {
         PlanPower power = new PlanPower(new PowerRange(minPower, maxPower), new PowerRange(clockedMin, clockedMax));
         return new Plan(usages, request.targets(), extraction, surplus, sinkPoints, power, machines, graph, objectives,
                 scale, bottlenecks);
+    }
+
+    /**
+     * Niveau suivant (k > 0) non optimal, même repris sans presolve : une rupture numérique. Hors de l'échelle de λ,
+     * c'est un bug signalé tel quel (Q-02, E-02) ; dans l'échelle, elle fait essayer le palier suivant (T7, E-01).
+     */
+    static final class LevelBreakdown extends IllegalStateException {
+        LevelBreakdown(String message) {
+            super(message);
+        }
     }
 
     /** Ramène à 0 le bruit du solveur ; une valeur non finie est un bug du solveur. */
