@@ -39,18 +39,33 @@ export class PlanProblem {
     return `Objectif inatteignable : ce plan produit ${percent} du débit demandé.`;
   });
 
-  protected bottleneckText(bottleneck: BottleneckDto): string {
-    switch (bottleneck.kind) {
-      case 'CAP':
-        return `Plafond d’extraction atteint : ${bottleneck.item.name}`;
-      case 'FORBIDDEN_SURPLUS':
-        return `${bottleneck.item.name} ne peut pas rester en surplus`;
-      default:
-        return bottleneck.item.name;
+  /** Lignes d'explication d'un 422 : objectifs inatteignables, sources manquantes, goulots. */
+  protected readonly infeasibleLines = computed<string[]>(() => {
+    const problem = this.problem();
+    if (problem.kind !== 'infeasible') {
+      return [];
     }
-  }
+    const { unreachableTargets, missingSources, bottlenecks } = problem.infeasible;
+    const lines: string[] = [];
+    if (unreachableTargets?.length) {
+      lines.push(`Objectifs inatteignables : ${names(unreachableTargets)}`);
+    }
+    if (missingSources?.length) {
+      lines.push(`Sources manquantes : ${names(missingSources)}`);
+    }
+    return [...lines, ...(bottlenecks ?? []).map(bottleneckText)];
+  });
+}
 
-  protected names(items: { name: string }[] | undefined): string {
-    return (items ?? []).map(item => item.name).join(', ');
+function names(items: { name: string }[]): string {
+  return items.map(item => item.name).join(', ');
+}
+
+function bottleneckText(bottleneck: BottleneckDto): string {
+  switch (bottleneck.kind) {
+    case 'CAP':
+      return `Plafond d’extraction atteint : ${bottleneck.item.name}`;
+    case 'FORBIDDEN_SURPLUS':
+      return `${bottleneck.item.name} ne peut pas rester en surplus`;
   }
 }

@@ -29,6 +29,8 @@
             "$ref" : "#/components/schemas/ItemDto"
           },
           "kind" : {
+            "description" : "Valeurs de Bottleneck.Kind du solveur ; OpenApiContractTest vérifie la liste",
+            "enum" : [ "CAP", "FORBIDDEN_SURPLUS" ],
             "type" : "string"
           }
         },

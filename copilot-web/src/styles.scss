@@ -1,5 +1,9 @@
 // Thème prêt à l'emploi d'Angular Material « cyan-orange » (D-33), chargé dans angular.json.
 // Il est déjà sombre : ce fichier ne pose que les styles globaux, toujours avec les jetons --mat-sys-*.
+@use '@angular/cdk';
+
+// Classe .cdk-visually-hidden : texte lu par les lecteurs d'écran, invisible à l'écran.
+@include cdk.a11y-visually-hidden();
 
 html {
   height: 100%;

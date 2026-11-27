@@ -89,6 +89,17 @@ class OpenApiContractTest {
         assertThat(schemas.get("InfeasibleProblem").get("required")).isNull();
     }
 
+    @Test
+    void the_bottleneck_kinds_of_the_contract_are_those_of_the_solver() throws Exception {
+        JsonNode schemas = MAPPER.readTree(HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
+                HttpResponse.BodyHandlers.ofString()).body()).get("components").get("schemas");
+
+        assertThat(names(schemas.get("BottleneckDto").get("properties").get("kind").get("enum")))
+                .containsExactly(java.util.Arrays.stream(com.satisfactorycopilot.solver.Bottleneck.Kind.values())
+                        .map(Enum::name).toArray(String[]::new));
+    }
+
     private static java.util.List<String> names(JsonNode array) {
         assertThat(array).isNotNull();
         java.util.List<String> names = new java.util.ArrayList<>();

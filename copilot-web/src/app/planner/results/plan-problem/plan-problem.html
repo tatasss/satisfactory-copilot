@@ -15,7 +15,6 @@
     <app-problem-banner [message]="current.detail" />
   }
   @case ('infeasible') {
-    @let infeasible = current.infeasible;
     <app-problem-banner
       [tone]="partialMessage() ? 'warning' : 'error'"
       [message]="partialMessage() ?? current.detail"
@@ -23,16 +22,10 @@
       @if (partialMessage()) {
         <p class="details">{{ current.detail }}</p>
       }
-      @if (infeasible.unreachableTargets?.length) {
-        <p class="details">Objectifs inatteignables : {{ names(infeasible.unreachableTargets) }}</p>
-      }
-      @if (infeasible.missingSources?.length) {
-        <p class="details">Sources manquantes : {{ names(infeasible.missingSources) }}</p>
-      }
-      @if (infeasible.bottlenecks?.length) {
+      @if (infeasibleLines().length > 0) {
         <ul class="details">
-          @for (bottleneck of infeasible.bottlenecks; track $index) {
-            <li>{{ bottleneckText(bottleneck) }}</li>
+          @for (line of infeasibleLines(); track $index) {
+            <li>{{ line }}</li>
           }
         </ul>
       }

@@ -83,6 +83,21 @@ describe('PlannerState', () => {
     expect(state.problem()?.kind).toBe('infeasible');
   });
 
+  it('garde le bandeau du plan partiel tant que le nouveau calcul n’a pas répondu', async () => {
+    await flushCatalog();
+    state.calculate(REQUEST);
+    await answerPlan(PARTIAL_PROBLEM, 422);
+
+    state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 1 }] });
+    await settle();
+
+    expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
+    expect(state.problem()?.kind).toBe('infeasible');
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+    expect(state.problem()).toBeUndefined();
+  });
+
   it('n’affiche aucun plan pour un 422 à λ = 0', async () => {
     await flushCatalog();
     state.calculate(REQUEST);

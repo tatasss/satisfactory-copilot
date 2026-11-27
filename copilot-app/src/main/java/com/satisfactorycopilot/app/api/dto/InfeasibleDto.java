@@ -1,5 +1,7 @@
 package com.satisfactorycopilot.app.api.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.List;
 
 /**
@@ -21,6 +23,10 @@ public record InfeasibleDto(String reason, double scale, List<BottleneckDto> bot
      * @param kind {@code CAP} : plafond d'extraction saturé ; {@code FORBIDDEN_SURPLUS} : item qui ne peut pas rester
      *             en surplus
      */
-    public record BottleneckDto(String kind, ItemDto item) {
+    public record BottleneckDto(
+            @Schema(description = "Valeurs de Bottleneck.Kind du solveur ; OpenApiContractTest vérifie la liste",
+                    allowableValues = {"CAP", "FORBIDDEN_SURPLUS"})
+            String kind,
+            ItemDto item) {
     }
 }

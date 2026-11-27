@@ -147,6 +147,23 @@ describe('ObjectivePanel', () => {
     expect(element.querySelector('.rate-field mat-error')?.textContent).toContain('débit trop élevé pour ce palier');
   });
 
+  it('affiche sous l’item l’erreur de champ renvoyée par le serveur', async () => {
+    await fill('ordi', 'Ordinateur', '5');
+    await clickCalculate();
+    plans()[0].flush(
+      {
+        type: '/problems/invalid-request',
+        status: 400,
+        detail: 'Requête invalide.',
+        errors: [{ field: 'targets[0].itemId', message: 'item non productible' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await stable();
+
+    expect(element.querySelector('.item-field mat-error')?.textContent).toContain('item non productible');
+  });
+
   it('réinitialise le formulaire et efface le plan', async () => {
     await fill('ordi', 'Ordinateur', '5');
     await clickCalculate();

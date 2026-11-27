@@ -15,7 +15,7 @@ npm run gen:api              # régénère le client ; lancé d'office avant sta
 Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md) (`SATISFACTORY_DOCS_DIR` requis). Lancer tests et build en silencieux, ne montrer que les erreurs.
 
 - Préférer les outils du MCP `angular-cli`. Avant d'écrire du code, charger `get_best_practices` et vérifier une API douteuse avec `search_documentation`.
-- `vite` est épinglé sur la version de `@angular/build` : vitest partage ainsi son binaire natif rolldown (une version trop récente est bloquée par Smart App Control sur ce poste).
+- `vite` est épinglé sur la version exacte que demande `@angular/build` (8.3.8) : vitest utilise ce même vite au lieu d'en installer un plus récent, dont le binaire natif rolldown (1.3.4) était bloqué par Smart App Control sur ce poste. Les binaires rolldown installés (1.3.1 et 1.2.19) sont acceptés.
 
 ## Client HTTP généré (D-28, D-29)
 

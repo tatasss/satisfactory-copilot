@@ -1,5 +1,5 @@
-<div class="scroller">
-  <table mat-table [dataSource]="plan().steps" aria-label="Étapes du plan de production">
+<div class="scroller" tabindex="0" role="region" aria-label="Étapes du plan de production">
+  <table mat-table [dataSource]="plan().steps">
     <ng-container matColumnDef="machine">
       <th mat-header-cell *matHeaderCellDef>Machine</th>
       <td mat-cell *matCellDef="let step">{{ step.machine.name }}</td>
@@ -11,7 +11,8 @@
       <td mat-cell *matCellDef="let step">
         {{ step.recipe.name }}
         @if (step.recipe.alternate) {
-          <span class="alt-badge" aria-label="recette alternative">alt</span>
+          <span class="alt-badge" aria-hidden="true">alt</span>
+          <span class="cdk-visually-hidden">(recette alternative)</span>
         }
       </td>
       <td mat-footer-cell *matFooterCellDef></td>

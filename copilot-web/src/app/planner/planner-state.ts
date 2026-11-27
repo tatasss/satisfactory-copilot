@@ -30,15 +30,20 @@ export class PlannerState {
 
   readonly isCalculating = computed(() => this.plan.isLoading());
 
-  /** Erreur du dernier calcul, une fois la réponse reçue. */
-  readonly problem = computed<Problem | undefined>(() =>
-    this.plan.status() === 'error' ? toProblem(this.plan.error()) : undefined,
-  );
-
   /** Plan à l'écran au moment où un calcul démarre : il reste affiché tant que la réponse n'est pas arrivée. */
   private readonly kept = signal<PlanResponse | undefined>(undefined);
   /** Requête du plan gardé, pour que le titre corresponde au plan affiché pendant un calcul. */
   private readonly keptRequest = signal<PlanRequestDto | undefined>(undefined);
+  /** Erreur du plan gardé : le bandeau d'un plan partiel reste au-dessus de lui pendant un calcul. */
+  private readonly keptProblem = signal<Problem | undefined>(undefined);
+
+  /** Erreur du plan affiché : celle de la dernière réponse, gardée pendant un calcul avec le plan qu'elle accompagne. */
+  readonly problem = computed<Problem | undefined>(() => {
+    if (this.plan.status() === 'error') {
+      return toProblem(this.plan.error());
+    }
+    return this.plan.isLoading() ? this.keptProblem() : undefined;
+  });
 
   /**
    * Plan à afficher : la réponse 200, ou le plan partiel d'un 422 (D-36). Pendant un calcul, le plan précédent
@@ -91,6 +96,7 @@ export class PlannerState {
   reset(): void {
     this.kept.set(undefined);
     this.keptRequest.set(undefined);
+    this.keptProblem.set(undefined);
     this.request.set(undefined);
   }
 
@@ -112,6 +118,7 @@ export class PlannerState {
   private keepDisplayedPlan(): void {
     this.kept.set(untracked(() => this.displayedPlan()));
     this.keptRequest.set(untracked(() => this.displayedRequest()));
+    this.keptProblem.set(untracked(() => this.problem()));
   }
 
   private currentPlan(): PlanResponse | undefined {
