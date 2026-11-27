@@ -84,6 +84,15 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
+- **Client Angular (revues Dylan Dog et Opus de `copilot-web`, 2026-11-27 ; limites acceptées en v1)** :
+  - **Liste de chips longue** : après un plan, D-34 propose les alternatives de tous ses items (19 pour 100 000 Ordinateurs/min), ce qui repousse l'alerte de sous-produit loin sous le panneau Objectif. Piste : replier la liste au-delà de quelques chips.
+  - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
+  - **Polices chargées depuis Google Fonts** : hors ligne, les icônes Material Symbols s'affichent en texte (« arrow_forward ») et Roboto Mono manque. Piste : les paquets npm `@fontsource/*` et `material-symbols`.
+  - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
+  - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
+  - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
+  - **Accessibilité pendant un calcul** : le plan atténué (`opacity: 0.5`) passe sous le contraste AA, et le libellé « Calcul… » n'est pas annoncé (la barre de progression l'est).
+
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.
 - **Plancher de précision du figement (T6)** : ε minimal (1e-6) est de l'ordre de l'arrondi du presolve d'ojAlgo. Si d'autres ruptures apparaissent, relever ε minimal (1e-5) ou donner à la marge un plancher égal à la tolérance du solveur, plutôt qu'ajouter des reprises.
