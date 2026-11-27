@@ -93,12 +93,16 @@ public final class ProductionPlanner {
 
     /**
      * Facteur d'échelle (D-13, D-14) : maximise λ, nomme les goulots d'après les duaux, puis planifie λ × cibles avec
-     * les critères de la demande. Mode fixe : {@link Infeasible} avec le plan partiel ; mode maximiser : le plan.
+     * les critères de la demande. Mode fixe : {@link Infeasible} avec le plan partiel ; mode maximiser : le plan. Un LP
+     * de λ UNBOUNDED en mode fixe est d'abord repris sans la borne λ ≤ 1 ({@link #retryWithoutUnitBound}, T8).
      */
     private static PlanResult scaled(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
                                      Set<ItemId> free) {
-        LpModel lp = LpModel.maxScale(catalog, request, recipes, sources, free);
-        Optimisation.Result result = lp.maximiseScale();
+        ScaleSolve solve = retryWithoutUnitBound(request.mode(),
+                ScaleSolve.of(LpModel.maxScale(catalog, request, recipes, sources, free)), s -> s.result().getState(),
+                () -> ScaleSolve.of(LpModel.maxScaleWithoutUnitBound(catalog, request, recipes, sources, free)));
+        LpModel lp = solve.lp();
+        Optimisation.Result result = solve.result();
         double largest = request.targets().values().stream().mapToDouble(Rate::perMinute).max().orElseThrow();
         boolean unbounded = result.getState() == Optimisation.State.UNBOUNDED
                 || result.getState().isOptimal() && lp.lambda(result) * largest > MAX_THROUGHPUT;
@@ -107,7 +111,7 @@ public final class ProductionPlanner {
             return new Unbounded(targets, "unbounded: no capped resource limits " + targets);
         }
         if (unbounded) {
-            // λ ≤ 1 en mode fixe : un bug.
+            // λ ≤ 1 en mode fixe, et la reprise sans cette borne (U-03) n'y change rien : un bug.
             throw new IllegalStateException("scale LP ended in state " + result.getState() + " in fixed mode");
         }
         if (!result.getState().isOptimal()) {
@@ -118,7 +122,7 @@ public final class ProductionPlanner {
                     List.of());
         }
         List<Bottleneck> bottlenecks = bottlenecks(catalog, request, free, lp, result);
-        double best = lp.lambda(result);
+        double best = usableScale(request.mode(), lp.lambda(result));
         if (!Double.isFinite(best)) {
             throw new IllegalStateException("scale LP returned a non-finite lambda " + best);
         }
@@ -138,6 +142,37 @@ public final class ProductionPlanner {
         return new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(),
                 "nothing of the targets can be produced within the caps and surplus policies; bottlenecks: "
                         + bottlenecks, 0, Optional.empty(), bottlenecks);
+    }
+
+    /** Un LP de λ et son résultat. */
+    private record ScaleSolve(LpModel lp, Optimisation.Result result) {
+        static ScaleSolve of(LpModel lp) {
+            return new ScaleSolve(lp, lp.maximiseScale());
+        }
+    }
+
+    /**
+     * Reprise du LP de λ (T8, U-01, U-03, U-04) : en mode fixe, avec la borne λ ≤ 1, ojAlgo rend parfois UNBOUNDED à
+     * tort ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, [POWER], base MAX, ε = 1 % ; optimal en mode
+     * maximiser). Cette borne est redondante, puisqu'on n'arrive au LP de λ en mode fixe que si λ = 1 est infaisable :
+     * seul ce cas est résolu une seconde fois sans elle, et la reprise remplace le premier essai quel que soit son état
+     * (encore UNBOUNDED : exception ; non optimale : λ = 0 sans goulot). En mode maximiser, UNBOUNDED est une vraie
+     * réponse. Générique pour être testée sur des états simulés, le faux UNBOUNDED ne se construisant pas à la main.
+     */
+    static <T> T retryWithoutUnitBound(PlanMode mode, T first, java.util.function.Function<T, Optimisation.State> state,
+                                       java.util.function.Supplier<T> withoutUnitBound) {
+        if (mode == PlanMode.FIXED && state.apply(first) == Optimisation.State.UNBOUNDED) {
+            return withoutUnitBound.get();
+        }
+        return first;
+    }
+
+    /**
+     * λ utilisable pour l'échelle des paliers (T8, U-02) : ramené à 1 au plus en mode fixe, où la reprise sans borne
+     * pourrait rendre λ ≥ 1 par bruit (λ = 1 a déjà échoué) ; tel quel en mode maximiser.
+     */
+    static double usableScale(PlanMode mode, double lambda) {
+        return mode == PlanMode.FIXED ? Math.min(1, lambda) : lambda;
     }
 
     /**

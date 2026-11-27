@@ -173,6 +173,32 @@ class RealGameSolverTest {
     }
 
     @Test
+    void a_fixed_scale_lp_wrongly_unbounded_is_solved_again_without_the_unit_bound() {
+        // T8 (U-01) : avec la borne λ ≤ 1, ojAlgo rendait UNBOUNDED et le mode fixe levait une IllegalStateException ;
+        // le mode maximiser, sans cette borne, trouve λ et le goulot. Le mode fixe doit annoncer les mêmes.
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
+        catalog.schematics().stream().filter(s -> s.type() == SchematicType.ALTERNATE).forEach(s -> unlocked.add(s.id()));
+        Map<ItemId, Rate> targets = new java.util.LinkedHashMap<>();
+        targets.put(ItemId.of("Desc_LiquidTurboFuel_C"), Rate.perMinute(9e7));
+        targets.put(ItemId.of("Desc_SpaceElevatorPart_9_C"), Rate.perMinute(0.5));
+        PlanRequest request = PlanRequest.of(targets, new Progression(unlocked), MapMaxima.load())
+                .withCriteria(Criterion.POWER).withPowerBasis(PowerBasis.MAX).withFreezeTolerance(0.01);
+        Plan maximised = (Plan) new ProductionPlanner().plan(catalog, request.withMode(PlanMode.MAXIMISE));
+
+        PlanResult result = new ProductionPlanner().plan(catalog, request);
+
+        assertThat(result).isInstanceOfSatisfying(Infeasible.class, infeasible -> {
+            assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.LP_INFEASIBLE);
+            assertThat(infeasible.lambda()).isCloseTo(maximised.scale(), within(1e-6 * maximised.scale()));
+            assertThat(infeasible.bottlenecks()).isEqualTo(maximised.bottlenecks())
+                    .contains(new Bottleneck(Bottleneck.Kind.CAP, ItemId.of("Desc_LiquidOil_C")));
+            assertThat(PlanVerifier.verify(catalog, request, infeasible.partial().orElseThrow())).isEmpty();
+        });
+    }
+
+    @Test
     void a_tiny_target_survives_the_presolve_fixing_its_last_recipe() {
         // T6 (Q-01) : 0,001 cristal de quartz/min. Le presolve d'ojAlgo fixait la seule recette restante au milieu d'un
         // intervalle de 3e-10 machine, au-delà du figement : INFEASIBLE au niveau MACHINES. Le niveau est repris sans

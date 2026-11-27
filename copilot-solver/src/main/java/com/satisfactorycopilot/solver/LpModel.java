@@ -31,7 +31,8 @@ import java.util.Set;
  * le modèle est reconstruit pour chaque niveau. Les valeurs se lisent par {@link Variable}, jamais par position.
  * <p>
  * Mode λ ({@link #maxScale}, T3) : une variable λ ≥ 0 multiplie les cibles, Σ net·n + e − s − cible × λ = 0, et on
- * maximise λ (borné à 1 en mode fixe, D-13 ; sans borne en mode maximiser, D-14). La variable du modèle est
+ * maximise λ (borné à 1 en mode fixe, D-13, sauf reprise {@link #maxScaleWithoutUnitBound} ; sans borne en mode
+ * maximiser, D-14). La variable du modèle est
  * λ' = λ × la plus grande cible, de coefficients −cible / plus grande ∈ [−1, 0[ : avec λ lui-même, une cible de
  * 10⁶/min donnait λ ≈ 10⁻³ et le solveur rendait 0 (dérive de 0,2 % dès 10⁵, balayage de T3). Lire λ par
  * {@link #lambda}. Ce modèle-là est résolu sans
@@ -84,6 +85,18 @@ final class LpModel {
     static LpModel maxScale(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
                             Set<ItemId> free) {
         return new LpModel(catalog, request, recipes, sources, free, Map.of(), Set.of(), true, false);
+    }
+
+    /**
+     * Même modèle de λ, sans la borne λ ≤ 1 du mode fixe (T8, U-01) : reprise quand ojAlgo rend à tort UNBOUNDED avec
+     * cette borne ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}). Elle est redondante, puisqu'on n'arrive au LP de
+     * λ en mode fixe que si λ = 1 est infaisable.
+     */
+    static LpModel maxScaleWithoutUnitBound(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
+                                            List<Item> sources, Set<ItemId> free) {
+        LpModel lp = maxScale(catalog, request, recipes, sources, free);
+        lp.scale.upper(null);
+        return lp;
     }
 
     private LpModel(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
