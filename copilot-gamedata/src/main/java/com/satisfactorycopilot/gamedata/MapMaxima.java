@@ -64,11 +64,13 @@ public final class MapMaxima {
                 throw new GameDataFormatException(RESOURCE + ": blank item id in \"maxima\"");
             }
             JsonNode value = e.getValue();
-            if (!value.isNumber() || !(value.doubleValue() > 0) || !Double.isFinite(value.doubleValue())) {
+            // numberValue().doubleValue() rend l'infini hors des doubles ; JsonNode.doubleValue() lève en Jackson 3.
+            double maximum = value.isNumber() ? value.numberValue().doubleValue() : Double.NaN;
+            if (!(maximum > 0) || !Double.isFinite(maximum)) {
                 throw new GameDataFormatException(RESOURCE + ": maxima." + e.getKey()
                         + " must be a positive number, got " + value);
             }
-            maxima.put(ItemId.of(e.getKey()), Rate.perMinute(value.doubleValue()));
+            maxima.put(ItemId.of(e.getKey()), Rate.perMinute(maximum));
         });
         return Collections.unmodifiableMap(maxima);
     }

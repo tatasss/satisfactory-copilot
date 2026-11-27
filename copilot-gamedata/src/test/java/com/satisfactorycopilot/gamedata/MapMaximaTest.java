@@ -48,6 +48,16 @@ class MapMaximaTest {
                 .hasMessageContaining("Desc_Bad_C");
     }
 
+    /** Jackson 3 lève sur {@code doubleValue()} d'un entier hors des doubles, là où Jackson 2 rendait l'infini. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "-1"})
+    void rejects_an_integer_maximum_beyond_the_double_range(String sign) {
+        String huge = sign + "0".repeat(400);
+        assertThatThrownBy(() -> MapMaxima.load(json("\"Desc_A_C\": 1, \"Desc_Bad_C\": " + huge)))
+                .isInstanceOf(GameDataFormatException.class)
+                .hasMessageContaining("maxima.Desc_Bad_C must be a positive number");
+    }
+
     @Test
     void rejects_a_duplicate_item() {
         assertThatThrownBy(() -> MapMaxima.load(json("\"Desc_A_C\": 1, \"Desc_A_C\": 2")))
