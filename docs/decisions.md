@@ -32,7 +32,7 @@ les ADR sont dans [`adr/`](adr/).
 ## Application REST (`copilot-app`, roundtable du 2026-11-27, D-17 à D-27)
 
 Adaptateur entrant Spring Boot. Le domaine, le solveur et `copilot-gamedata` ne dépendent jamais de Spring.
-Maquette de référence : `Satisfactory Copilot – Maquette V1.pdf` (vues Graphe et Tableau d'un même plan).
+Maquette de référence : `docs/design/maquette-v1.pdf` (vues Graphe et Tableau d'un même plan).
 
 | ID | Décision | Statut |
 |----|----------|--------|

@@ -7,7 +7,7 @@
 - Spec précédente : `.sixth-sense/specs/etape-3-solveur.md`
 - Sources :
   - `CONTEXT.md`, section « Application REST » : D-17 à D-27, issues du roundtable du 2026-11-27 ;
-  - la maquette `Satisfactory Copilot – Maquette V1.pdf`, vues Graphe et Tableau ;
+  - la maquette `docs/design/maquette-v1.pdf`, vues Graphe et Tableau ;
   - les versions relevées sur Maven Central le 2026-11-27.
 
 ## Objectif
