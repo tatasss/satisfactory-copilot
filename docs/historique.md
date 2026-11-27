@@ -1,0 +1,17 @@
+# Historique — points ouverts clos
+
+Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
+
+Point clos par T8 (2026-11-27) :
+- LP de λ non borné en mode fixe ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, [POWER], base MAX, ε = 1 %, contre-épreuve de T5) : avec la borne λ ≤ 1, ojAlgo rendait UNBOUNDED à tort (IllegalStateException). Cette borne est redondante en mode fixe (on n'arrive au LP de λ que si λ = 1 est infaisable, pourvu que le premier niveau, avec presolve, et le LP de λ, sans presolve, soient d'accord) : un LP UNBOUNDED y est repris sans elle, λ ramené à 1 au plus ; la borne reste la règle. Cause probable : le rapport d'environ 1,8 × 10⁸ entre les cibles (le cas redevient optimal en le réduisant), donc un symptôme du point ouvert « Cibles d'ordres de grandeur très différents ». Le cas donne le λ et le goulot du mode maximiser ; 8 000 demandes aléatoires réelles, 0 exception, une seule reprise. Limite : la reprise ne se déclenche que sur UNBOUNDED ; un faux état d'une autre nature avec la borne (non optimal → λ = 0 sans goulot) ne serait pas repris.
+
+Point clos par T6 (2026-11-22) :
+- Niveau suivant infaisable avec une cible minuscule ({QuartzCrystal 10⁻³}, [WR, POWER, MACHINES]) : le presolve d'ojAlgo fixait la dernière recette au milieu d'un intervalle plus étroit que sa tolérance, au-delà du figement. Un niveau k > 0 non optimal est repris sans presolve ; le presolve reste la règle (sans lui, {MotorLightweight 0,005/min} échouait).
+
+Points clos par l'étape 3 (spec du solveur, 2026-11-21) :
+- Duaux d'ojAlgo pour les goulots (T3) : `getDualValues()` (rattachés aux expressions) et `getReducedGradient()` (plafonds), au signe documenté (variation de l'optimum par unité de hausse de la limite active). Le presolve les faussait (borne implicite resserrée) : le LP de λ est résolu sans presolve.
+- Échelle de la marge absolue du figement : le critère des ressources est exprimé en **ppm de la carte** (T2), la marge vaut 1e-6 × min(1, plus petite cible) dans l'unité du niveau.
+- Surplus des sources libres : **interdit** (S3-4). Items sans source : **diagnostic préalable au LP** qui les nomme (S3-5).
+- Tolérance du figement lexicographique : **ε = 1e-6 relatif, configurable** (S3-6).
+- Poids de rareté : **1 / maximum de la carte** (S3-2), table livrée en T1.
+- Présentation d'un cycle : **graphe de flux seul en v1** (S3-7), pas de vue en arbre.
