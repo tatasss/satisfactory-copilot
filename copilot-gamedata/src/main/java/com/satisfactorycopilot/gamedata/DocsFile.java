@@ -1,8 +1,10 @@
 package com.satisfactorycopilot.gamedata;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -22,8 +24,10 @@ import java.util.stream.Stream;
  */
 final class DocsFile {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    // Défaut de Jackson 3, gardé explicite : du contenu après le tableau racine est une erreur de format.
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     /** Source pour les messages d'erreur : chemin du fichier, ou {@code <memory>}. */
     static final String IN_MEMORY = "<memory>";
@@ -59,7 +63,7 @@ final class DocsFile {
         JsonNode root;
         try {
             root = MAPPER.readTree(decode(content));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new GameDataFormatException("Invalid JSON", e);
         }
         if (!root.isArray()) {
@@ -69,10 +73,10 @@ final class DocsFile {
         int position = 0;
         for (JsonNode group : root) {
             JsonNode rawNativeClass = group.get("NativeClass");
-            if (rawNativeClass == null || !rawNativeClass.isTextual()) {
+            if (rawNativeClass == null || !rawNativeClass.isString()) {
                 throw new GameDataFormatException("Group #" + position + " has no \"NativeClass\" string");
             }
-            String nativeClass = shortNativeClass(rawNativeClass.textValue());
+            String nativeClass = shortNativeClass(rawNativeClass.stringValue());
             JsonNode groupClasses = group.path("Classes");
             if (!groupClasses.isArray()) {
                 throw new GameDataFormatException("Group " + nativeClass + " has no \"Classes\" array");

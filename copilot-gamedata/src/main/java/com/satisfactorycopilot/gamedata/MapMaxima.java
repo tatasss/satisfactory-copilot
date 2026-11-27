@@ -1,10 +1,11 @@
 package com.satisfactorycopilot.gamedata;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.exc.JacksonIOException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 
@@ -45,12 +46,13 @@ public final class MapMaxima {
         JsonNode root;
         try {
             // Un id en double serait écrasé par le dernier, et un objet en trop après la table ignoré : refusés.
-            root = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(in);
-        } catch (JsonProcessingException e) {
+            root = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build().readTree(in);
+        } catch (JacksonIOException e) {
+            // Jackson 3 enveloppe les erreurs d'entrée-sortie dans une exception non vérifiée : ce n'est pas un format.
+            throw new UncheckedIOException(e.getCause());
+        } catch (JacksonException e) {
             throw new GameDataFormatException(RESOURCE + ": malformed JSON: " + e.getOriginalMessage(), e);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
         JsonNode table = root == null ? null : root.get("maxima");
         if (table == null || !table.isObject() || table.isEmpty()) {
@@ -62,11 +64,13 @@ public final class MapMaxima {
                 throw new GameDataFormatException(RESOURCE + ": blank item id in \"maxima\"");
             }
             JsonNode value = e.getValue();
-            if (!value.isNumber() || !(value.doubleValue() > 0) || !Double.isFinite(value.doubleValue())) {
+            // numberValue().doubleValue() rend l'infini hors des doubles ; JsonNode.doubleValue() lève en Jackson 3.
+            double maximum = value.isNumber() ? value.numberValue().doubleValue() : Double.NaN;
+            if (!(maximum > 0) || !Double.isFinite(maximum)) {
                 throw new GameDataFormatException(RESOURCE + ": maxima." + e.getKey()
                         + " must be a positive number, got " + value);
             }
-            maxima.put(ItemId.of(e.getKey()), Rate.perMinute(value.doubleValue()));
+            maxima.put(ItemId.of(e.getKey()), Rate.perMinute(maximum));
         });
         return Collections.unmodifiableMap(maxima);
     }

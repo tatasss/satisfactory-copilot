@@ -1,13 +1,15 @@
 package com.satisfactorycopilot.gamedata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
-import com.fasterxml.jackson.databind.type.LogicalType;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 import com.satisfactorycopilot.domain.SchematicType;
 
 import java.lang.reflect.ParameterizedType;
@@ -137,10 +139,10 @@ final class DocsDecoder {
                     if (className == null) {
                         throw at.fieldError("ClassName is missing: has the game data format changed?");
                     }
-                    if (!className.isTextual()) {
+                    if (!className.isString()) {
                         throw at.fieldError("ClassName is not a string but " + className.getNodeType());
                     }
-                    names.putIfAbsent(className.textValue(), name.displayName());
+                    names.putIfAbsent(className.stringValue(), name.displayName());
                 }
             }
         }
@@ -171,10 +173,10 @@ final class DocsDecoder {
                 }
                 Location at = new Location(docs, nativeClass, index, node);
                 JsonNode form = node.get("mForm");
-                if (!form.isTextual()) {
+                if (!form.isString()) {
                     throw at.fieldError("mForm is not a string but " + form.getNodeType());
                 }
-                if (!NON_ITEM_FORM.equals(form.textValue())) { // bâtiments, véhicules… : seul mForm est lu
+                if (!NON_ITEM_FORM.equals(form.stringValue())) { // bâtiments, véhicules… : seul mForm est lu
                     DocsItem item = at.bind(DocsItem.class);
                     items.add(item);
                     if (RAW_RESOURCES.equals(nativeClass)) {
@@ -343,11 +345,15 @@ final class DocsDecoder {
     }
 
     private static ObjectMapper strictMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        for (CoercionInputShape shape : List.of(CoercionInputShape.Integer, CoercionInputShape.Float, CoercionInputShape.Boolean)) {
-            mapper.coercionConfigFor(LogicalType.Textual).setCoercion(shape, CoercionAction.Fail);
-        }
-        return mapper;
+        // Un nombre ou un booléen là où le jeu écrit une chaîne est refusé : pas de coercition vers le texte.
+        return JsonMapper.builder()
+                .withCoercionConfig(LogicalType.Textual, config -> {
+                    for (CoercionInputShape shape : List.of(CoercionInputShape.Integer, CoercionInputShape.Float,
+                            CoercionInputShape.Boolean)) {
+                        config.setCoercion(shape, CoercionAction.Fail);
+                    }
+                })
+                .build();
     }
 
     /** Une classe du jeu dans son fichier : sert à décoder et à situer les erreurs. */
@@ -357,7 +363,7 @@ final class DocsDecoder {
             rejectExplicitNulls(node, type, "");
             try {
                 return MAPPER.treeToValue(node, type);
-            } catch (JsonMappingException e) {
+            } catch (DatabindException e) {
                 throw fieldError(problem(e), e);
             } catch (Exception e) {
                 throw new GameDataFormatException(prefix() + " cannot be decoded: " + e.getMessage(), e);
@@ -417,18 +423,18 @@ final class DocsDecoder {
         /** {@code fr.json: FGRecipe[12] Recipe_X_C} — ne lève jamais, pour ne pas masquer l'erreur rapportée. */
         private String prefix() {
             JsonNode className = node.get("ClassName");
-            String name = className != null && className.isTextual() ? className.textValue() : "<class without ClassName>";
+            String name = className != null && className.isString() ? className.stringValue() : "<class without ClassName>";
             return docs.source() + ": " + nativeClass + "[" + index + "] " + name;
         }
 
         /** Traduit l'erreur Jackson en « champ manquant » ou « forme inattendue », avec le chemin du champ. */
-        private String problem(JsonMappingException e) {
+        private String problem(DatabindException e) {
             StringBuilder where = new StringBuilder();
             JsonNode value = node;
-            for (JsonMappingException.Reference ref : e.getPath()) {
-                if (ref.getFieldName() != null) {
-                    where.append(where.isEmpty() ? "" : ".").append(ref.getFieldName());
-                    value = value == null ? null : value.get(ref.getFieldName());
+            for (JacksonException.Reference ref : e.getPath()) {
+                if (ref.getPropertyName() != null) {
+                    where.append(where.isEmpty() ? "" : ".").append(ref.getPropertyName());
+                    value = value == null ? null : value.get(ref.getPropertyName());
                 } else {
                     where.append('[').append(ref.getIndex()).append(']');
                     value = value == null ? null : value.get(ref.getIndex());
