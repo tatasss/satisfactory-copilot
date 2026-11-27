@@ -68,6 +68,19 @@ class InfeasibleMappingTest {
     }
 
     @Test
+    void a_share_hit_by_floating_point_noise_is_not_lowered_by_one_point() {
+        // 0,29 × 100 = 28,999999999999996 en double : le pourcentage annoncé doit rester 29 %.
+        Plan plan = realPlan();
+        Plan scaled = new Plan(plan.recipes(), plan.targets(), plan.extraction(), plan.surplus(),
+                plan.sinkPointsPerMinute(), plan.power(), plan.machines(), plan.graph(), plan.objectives(), 0.29,
+                plan.bottlenecks());
+        Infeasible infeasible = new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(), "",
+                0.29, Optional.of(scaled), List.of());
+
+        assertThat(PlanMapper.toInfeasible(catalog, infeasible).detail()).isEqualTo("Objectif atteignable à 29 %.");
+    }
+
+    @Test
     void an_item_locked_by_the_progression_is_named_as_such() {
         // Le plastique a une recette (milestone 5-1), mais le palier 4 ne la débloque pas.
         ItemId plastic = ItemId.of("Desc_Plastic_C");
@@ -75,6 +88,7 @@ class InfeasibleMappingTest {
                 "", 0, Optional.empty(), List.of());
 
         assertThat(PlanMapper.toInfeasible(catalog, infeasible).detail()).isEqualTo(
-                "Objectif inatteignable : seules des recettes que la progression ne débloque pas produisent Plastique.");
+                "Objectif inatteignable : seules des recettes ni débloquées par le palier ni cochées parmi les alternatives"
+                        + " produisent Plastique.");
     }
 }

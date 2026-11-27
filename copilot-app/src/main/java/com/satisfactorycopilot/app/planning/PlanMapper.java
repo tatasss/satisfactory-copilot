@@ -99,8 +99,9 @@ public final class PlanMapper {
                 .collect(Collectors.joining(" ; "));
         String limits = bottlenecks.isEmpty() ? "" : " : " + bottlenecks;
         if (infeasible.lambda() > 0) {
-            // Arrondi vers le bas : le pourcentage annoncé est toujours atteignable.
-            long percent = (long) Math.floor(infeasible.lambda() * 100);
+            // Arrondi vers le bas : le pourcentage annoncé est toujours atteignable. La marge de 1e-9 absorbe le bruit
+            // du double (0,29 × 100 = 28,999999999999996 donnerait 28 %).
+            long percent = (long) Math.floor(infeasible.lambda() * 100 + 1e-9);
             String share = percent < 1 ? "moins de 1 %" : percent + " %";
             return "Objectif atteignable à " + share + limits + ".";
         }
@@ -121,7 +122,9 @@ public final class PlanMapper {
             parts.add("aucune recette ne produit " + names(catalog, sourceless));
         }
         if (!locked.isEmpty()) {
-            parts.add("seules des recettes que la progression ne débloque pas produisent " + names(catalog, locked));
+            // Recette verrouillée par le palier, ou alternative non cochée (D-17) : le message nomme les deux.
+            parts.add("seules des recettes ni débloquées par le palier ni cochées parmi les alternatives produisent "
+                    + names(catalog, locked));
         }
         return "Objectif inatteignable : " + String.join(" ; ", parts) + ".";
     }

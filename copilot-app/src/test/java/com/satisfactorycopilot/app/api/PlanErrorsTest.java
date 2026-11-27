@@ -108,6 +108,69 @@ class PlanErrorsTest {
         assertThat(problem.get("errors").isArray()).isTrue();
     }
 
+    /** Corps illisible sans champ fautif : le message dit pourquoi, au lieu d'un « JSON malformé » trompeur. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            corps absent      | ''                              | absent
+            corps null        | null                            | absent
+            tableau           | []                              | objet JSON
+            nombre            | 5                               | objet JSON
+            JSON tronqué      | '{"targets": ['                 | JSON malformé
+            """)
+    void an_unreadable_body_says_why(String rule, String body, String reason) throws Exception {
+        MvcTestResult result = post(body);
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        JsonNode problem = json(result);
+        assertThat(problem.get("type").asString()).isEqualTo("/problems/invalid-request");
+        assertThat(problem.get("title").asString()).isEqualTo("Requête invalide");
+        assertThat(problem.get("detail").asString()).contains(reason);
+    }
+
+    @Test
+    void a_number_too_long_to_read_is_reported_as_such() throws Exception {
+        JsonNode problem = json(post("{\"targets\": [" + target(HOR, "1".repeat(1500)) + "]}"));
+
+        assertThat(problem.get("type").asString()).isEqualTo("/problems/invalid-request");
+        assertThat(problem.get("detail").asString()).contains("limites");
+    }
+
+    @Test
+    void a_long_unknown_property_name_is_not_echoed_in_full() throws Exception {
+        String name = "x".repeat(300);
+        MvcTestResult result = post("{\"targets\": [" + target(HOR, "1") + "], \"" + name + "\": 1}");
+
+        JsonNode problem = json(result);
+        assertThat(problem.get("errors").get(0).get("field").asString()).hasSizeLessThanOrEqualTo(101).endsWith("…");
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(name);
+    }
+
+    /** Erreurs propres à Spring MVC : même contrat que les nôtres (D-22), type typé, titre et détail français. */
+    @Test
+    void spring_mvc_errors_are_french_typed_problem_details() throws Exception {
+        assertSpringProblem(mvc.get().uri("/api/plans").exchange(), HttpStatus.METHOD_NOT_ALLOWED,
+                "/problems/method-not-allowed", "Méthode non autorisée");
+        assertSpringProblem(mvc.post().uri("/api/plans").contentType(MediaType.TEXT_PLAIN).content("x").exchange(),
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE, "/problems/unsupported-media-type",
+                "Type de contenu non pris en charge");
+        assertSpringProblem(mvc.post().uri("/api/plans").contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_XML).content("{}").exchange(),
+                HttpStatus.NOT_ACCEPTABLE, "/problems/not-acceptable", "Format de réponse non disponible");
+        assertSpringProblem(mvc.get().uri("/api/nope").exchange(), HttpStatus.NOT_FOUND, "/problems/not-found",
+                "Ressource introuvable");
+    }
+
+    private static void assertSpringProblem(MvcTestResult result, HttpStatus status, String type, String title)
+            throws Exception {
+        assertThat(result).hasStatus(status);
+        JsonNode problem = json(result);
+        assertThat(problem.get("type").asString()).isEqualTo(type);
+        assertThat(problem.get("title").asString()).isEqualTo(title);
+        // Le détail est français, sans le message anglais de Spring.
+        assertThat(problem.get("detail").asString()).doesNotContain("not supported").doesNotContain("No static")
+                .doesNotContain("Acceptable");
+    }
+
     @Test
     void several_broken_rules_are_all_reported() throws Exception {
         JsonNode problem = json(post("{\"targets\": [" + target(HOR, "0") + ", " + target("null", "1") + "], \"tier\": 12}"));

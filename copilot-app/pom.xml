@@ -18,8 +18,6 @@
         <!-- D-25, relevé Maven Central du 2026-11-27. -->
         <spring-boot.version>4.2.0</spring-boot.version>
         <springdoc.version>3.2.1</springdoc.version>
-        <!-- Seul module autorisé à dépendre de Spring (règle pas-de-spring du POM racine). -->
-        <copilot.spring-autorise>true</copilot.spring-autorise>
     </properties>
 
     <dependencyManagement>
@@ -79,6 +77,17 @@
 
     <build>
         <plugins>
+            <!-- Seul module autorisé à dépendre de Spring : la règle pas-de-spring du POM racine n'y tourne pas. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>pas-de-spring</id>
+                        <phase>none</phase>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

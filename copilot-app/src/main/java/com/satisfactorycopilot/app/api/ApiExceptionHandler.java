@@ -12,11 +12,14 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.net.URI;
@@ -36,6 +39,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI UNKNOWN_REFERENCE = URI.create("/problems/unknown-reference");
     static final URI INFEASIBLE_PLAN = URI.create("/problems/infeasible-plan");
     static final URI INTERNAL_ERROR = URI.create("/problems/internal-error");
+
+    /** Longueur maximale d'un chemin de champ renvoyé au client. */
+    static final int MAX_FIELD = 100;
 
     @ExceptionHandler(InvalidPlanRequestException.class)
     ProblemDetail invalidRequest(InvalidPlanRequestException e) {
@@ -72,17 +78,72 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, INVALID_REQUEST, "Requête invalide",
                 "Le corps de la requête est illisible.");
         List<FieldErrorDto> errors = List.of();
-        if (e.getCause() instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
+        Throwable cause = e.getCause();
+        if (!(cause instanceof JacksonException jackson)) {
+            // Corps vide, ou JSON null que le convertisseur lit comme une absence.
+            problem.setDetail("Le corps de la requête est absent : un objet JSON est attendu.");
+        } else if (jackson instanceof StreamConstraintsException) {
+            // Testé avant StreamReadException : un nombre de 1 500 chiffres n'est pas un JSON malformé.
+            problem.setDetail("Le corps de la requête dépasse les limites de lecture du JSON"
+                    + " (nombre ou texte trop long, imbrication trop profonde).");
+        } else if (jackson instanceof StreamReadException) {
+            problem.setDetail("Le corps de la requête est illisible : JSON malformé.");
+        } else if (jackson.getPath().isEmpty()) {
+            problem.setDetail("Le corps de la requête doit être un objet JSON.");
+        } else {
             String message = jackson instanceof UnrecognizedPropertyException
                     ? "propriété inconnue"
                     : "valeur illisible ou de mauvais type";
-            errors = List.of(new FieldErrorDto(path(jackson.getPath()), message));
+            errors = List.of(new FieldErrorDto(capped(path(jackson.getPath())), message));
             problem.setDetail("Le corps de la requête est illisible : " + errors.getFirst().field() + " (" + message
                     + ").");
-        } else {
-            problem.setDetail("Le corps de la requête est illisible : JSON malformé.");
         }
         return ResponseEntity.badRequest().body(withErrors(problem, errors));
+    }
+
+    /**
+     * Erreurs levées par Spring MVC lui-même (404, 405, 406, 415…) : même contrat que les nôtres (D-22), type
+     * {@code /problems/<code>}, titre et détail français, sans le message anglais de Spring.
+     */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception e, Object body, HttpHeaders headers,
+                                                             HttpStatusCode status, WebRequest request) {
+        // Spring passe ici body = null et ne lit le ProblemDetail de l'ErrorResponse qu'ensuite : on le prend nous-mêmes.
+        if (body == null && e instanceof ErrorResponse response) {
+            body = response.getBody();
+        }
+        if (body instanceof ProblemDetail problem) {
+            SpringProblem known = SpringProblem.of(status);
+            problem.setType(URI.create("/problems/" + known.code()));
+            problem.setTitle(known.title());
+            problem.setDetail(known.detail());
+        }
+        return super.handleExceptionInternal(e, body, headers, status, request);
+    }
+
+    /** Traduction des statuts que Spring MVC produit seul. */
+    private record SpringProblem(String code, String title, String detail) {
+
+        static SpringProblem of(HttpStatusCode status) {
+            return switch (status.value()) {
+                case 404 -> new SpringProblem("not-found", "Ressource introuvable",
+                        "Aucune ressource à cette adresse.");
+                case 405 -> new SpringProblem("method-not-allowed", "Méthode non autorisée",
+                        "Cette méthode HTTP n'est pas prise en charge à cette adresse (voir l'en-tête Allow).");
+                case 406 -> new SpringProblem("not-acceptable", "Format de réponse non disponible",
+                        "Les réponses sont en application/json, ou application/problem+json pour les erreurs.");
+                case 415 -> new SpringProblem("unsupported-media-type", "Type de contenu non pris en charge",
+                        "Le corps de la requête doit être envoyé en application/json.");
+                default -> status.is5xxServerError()
+                        ? new SpringProblem("internal-error", "Erreur interne", "Une erreur interne est survenue.")
+                        : new SpringProblem("request-error", "Requête refusée", "La requête n'a pas pu être traitée.");
+            };
+        }
+    }
+
+    /** Un nom de propriété inconnue vient du client : il n'est pas renvoyé au-delà de {@link #MAX_FIELD} caractères. */
+    static String capped(String field) {
+        return field.length() <= MAX_FIELD ? field : field.substring(0, MAX_FIELD) + "…";
     }
 
     /** Toute autre anomalie, solveur compris : 500 sans trace ni message interne ; la pile est journalisée. */

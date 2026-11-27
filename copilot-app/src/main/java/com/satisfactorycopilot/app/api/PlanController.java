@@ -9,7 +9,6 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,16 +60,16 @@ public class PlanController {
     @ApiResponse(responseCode = "400", description = "Requête invalide (`/problems/invalid-request`) ou référence"
             + " inconnue (`/problems/unknown-reference`)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class),
+                    schema = @Schema(implementation = ProblemSchemas.InvalidRequestProblem.class),
                     examples = @ExampleObject(name = "débit nul", value = EXAMPLE_400)))
     @ApiResponse(responseCode = "422", description = "Objectif impossible (`/problems/infeasible-plan`) : `scale`"
             + " donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class),
+                    schema = @Schema(implementation = ProblemSchemas.InfeasibleProblem.class),
                     examples = @ExampleObject(name = "surplus interdit", value = EXAMPLE_422)))
     @ApiResponse(responseCode = "500", description = "Erreur interne (`/problems/internal-error`), sans détail",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+                    schema = @Schema(implementation = ProblemSchemas.InternalErrorProblem.class)))
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public PlanResponse plan(@RequestBody PlanRequestDto request) {
         return planningService.plan(request);

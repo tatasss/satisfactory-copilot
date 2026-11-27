@@ -33,8 +33,6 @@
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
         <ojalgo.version>58.0.0</ojalgo.version>
-        <!-- D-26 : Spring est interdit partout sauf dans copilot-app, qui seul passe cette propriété à true. -->
-        <copilot.spring-autorise>false</copilot.spring-autorise>
     </properties>
 
     <dependencyManagement>
@@ -151,13 +149,15 @@
                         <goals>
                             <goal>enforce</goal>
                         </goals>
+                        <!-- D-26 : Spring est interdit partout sauf dans copilot-app, qui désactive cette exécution
+                             (phase none) dans son propre POM. Pas de propriété : -D sur la ligne de commande ne doit
+                             pas pouvoir lever l'interdiction. -->
                         <configuration>
-                            <skip>${copilot.spring-autorise}</skip>
                             <rules>
                                 <bannedDependencies>
                                     <excludes>
-                                        <exclude>org.springframework</exclude>
-                                        <exclude>org.springframework.boot</exclude>
+                                        <!-- Tous les groupIds de Spring : boot, data, security… -->
+                                        <exclude>org.springframework*</exclude>
                                     </excludes>
                                     <message>Le domaine, le solveur et copilot-gamedata ne dépendent jamais de Spring (D-26).</message>
                                 </bannedDependencies>

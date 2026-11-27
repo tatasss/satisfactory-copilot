@@ -13,6 +13,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -90,6 +93,29 @@ class CopilotApplicationTest {
     }
 
     @Test
+    void the_openapi_error_schemas_carry_the_problem_extensions() throws Exception {
+        JsonNode spec = JsonMapper.shared().readTree(send(request("/v3/api-docs")).body());
+        JsonNode schemas = spec.get("components").get("schemas");
+        JsonNode responses = spec.get("paths").get("/api/plans").get("post").get("responses");
+
+        assertThat(ref(responses, "400")).isEqualTo("#/components/schemas/InvalidRequestProblem");
+        assertThat(ref(responses, "422")).isEqualTo("#/components/schemas/InfeasibleProblem");
+        assertThat(ref(responses, "500")).isEqualTo("#/components/schemas/InternalErrorProblem");
+        assertThat(schemas.get("InvalidRequestProblem").get("properties").has("errors")).isTrue();
+        assertThat(schemas.get("InfeasibleProblem").get("properties").propertyNames())
+                .contains("type", "title", "status", "detail", "instance", "reason", "scale", "bottlenecks",
+                        "unreachableTargets", "missingSources", "partialPlan")
+                .doesNotContain("properties");
+        assertThat(ref(spec.get("paths").get("/api/items").get("get").get("responses"), "500"))
+                .isEqualTo("#/components/schemas/InternalErrorProblem");
+    }
+
+    private static String ref(JsonNode responses, String status) {
+        return responses.get(status).get("content").get("application/problem+json").get("schema").get("$ref")
+                .asString();
+    }
+
+    @Test
     void serves_the_swagger_ui() throws Exception {
         HttpResponse<String> response = http.send(request("/swagger-ui.html").build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -105,6 +131,22 @@ class CopilotApplicationTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:4200");
         assertThat(response.headers().firstValue("Access-Control-Allow-Credentials")).isEmpty();
+    }
+
+    @Test
+    void error_responses_keep_the_cors_headers_so_the_front_can_read_them() throws Exception {
+        // 422 levé par notre gestionnaire, 415 levé par Spring avant même le choix du contrôleur.
+        HttpResponse<String> infeasible = send(request("/api/plans").header("Origin", "http://localhost:4200")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"targets\": [{\"itemId\": \"Desc_Rubber_C\", \"ratePerMinute\": 1}]}")));
+        HttpResponse<String> unsupported = send(request("/api/plans").header("Origin", "http://localhost:4200")
+                .header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString("x")));
+
+        assertThat(infeasible.statusCode()).isEqualTo(422);
+        assertThat(infeasible.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:4200");
+        assertThat(unsupported.statusCode()).isEqualTo(415);
+        assertThat(unsupported.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:4200");
     }
 
     @Test
