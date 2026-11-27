@@ -356,6 +356,16 @@ Tests prévus (TDD) :
 Documentation : `CONTEXT.md` (point ouvert déplacé vers les points clos), `CLAUDE.md` (paragraphe « Scale λ »), Javadoc de
 `scaled` et de `LpModel.maxScale`.
 
+Résultat : cas TurboFuel → `Infeasible` au λ et au goulot du mode maximiser ; `./mvnw verify` avec données réelles,
+391 tests verts ; 8 000 demandes aléatoires réelles sur le vrai code, 0 exception.
+
+Revue (Dylan Dog) : fusionnable. `Variable.upper(null)` d'ojAlgo 58 supprime bien la borne (sources lues) ; le test réel
+échoue sans la reprise. Fait : sentinelle dans le test réel (le LP borné doit rester UNBOUNDED), pour qu'une mise à jour
+d'ojAlgo qui supprime le faux UNBOUNDED le signale au lieu de laisser le test passer sans rien couvrir. Notés sans
+correction : le mutant « `usableScale` non appelé » survit (λ ≥ 1 après la reprise n'est pas constructible) ; le câblage
+de la reprise dans `scaled` (choix du modèle repris pour les goulots) n'est couvert que par le test réel conditionné,
+comme `descend` en T7.
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

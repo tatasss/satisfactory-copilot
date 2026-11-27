@@ -186,6 +186,12 @@ class RealGameSolverTest {
         PlanRequest request = PlanRequest.of(targets, new Progression(unlocked), MapMaxima.load())
                 .withCriteria(Criterion.POWER).withPowerBasis(PowerBasis.MAX).withFreezeTolerance(0.01);
         Plan maximised = (Plan) new ProductionPlanner().plan(catalog, request.withMode(PlanMode.MAXIMISE));
+        // Sentinelle (revue de T8) : le faux UNBOUNDED d'ojAlgo 58 est bien là, donc la reprise est exercée. Si une
+        // mise à jour d'ojAlgo le supprime, ce test le signale au lieu de passer sans plus rien couvrir.
+        LpModel capped = LpModel.maxScale(catalog, request, catalog.availableRecipes(request.progression()),
+                catalog.freeSources(), catalog.freeSources().stream().map(com.satisfactorycopilot.domain.Item::id)
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertThat(capped.maximiseScale().getState()).isEqualTo(org.ojalgo.optimisation.Optimisation.State.UNBOUNDED);
 
         PlanResult result = new ProductionPlanner().plan(catalog, request);
 
