@@ -25,7 +25,10 @@
 
         <junit.version>5.13.4</junit.version>
         <assertj.version>3.27.3</assertj.version>
-        <jackson.version>2.19.2</jackson.version>
+        <!-- D-25 : un seul Jackson dans le projet, Jackson 3 (tools.jackson). Version alignée sur celle que gère
+             le BOM Spring Boot utilisé par copilot-app ; elle monte avec lui. -->
+        <jackson.version>3.1.8</jackson.version>
+        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
         <ojalgo.version>58.0.0</ojalgo.version>
     </properties>
@@ -55,9 +58,11 @@
                 <scope>import</scope>
             </dependency>
             <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
+                <groupId>tools.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>org.assertj</groupId>
@@ -96,5 +101,33 @@
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <!-- D-25 : Jackson 2 est interdit, dépendances transitives comprises. Les annotations
+                 com.fasterxml.jackson.annotation restent autorisées : c'est l'artefact partagé de Jackson 3. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven-enforcer-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>un-seul-jackson</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>com.fasterxml.jackson.core:jackson-databind</exclude>
+                                        <exclude>com.fasterxml.jackson.core:jackson-core</exclude>
+                                    </excludes>
+                                    <message>Jackson 2 est interdit (D-25) : utiliser Jackson 3 (tools.jackson).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

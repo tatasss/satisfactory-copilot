@@ -2,7 +2,7 @@ package com.satisfactorycopilot.gamedata;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Nom affiché d'une classe dans un fichier localisé (ex. fr.json).

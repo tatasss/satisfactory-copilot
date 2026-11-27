@@ -58,7 +58,7 @@ Hexagonal split, enforced by the module boundaries:
   - `Recipe` computes only its intrinsic rates at 100% clock speed. Machine counts, overclocking and recipe choice belong to the future solver, not the domain.
   - Ids (`ItemId`, `MachineId`, `RecipeId`) are the game's language-independent class names, e.g. `Desc_Plastic_C`.
 
-- **`copilot-gamedata`**: the adapter (Jackson). `DocsCatalogLoader` turns the game's `Docs/*.json` into a `GameCatalog`. **All knowledge of the game file format stays in this module**:
+- **`copilot-gamedata`**: the adapter (Jackson 3, `tools.jackson`; Jackson 2 is banned in every module by the `maven-enforcer` rule `un-seul-jackson`, D-25; the `com.fasterxml.jackson.annotation` annotations stay, they are the artifact Jackson 3 shares). `DocsCatalogLoader` turns the game's `Docs/*.json` into a `GameCatalog`. **All knowledge of the game file format stays in this module**:
   - The files are UTF-16 LE with a BOM. `DocsFile.decode` also accepts UTF-8. Files are grouped by `NativeClass`, which is shortened to e.g. `FGRecipe`.
   - Fluids are stored in liters in the files and divided by 1000 to get m³.
   - Production machines are the `FGBuildableManufacturer` and `FGBuildableManufacturerVariablePower` classes. The water extractor (`FGBuildableWaterPump`, see "Synthetic water") is the only other `Machine`; it never appears in `mProducedIn`. `mProducedIn` is a **closed world**. Each name must be one of these machines or one of the known manual buildings in `NON_AUTOMATED_BUILDINGS` (workbenches, build gun); any other name is an error. A recipe made only in manual buildings is dropped. A recipe that lists two different machines is an error.
