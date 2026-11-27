@@ -45,3 +45,5 @@ Thumbs.db
 
 # Client HTTP généré depuis copilot-app/openapi.json (D-29) : npm run gen:api
 /src/app/api/generated/
+# Journaux d’échec de openapi-ts
+openapi-ts-error-*.log

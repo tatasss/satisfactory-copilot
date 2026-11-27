@@ -1,36 +1,57 @@
 # copilot-web
 
-Client Angular de Satisfactory Copilot. Il consomme l'API REST de [copilot-app](../copilot-app/CLAUDE.md). Les règles générales (workflow, Git, coût, langue) sont dans le [CLAUDE.md racine](../CLAUDE.md).
+Client Angular de Satisfactory Copilot (D-28 à D-37). Il consomme l'API REST de [copilot-app](../copilot-app/CLAUDE.md). Les règles générales (workflow, Git, coût, langue) sont dans le [CLAUDE.md racine](../CLAUDE.md). Dossier npm à la racine du repo, **pas un module Maven**.
 
-Ce fichier est un socle : il sera complété quand la spec du front sera validée.
+## Commandes (dans `copilot-web/`)
 
-## Outillage
+```bash
+npm start                    # ng serve sur :4200, /api proxifié vers http://localhost:8080 (proxy.conf.json)
+npm test -- --watch=false    # Vitest
+npm run lint                 # angular-eslint
+npm run build
+npm run gen:api              # régénère le client ; lancé d'office avant start, build, test et lint
+```
 
-- Dernière version stable d'Angular au moment du `ng new`, avec la CLI Angular et npm.
-- Préférer les outils du MCP `angular-cli` aux commandes shell équivalentes. Avant d'écrire du code, charger les bonnes pratiques de la version installée (`get_best_practices`) et vérifier une API douteuse avec `search_documentation`.
-- Commandes : `ng serve` (sur `:4200`), `ng test`, `ng build`. Comme pour Maven, lancer les tests et le build en mode silencieux et ne montrer que les erreurs.
-- `copilot-web` n'est pas branché dans le build Maven pour l'instant (point ouvert).
+Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md) (`SATISFACTORY_DOCS_DIR` requis). Lancer tests et build en silencieux, ne montrer que les erreurs.
+
+- Préférer les outils du MCP `angular-cli`. Avant d'écrire du code, charger `get_best_practices` et vérifier une API douteuse avec `search_documentation`.
+- `vite` est épinglé sur la version de `@angular/build` : vitest partage ainsi son binaire natif rolldown (une version trop récente est bloquée par Smart App Control sur ce poste).
+
+## Client HTTP généré (D-28, D-29)
+
+- `src/app/api/generated/` est **généré** par `@hey-api/openapi-ts` (version épinglée) depuis `../copilot-app/openapi.json`, jamais commité, jamais édité, exclu du lint.
+- **Aucun type d'API écrit à la main** : importer les types depuis `api/generated`.
+- Le contrat appartient à `copilot-app` : un changement d'API se fait là-bas, puis `OpenApiContractTest -Dopenapi.write=true` régénère le fichier, puis `npm run gen:api` ici.
+- Les `httpResource` générés n'envoient rien tant que leur fonction d'options renvoie `undefined` : passer `() => ({})` pour une lecture sans paramètre.
+- `provideApi()` (`api/api.config.ts`) branche le client sur le `HttpClient` d'Angular ; l'URL de base est relative.
 
 ## Angular
 
-- Composants standalone uniquement, jamais de `NgModule`.
-- `changeDetection: ChangeDetectionStrategy.OnPush` sur chaque composant, application zoneless.
-- État en signals : `signal`, `computed`, `linkedSignal`, `input()`, `output()`, `model()`. Pas de `@Input` / `@Output` décorés, pas de `BehaviorSubject` pour l'état local.
-- Templates en control flow natif (`@if`, `@for` avec `track`, `@switch`, `@defer`), jamais `*ngIf` / `*ngFor`.
-- Injection avec `inject()`, pas par le constructeur.
-- Formulaires typés.
-- Pas de logique métier dans les templates : la déplacer dans des `computed` ou des services.
-- Accessibilité : contrôles natifs, libellés explicites, navigation au clavier.
+- Composants standalone ; ne pas écrire `standalone: true` ni `changeDetection: OnPush` (défauts en v22) ; application zoneless.
+- **Un dossier par composant, trois fichiers séparés `.ts` / `.html` / `.scss`** (`templateUrl`, `styleUrl`), jamais de template ni de style inline. Choix du projet, contre la préférence du guide Angular.
+- Nommage v20+ : `objective-panel.ts`, classe `ObjectivePanel`, sans suffixe `.component`.
+- Dossiers par fonctionnalité (D-31) : `api/`, `shell/`, `planner/` (chargé en lazy), `shared/`. Pas de `core/`, `models/` ni `features/`.
+- État en signals (D-30) : le service d'écran `PlannerState` ; `signal`, `computed`, `linkedSignal`, `input()`, `output()`, `model()`. Pas de store, pas de `BehaviorSubject`.
+- Services : `@Service()` plutôt que `@Injectable({providedIn: 'root'})` ; `inject()`, jamais le constructeur.
+- Formulaires : Signal Forms (`@angular/forms/signals`, D-32). `[formField]` fonctionne avec les contrôles Material (switch, chips).
+- Control flow natif (`@if`, `@for` avec `track`, `@switch`), bindings `class` et `style` (ni `ngClass` ni `ngStyle`), pas de `CommonModule`.
+- Pas de logique métier ni de calcul coûteux dans les templates : `computed`, pipes purs ou fonctions de `shared/format/`.
+- Accessibilité : AXE et WCAG AA, libellés explicites, clavier, `role="alert"` sur les bandeaux.
 
-## Accès à l'API
+## Style (D-33)
 
-- Tous les appels HTTP passent par des services dédiés (`httpResource` pour les lectures, `HttpClient` pour `POST /api/plans`). Les composants ne construisent jamais d'URL.
-- URL de base configurable. En dev, le back-end tourne sur `http://localhost:8080`, et le CORS de `copilot-app` autorise déjà `http://localhost:4200`.
-- Les types TypeScript reflètent les DTO du contrat OpenAPI de `copilot-app` (Swagger UI sur `/swagger-ui.html`), jamais le domaine Java. Un changement de DTO côté `copilot-app` se répercute ici.
-- Les erreurs sont des `ProblemDetail` : `type` `/problems/<code>`, `errors [{field, message}]` en 400, plan infaisable en 422, 500 sans détail. Le `detail` est déjà en français, on l'affiche tel quel. Les erreurs de champ s'affichent sur le champ concerné.
+- Thème prêt à l'emploi `@angular/material/prebuilt-themes/cyan-orange.css` (sombre), sans thème SCSS sur mesure.
+- Couleurs : **seulement les jetons `--mat-sys-*`**, jamais une couleur en dur. Nombres en `var(--app-font-mono)` (Roboto Mono).
 
-## Code et tests
+## Erreurs (D-36)
 
-- TypeScript en mode `strict`, pas de `any`.
-- Commentaires et textes de l'interface en français.
-- Tests avec le runner par défaut de la CLI (Vitest). Leurs noms décrivent le comportement attendu. Les tests de services simulent HTTP avec `provideHttpClientTesting`, jamais un vrai back-end.
+ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les champs ; 400 `unknown-reference` → bandeau ; 422 → bandeau, et plan partiel affiché comme un plan s'il existe ; 500 ou réseau → « Le serveur ne répond pas. » et « Réessayer ». Le `detail` est déjà en français : on l'affiche tel quel.
+
+## Tests
+
+- Vitest + TestBed ; harnesses d'Angular Material pour piloter les contrôles ; `provideHttpClientTesting` pour HTTP, jamais un vrai back-end. Noms des tests en français, qui décrivent le comportement.
+- TypeScript `strict` et `strictTemplates`, pas de `any`.
+
+## CI (D-37)
+
+`.github/workflows/web.yml` (Node 24 : `npm ci`, lint, test, build), déclenché par `copilot-web/**` et `copilot-app/openapi.json` ; `maven.yml` ignore `copilot-web/**`. Les deux étant filtrés par chemins, **aucun ne doit être un check obligatoire** de la protection de branche : une PR qui ne les déclenche pas resterait bloquée.

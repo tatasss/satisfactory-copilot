@@ -11,8 +11,11 @@ name: Java CI with Maven
 on:
   push:
     branches: [ "master" ]
+    # D-37 : le client Angular a sa propre CI (web.yml).
+    paths-ignore: [ "copilot-web/**" ]
   pull_request:
     branches: [ "master" ]
+    paths-ignore: [ "copilot-web/**" ]
 
 jobs:
   build:
