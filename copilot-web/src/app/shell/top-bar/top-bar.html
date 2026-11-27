@@ -1,0 +1,11 @@
+<header class="top-bar">
+  <mat-icon class="logo" aria-hidden="true">factory</mat-icon>
+  <div class="titles">
+    <h1 class="name">Satisfactory Copilot</h1>
+    <p class="subtitle">Planificateur d’usine</p>
+  </div>
+  <span class="data-badge" [class.error]="failed()" role="status">
+    <mat-icon aria-hidden="true">{{ failed() ? 'error' : 'database' }}</mat-icon>
+    <span class="badge-text">{{ badge() }}</span>
+  </span>
+</header>

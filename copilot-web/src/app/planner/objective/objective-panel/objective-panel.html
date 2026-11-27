@@ -1,0 +1,59 @@
+<form class="panel" novalidate (submit)="onSubmit($event)">
+  <h2 class="title">Objectif</h2>
+
+  @if (state.catalogFailed()) {
+    <app-problem-banner
+      message="Les données du jeu sont indisponibles."
+      [retryable]="true"
+      (retry)="state.retryCatalog()"
+    />
+  }
+
+  <mat-form-field class="item-field">
+    <mat-label>Item à produire</mat-label>
+    <input matInput class="item-input" [formField]="objective.itemName" [matAutocomplete]="itemAuto" />
+    <mat-icon matSuffix aria-hidden="true">arrow_drop_down</mat-icon>
+    <mat-autocomplete #itemAuto="matAutocomplete">
+      @for (item of itemOptions(); track item.id) {
+        <mat-option [value]="item.name">{{ item.name }}</mat-option>
+      }
+    </mat-autocomplete>
+    @if (objective.itemName().errors()[0]; as error) {
+      <mat-error>{{ error.message }}</mat-error>
+    }
+  </mat-form-field>
+
+  <mat-form-field class="rate-field">
+    <mat-label>Débit voulu</mat-label>
+    <input matInput class="rate-input" type="number" inputmode="decimal" [formField]="objective.rate" />
+    <span matTextSuffix class="rate-unit">{{ unit() }}</span>
+    @if (objective.rate().errors()[0]; as error) {
+      <mat-error>{{ error.message }}</mat-error>
+    }
+  </mat-form-field>
+
+  <hr class="divider" />
+
+  <app-alternate-recipes
+    [enabled]="objective.alternatesEnabled"
+    [selected]="objective.alternateIds"
+    [alternates]="alternates()"
+    [relevantItemIds]="relevantItemIds()"
+    [serverError]="alternatesServerError()"
+  />
+
+  <hr class="divider" />
+
+  <div class="limited-resources" aria-disabled="true">
+    <span>Ressources limitées</span>
+    <span class="soon">Bientôt</span>
+  </div>
+
+  <div class="actions">
+    <button mat-button type="button" (click)="reset()">Réinitialiser</button>
+    <button mat-flat-button type="submit" class="calculate">
+      <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+      {{ state.isCalculating() ? 'Calcul…' : 'Calculer le plan' }}
+    </button>
+  </div>
+</form>

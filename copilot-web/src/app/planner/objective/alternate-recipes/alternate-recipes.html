@@ -1,0 +1,39 @@
+<div class="header">
+  <div>
+    <h3 class="title" id="alternates-title">Recettes alternatives</h3>
+    <p class="count">{{ alternates().length }} débloquables via les disques durs</p>
+  </div>
+  <mat-slide-toggle [formField]="enabled()" aria-labelledby="alternates-title" />
+</div>
+
+<mat-chip-listbox
+  class="chips"
+  multiple
+  aria-label="Recettes alternatives proposées"
+  [formField]="selected()"
+>
+  @for (recipe of proposed(); track recipe.id) {
+    <mat-chip-option [value]="recipe.id">{{ recipe.name }}</mat-chip-option>
+  }
+</mat-chip-listbox>
+
+<mat-form-field class="add-field" subscriptSizing="dynamic">
+  <mat-label>Ajouter une alternative</mat-label>
+  <input
+    matInput
+    class="add-input"
+    [value]="query()"
+    [disabled]="!enabled()().value()"
+    [matAutocomplete]="addAuto"
+    (input)="onQuery($event)"
+  />
+  <mat-autocomplete #addAuto="matAutocomplete" (optionSelected)="add($event)">
+    @for (recipe of addable(); track recipe.id) {
+      <mat-option [value]="recipe.id">{{ recipe.name }}</mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>
+
+@if (serverError(); as error) {
+  <p class="alternates-error" role="alert">{{ error }}</p>
+}

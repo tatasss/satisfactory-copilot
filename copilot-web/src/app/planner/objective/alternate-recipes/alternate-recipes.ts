@@ -1,0 +1,70 @@
+import { Component, computed, input, signal } from '@angular/core';
+import { FieldTree, FormField } from '@angular/forms/signals';
+import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
+import { MatChipListbox, MatChipOption } from '@angular/material/chips';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
+import { MatOption } from '@angular/material/core';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
+
+import type { AlternateRecipeDto } from '../../../api/generated';
+import { filterByName } from '../../../shared/format/search';
+
+/**
+ * Switch et chips des recettes alternatives (D-34). Le switch active les alternatives ; désactivé, les chips restent
+ * visibles mais grisées et la sélection est gardée. Les chips proposées sont les alternatives dont le produit
+ * principal est l'objectif ou un item du dernier plan, plus celles déjà cochées ; le champ ajoute les autres.
+ */
+@Component({
+  selector: 'app-alternate-recipes',
+  imports: [
+    FormField,
+    MatAutocomplete,
+    MatAutocompleteTrigger,
+    MatChipListbox,
+    MatChipOption,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    MatOption,
+    MatSlideToggle,
+  ],
+  templateUrl: './alternate-recipes.html',
+  styleUrl: './alternate-recipes.scss',
+})
+export class AlternateRecipes {
+  readonly enabled = input.required<FieldTree<boolean>>();
+  readonly selected = input.required<FieldTree<string[]>>();
+  readonly alternates = input.required<AlternateRecipeDto[]>();
+  /** Objectif et items du dernier plan : leurs alternatives sont proposées en chips. */
+  readonly relevantItemIds = input.required<ReadonlySet<string>>();
+  readonly serverError = input<string | undefined>(undefined);
+
+  protected readonly query = signal('');
+
+  protected readonly proposed = computed(() => {
+    const relevant = this.relevantItemIds();
+    const selected = new Set(this.selected()().value());
+    return this.alternates().filter(recipe => {
+      const mainProduct = recipe.outputs[0]?.item.id;
+      return selected.has(recipe.id) || (mainProduct !== undefined && relevant.has(mainProduct));
+    });
+  });
+
+  protected readonly addable = computed(() => {
+    const proposed = new Set(this.proposed().map(recipe => recipe.id));
+    const others = this.alternates().filter(recipe => !proposed.has(recipe.id));
+    return filterByName(others, this.query());
+  });
+
+  protected add(event: MatAutocompleteSelectedEvent): void {
+    const id = event.option.value as string;
+    this.selected()().value.update(ids => (ids.includes(id) ? ids : [...ids, id]));
+    this.query.set('');
+    event.option.deselect();
+  }
+
+  protected onQuery(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
+}
