@@ -16,11 +16,15 @@ export function formatRate(ratePerMinute: number, form: ItemForm): string {
   return `${formatNumber(ratePerMinute)} ${form === 'SOLID' ? '/min' : 'm³/min'}`;
 }
 
-/** Puissance : « ≈ 438 MW » si elle est fixe, « 400 – 520 MW » pour une machine à puissance variable. */
-export function formatPower(power: PowerDto): string {
-  return power.min === power.max
-    ? `≈ ${formatNumber(power.min)} MW`
-    : `${formatNumber(power.min)} – ${formatNumber(power.max)} MW`;
+/**
+ * Puissance : « ≈ 438 MW » si elle est fixe, « 400 – 520 MW » pour une machine à puissance variable. Les lignes du
+ * tableau omettent le « ≈ » (`approximate = false`), comme la maquette ; les totaux le gardent.
+ */
+export function formatPower(power: PowerDto, approximate = true): string {
+  if (power.min !== power.max) {
+    return `${formatNumber(power.min)} – ${formatNumber(power.max)} MW`;
+  }
+  return `${approximate ? '≈ ' : ''}${formatNumber(power.min)} MW`;
 }
 
 /** Pourcentage avec une décimale au plus : 88,9 %. */

@@ -22,6 +22,7 @@ describe('formatage fr-FR', () => {
   it('écrit une puissance fixe avec ≈ et un intervalle avec un tiret', () => {
     expect(formatPower({ min: 438.04, max: 438.04 })).toBe('≈ 438,04 MW');
     expect(formatPower({ min: 400, max: 520.5 })).toBe('400 – 520,5 MW');
+    expect(formatPower({ min: 110, max: 110 }, false)).toBe('110 MW');
   });
 
   it('écrit un pourcentage avec une décimale au plus', () => {

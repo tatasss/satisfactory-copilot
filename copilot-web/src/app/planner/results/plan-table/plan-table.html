@@ -41,7 +41,7 @@
 
     <ng-container matColumnDef="power">
       <th mat-header-cell *matHeaderCellDef class="number">Puissance</th>
-      <td mat-cell *matCellDef="let step" class="number">{{ step.powerMW | power }}</td>
+      <td mat-cell *matCellDef="let step" class="number">{{ step.powerMW | power: false }}</td>
       <td mat-footer-cell *matFooterCellDef class="number">{{ plan().summary.powerMW.clocked | power }}</td>
     </ng-container>
 

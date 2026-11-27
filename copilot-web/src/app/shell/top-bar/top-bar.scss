@@ -53,13 +53,19 @@
   }
 }
 
+// Petit écran : le badge passe sous le titre, aligné sur le texte.
 @media (max-width: 599px) {
   .top-bar {
     flex-wrap: wrap;
     padding: 12px 16px;
   }
 
+  .titles {
+    flex-basis: calc(100% - 44px);
+  }
+
   .data-badge {
+    margin-left: 44px;
     white-space: normal;
   }
 }

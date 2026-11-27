@@ -21,8 +21,8 @@ export class RatePipe implements PipeTransform {
 
 @Pipe({ name: 'power' })
 export class PowerPipe implements PipeTransform {
-  transform(power: PowerDto): string {
-    return formatPower(power);
+  transform(power: PowerDto, approximate = true): string {
+    return formatPower(power, approximate);
   }
 }
 

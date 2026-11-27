@@ -108,9 +108,9 @@ describe('PlanView', () => {
     const footer = await (await table.getFooterRows())[0].getCellTextByIndex();
 
     expect(rows).toEqual([
-      ['Façonneuse', 'Ordinateur', '2', '100 %', '5 /min', '≈ 110 MW'],
-      ['Assembleuse', 'Circuit imprimé', '3', '88,9 %', '20 /min', '≈ 40 MW'],
-      ['Raffinerie', 'Plastique', '8', '100 %', '160 /min', '≈ 240 MW'],
+      ['Façonneuse', 'Ordinateur', '2', '100 %', '5 /min', '110 MW'],
+      ['Assembleuse', 'Circuit imprimé', '3', '88,9 %', '20 /min', '40 MW'],
+      ['Raffinerie', 'Plastique', '8', '100 %', '160 /min', '240 MW'],
     ]);
     expect(footer.map(cell => cell.replace(NO_BREAK_SPACES, ' '))).toEqual(['Total', '', '26', '', '', '≈ 438 MW']);
   });
