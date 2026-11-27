@@ -1,6 +1,7 @@
 package com.satisfactorycopilot.app.catalog;
 
 import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.gamedata.DocsCatalogLoader;
@@ -10,6 +11,7 @@ import com.satisfactorycopilot.gamedata.MapMaxima;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -32,6 +34,11 @@ public final class StartupCatalogSource implements CatalogSource {
     private final Locale locale;
 
     public StartupCatalogSource(GameDataProperties properties) {
+        this(properties, MapMaxima.load());
+    }
+
+    /** @param mapMaxima table des maxima ; les tests y passent une table incomplète */
+    StartupCatalogSource(GameDataProperties properties, Map<ItemId, Rate> mapMaxima) {
         Path docsDir = docsDir(properties.docsDir());
         Path structure = requireFile(docsDir.resolve(STRUCTURE_FILE), GameDataProperties.DOCS_DIR, DOCS_ACTION);
         Path localized = requireFile(docsDir.resolve(properties.locale() + ".json"), GameDataProperties.LOCALE,
@@ -47,8 +54,28 @@ public final class StartupCatalogSource implements CatalogSource {
                             + " prise en charge ; après une mise à jour du jeu, lancer RealGameDataTest.",
                     e);
         }
-        this.mapMaxima = MapMaxima.load();
+        requireMapMaxima(catalog, mapMaxima);
+        this.mapMaxima = mapMaxima;
         this.locale = Locale.forLanguageTag(properties.locale());
+    }
+
+    /**
+     * Le solveur exige un maximum de la carte pour chaque source libre (poids de rareté). Une source nouvelle après un
+     * patch du jeu ferait échouer chaque plan en 500 : on l'arrête au démarrage (revue Dylan Dog ; RealGameDataTest
+     * R-07 ne tourne qu'avec les vraies données).
+     */
+    private static void requireMapMaxima(GameCatalog catalog, Map<ItemId, Rate> mapMaxima) {
+        List<String> missing = catalog.freeSources().stream()
+                .map(Item::id)
+                .filter(id -> !mapMaxima.containsKey(id))
+                .map(ItemId::value)
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new CatalogUnavailableException(
+                    "Les sources libres " + missing + " du jeu n'ont pas de maximum de la carte dans map-maxima.json.",
+                    "Ajouter leur maximum à copilot-gamedata/src/main/resources/map-maxima.json (relevé du wiki,"
+                            + " toutes les ressources à 250 %), puis lancer RealGameDataTest.");
+        }
     }
 
     private static Path docsDir(String value) {

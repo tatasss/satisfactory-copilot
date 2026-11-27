@@ -64,9 +64,13 @@ class PlanErrorsTest {
             débit nul                   | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 0}]}                        | invalid-request   | targets[0].ratePerMinute | doit être > 0
             débit négatif               | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": -3}]}                       | invalid-request   | targets[0].ratePerMinute | doit être > 0
             débit sous le minimum       | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1e-7}]}                     | invalid-request   | targets[0].ratePerMinute | minimum de 1e-6 /min
+            débit au-delà du maximum    | {"targets": [{"itemId": "Desc_HeavyOilResidue_C", "ratePerMinute": 1e10}]}             | invalid-request   | targets[0].ratePerMinute | maximum de 1e9 /min
+            débit énorme fini           | {"targets": [{"itemId": "Desc_HeavyOilResidue_C", "ratePerMinute": 1e30}]}             | invalid-request   | targets[0].ratePerMinute | maximum de 1e9 /min
             débit infini                | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1e400}]}                    | invalid-request   | targets[0].ratePerMinute | fini
             débit pas un nombre         | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": "beaucoup"}]}               | invalid-request   | targets[0].ratePerMinute | type
             alternative nulle           | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": [null]} | invalid-request | alternateRecipeIds[0] | ne doit pas être nul
+            alternative vide            | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": [""]} | invalid-request | alternateRecipeIds[0] | obligatoire
+            alternative blanche         | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": ["  "]} | invalid-request | alternateRecipeIds[0] | obligatoire
             alternative en double       | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": ["Recipe_Alternate_Plastic_1_C", "Recipe_Alternate_Plastic_1_C"]} | invalid-request | alternateRecipeIds[1] | en double
             palier négatif              | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "tier": -1}            | invalid-request   | tier                     | entre 0 et 9
             palier trop haut            | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "tier": 10}            | invalid-request   | tier                     | entre 0 et 9
@@ -138,6 +142,16 @@ class PlanErrorsTest {
         assertThat(problem.has("partialPlan")).as("partialPlan présent, à null").isTrue();
         assertThat(problem.get("detail").asString())
                 .isEqualTo("Objectif inatteignable : aucun surplus de Résidus de pétrole lourd n'est permis.");
+    }
+
+    @Test
+    void the_largest_accepted_rate_is_answered_by_the_solver_not_by_a_500() throws Exception {
+        // 1e9 m³/min de résidus dépasse de loin le pétrole de la carte : plan partiel, jamais l'erreur interne due au
+        // garde-fou de débit du solveur (revue Dylan Dog).
+        MvcTestResult result = post("{\"targets\": [" + target(HOR, "1e9") + "]}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(json(result).get("reason").asString()).isEqualTo("LP_INFEASIBLE");
     }
 
     @Test

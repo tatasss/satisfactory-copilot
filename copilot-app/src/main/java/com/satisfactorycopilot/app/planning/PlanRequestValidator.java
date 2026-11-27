@@ -28,6 +28,14 @@ final class PlanRequestValidator {
     static final int MIN_TIER = 0;
     static final int MAX_TIER = 9;
 
+    /**
+     * Plus grand débit accepté par objectif, en unités/min. Au-delà, le garde-fou de débit du solveur
+     * ({@code ProductionPlanner.MAX_THROUGHPUT}, 1e9 /min) prend le plan pour non borné et lève une
+     * IllegalStateException, soit un 500 sur une requête du client (revue Dylan Dog). Aucune usine du jeu n'approche
+     * ce débit : la carte entière donne au plus 92 100 /min d'une ressource (minerai de fer, map-maxima.json).
+     */
+    static final double MAX_TARGET = 1e9;
+
     private PlanRequestValidator() {
     }
 
@@ -98,6 +106,8 @@ final class PlanRequestValidator {
             errors.add(new FieldErrorDto(field, "doit être > 0, reçu " + rate));
         } else if (rate < PlanRequest.MIN_TARGET) {
             errors.add(new FieldErrorDto(field, "inférieur au minimum de 1e-6 /min, reçu " + rate));
+        } else if (rate > MAX_TARGET) {
+            errors.add(new FieldErrorDto(field, "supérieur au maximum de 1e9 /min, reçu " + rate));
         }
     }
 
@@ -111,6 +121,9 @@ final class PlanRequestValidator {
             String id = alternates.get(i);
             if (id == null) {
                 errors.add(new FieldErrorDto(path, "ne doit pas être nul"));
+            } else if (id.isBlank()) {
+                // RecipeId refuse un id blanc : sans cette règle, l'IllegalArgumentException finirait en 500.
+                errors.add(new FieldErrorDto(path, "est obligatoire, reçu une chaîne vide"));
             } else if (!seen.add(id)) {
                 errors.add(new FieldErrorDto(path, "alternative en double : " + id));
             }

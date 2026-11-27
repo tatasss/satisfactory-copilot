@@ -16,9 +16,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class StartupCatalogSourceTest {
 
@@ -127,6 +129,17 @@ class StartupCatalogSourceTest {
 
         runner.withPropertyValues(GameDataProperties.DOCS_DIR + "=" + dir, GameDataProperties.LOCALE + "=../x")
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void a_free_source_without_map_maximum_fails_startup_instead_of_every_plan() {
+        FixtureDocs.copyTo(dir);
+        GameDataProperties properties = new GameDataProperties(dir.toString(), "fr");
+
+        // Après un patch du jeu, une nouvelle source libre absente de map-maxima.json : chaque plan serait un 500.
+        assertThatThrownBy(() -> new StartupCatalogSource(properties, Map.of()))
+                .isInstanceOf(CatalogUnavailableException.class)
+                .hasMessageContaining("Desc_LiquidOil_C").hasMessageContaining("map-maxima.json");
     }
 
     @Test
