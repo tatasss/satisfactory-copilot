@@ -1,0 +1,60 @@
+package com.satisfactorycopilot.app.api;
+
+import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
+import com.satisfactorycopilot.app.api.dto.InfeasibleDto.BottleneckDto;
+import com.satisfactorycopilot.app.api.dto.ItemDto;
+import com.satisfactorycopilot.app.api.dto.PlanResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.List;
+
+/**
+ * Schémas OpenAPI des erreurs, pour la documentation seulement (revue Opus) : {@code ProblemDetail} y apparaissait
+ * avec un champ {@code properties} fantôme, alors que ses extensions sont à plat dans le JSON réel. Ces records
+ * décrivent le JSON tel qu'{@link ApiExceptionHandler} l'écrit ; ils ne sont jamais instanciés.
+ */
+final class ProblemSchemas {
+
+    private ProblemSchemas() {
+    }
+
+    @Schema(name = "InvalidRequestProblem",
+            description = "400 : type /problems/invalid-request ou /problems/unknown-reference")
+    record InvalidRequestProblem(
+            @Schema(example = "/problems/invalid-request") String type,
+            @Schema(example = "Requête invalide") String title,
+            @Schema(example = "400") int status,
+            String detail,
+            @Schema(example = "/api/plans") String instance,
+            @Schema(description = "Champs fautifs, en chemin JSON ; vide si le corps est illisible dans son ensemble")
+            List<FieldErrorDto> errors) {
+    }
+
+    @Schema(name = "InfeasibleProblem", description = "422 : type /problems/infeasible-plan")
+    record InfeasibleProblem(
+            @Schema(example = "/problems/infeasible-plan") String type,
+            @Schema(example = "Plan impossible") String title,
+            @Schema(example = "422") int status,
+            @Schema(description = "Explication en français", example = "Objectif atteignable à 63 %.") String detail,
+            @Schema(example = "/api/plans") String instance,
+            @Schema(description = "UNREACHABLE : diagnostic avant le LP ; LP_INFEASIBLE : plafonds ou surplus interdits",
+                    allowableValues = {"UNREACHABLE", "LP_INFEASIBLE"})
+            String reason,
+            @Schema(description = "λ, plus grande fraction uniforme des objectifs atteignable ; 0 si rien n'est utilisable")
+            double scale,
+            List<BottleneckDto> bottlenecks,
+            @Schema(description = "Objectifs inatteignables (UNREACHABLE)") List<ItemDto> unreachableTargets,
+            @Schema(description = "Items sans source dont ils dépendent (UNREACHABLE)") List<ItemDto> missingSources,
+            @Schema(description = "Plan à λ × objectifs, au schéma de la réponse 200 ; null si λ = 0", nullable = true)
+            PlanResponse partialPlan) {
+    }
+
+    @Schema(name = "InternalErrorProblem", description = "500 : type /problems/internal-error, sans détail interne")
+    record InternalErrorProblem(
+            @Schema(example = "/problems/internal-error") String type,
+            @Schema(example = "Erreur interne") String title,
+            @Schema(example = "500") int status,
+            String detail,
+            String instance) {
+    }
+}

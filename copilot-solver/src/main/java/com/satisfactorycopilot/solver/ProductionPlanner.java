@@ -6,6 +6,7 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.RecipeId;
 import org.ojalgo.optimisation.Optimisation;
 import org.ojalgo.optimisation.Variable;
 
@@ -74,10 +75,10 @@ public final class ProductionPlanner {
     static final double MAX_THROUGHPUT = 1e9;
 
     public PlanResult plan(GameCatalog catalog, PlanRequest request) {
-        List<Recipe> recipes = catalog.availableRecipes(request.progression());
         List<Item> sources = catalog.freeSources();
         Set<ItemId> free = sources.stream().map(Item::id).collect(Collectors.toSet());
         validate(catalog, request, free);
+        List<Recipe> recipes = request.availableRecipes(catalog);
         Optional<Infeasible> unreachable = Reachability.check(catalog, recipes, free, request.targets());
         if (unreachable.isPresent()) {
             return unreachable.get();
@@ -438,6 +439,9 @@ public final class ProductionPlanner {
                 .forEach(id -> errors.add("cap on " + id + ", which is not a free source"));
         free.stream().filter(id -> !request.mapMaxima().containsKey(id)).sorted(Comparator.comparing(ItemId::value))
                 .forEach(id -> errors.add("free source " + id + " has no map maximum (its rarity weight is 1 / maximum)"));
+        request.excludedRecipes().stream().filter(id -> catalog.recipe(id).isEmpty())
+                .sorted(Comparator.comparing(RecipeId::value))
+                .forEach(id -> errors.add("unknown excluded recipe " + id));
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException("Invalid plan request: " + errors);
         }

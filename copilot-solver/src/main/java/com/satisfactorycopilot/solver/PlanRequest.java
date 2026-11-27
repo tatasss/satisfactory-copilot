@@ -1,5 +1,9 @@
 package com.satisfactorycopilot.solver;
 
+import java.util.Collection;
+import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
@@ -17,11 +21,13 @@ import java.util.Set;
  * la carte (poids de rareté et plafond par défaut d'une source libre, D-08b), surcharges de politique de surplus,
  * critères lexicographiques ordonnés (L-01), tolérance relative de leur figement (L-02, S3-6) et mode (D-14) : en mode
  * {@link PlanMode#MAXIMISE}, les cibles sont des proportions ; {@code powerBasis} dit ce que mesure le critère
- * {@link Criterion#POWER} (W-01).
+ * {@link Criterion#POWER} (W-01). {@code excludedRecipes} retire des recettes que la progression débloque : un
+ * schematic en débloque parfois plus que l'appelant ne veut en autoriser (API REST, D-17).
  */
 public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Map<ItemId, Rate> caps,
                           Map<ItemId, Rate> mapMaxima, Map<ItemId, SurplusPolicy> surplus,
-                          List<Criterion> criteria, double freezeTolerance, PlanMode mode, PowerBasis powerBasis) {
+                          List<Criterion> criteria, double freezeTolerance, PlanMode mode, PowerBasis powerBasis,
+                          Set<RecipeId> excludedRecipes) {
 
     /**
      * Plus petite cible acceptée, en unités/min : en deçà, elle se perdrait dans la tolérance du vérificateur
@@ -47,6 +53,7 @@ public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Ma
         criteria = List.copyOf(Objects.requireNonNull(criteria, "criteria"));
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(powerBasis, "powerBasis");
+        excludedRecipes = Set.copyOf(Objects.requireNonNull(excludedRecipes, "excludedRecipes"));
         targets.forEach((item, rate) -> require(rate.perMinute() >= MIN_TARGET, "target", item, rate));
         caps.forEach((item, rate) -> require(rate.perMinute() >= 0, "cap", item, rate));
         mapMaxima.forEach((item, rate) -> require(rate.perMinute() > 0, "map maximum", item, rate));
@@ -74,37 +81,58 @@ public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Ma
     public static PlanRequest of(Map<ItemId, Rate> targets, Progression progression, Map<ItemId, Rate> mapMaxima) {
         return new PlanRequest(targets, progression, Map.of(), mapMaxima, Map.of(),
                 List.of(Criterion.WEIGHTED_RESOURCES), DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED,
-                PowerBasis.AVERAGE);
+                PowerBasis.AVERAGE, Set.of());
     }
 
     public PlanRequest withCap(ItemId item, Rate cap) {
         Map<ItemId, Rate> next = new LinkedHashMap<>(caps);
         next.put(item, cap);
-        return new PlanRequest(targets, progression, next, mapMaxima, surplus, criteria, freezeTolerance, mode, powerBasis);
+        return new PlanRequest(targets, progression, next, mapMaxima, surplus, criteria, freezeTolerance, mode,
+                powerBasis, excludedRecipes);
     }
 
     public PlanRequest withSurplus(ItemId item, SurplusPolicy policy) {
         Map<ItemId, SurplusPolicy> next = new LinkedHashMap<>(surplus);
         next.put(item, policy);
-        return new PlanRequest(targets, progression, caps, mapMaxima, next, criteria, freezeTolerance, mode, powerBasis);
+        return new PlanRequest(targets, progression, caps, mapMaxima, next, criteria, freezeTolerance, mode,
+                powerBasis, excludedRecipes);
     }
 
     /** Critères dans l'ordre lexicographique : le premier est optimisé d'abord, puis figé (D-03). */
     public PlanRequest withCriteria(Criterion... ordered) {
         return new PlanRequest(targets, progression, caps, mapMaxima, surplus, List.of(ordered), freezeTolerance,
-                mode, powerBasis);
+                mode, powerBasis, excludedRecipes);
     }
 
     public PlanRequest withFreezeTolerance(double epsilon) {
-        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, epsilon, mode, powerBasis);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, epsilon, mode,
+                powerBasis, excludedRecipes);
     }
 
     public PlanRequest withPowerBasis(PowerBasis next) {
-        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, mode, next);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, mode,
+                next, excludedRecipes);
     }
 
     public PlanRequest withMode(PlanMode next) {
-        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, next, powerBasis);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, next,
+                powerBasis, excludedRecipes);
+    }
+
+    /**
+     * Même demande sans ces recettes, en plus de celles déjà exclues : un schematic débloque parfois plus que ce que
+     * l'appelant veut autoriser (alternatives choisies une à une par l'API, D-17).
+     */
+    public PlanRequest withoutRecipes(Collection<RecipeId> recipes) {
+        Set<RecipeId> next = new HashSet<>(excludedRecipes);
+        next.addAll(recipes);
+        return new PlanRequest(targets, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, mode,
+                powerBasis, next);
+    }
+
+    /** Recettes que le solveur peut utiliser : celles de la progression, moins les exclues, dans l'ordre du catalogue. */
+    public List<Recipe> availableRecipes(GameCatalog catalog) {
+        return catalog.availableRecipes(progression).stream().filter(r -> !excludedRecipes.contains(r.id())).toList();
     }
 
     /** Même demande en mode fixe, cibles multipliées par λ : la demande du plan à λ (D-13, D-14). */
@@ -112,7 +140,7 @@ public record PlanRequest(Map<ItemId, Rate> targets, Progression progression, Ma
         Map<ItemId, Rate> next = new LinkedHashMap<>();
         targets.forEach((item, rate) -> next.put(item, Rate.perMinute(rate.perMinute() * lambda)));
         return new PlanRequest(next, progression, caps, mapMaxima, surplus, criteria, freezeTolerance, PlanMode.FIXED,
-                powerBasis);
+                powerBasis, excludedRecipes);
     }
 
     /** Copie ordonnée ; une clé ou une valeur nulle serait lue plus loin comme une absence : refusée. */

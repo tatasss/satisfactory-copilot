@@ -1,0 +1,20 @@
+copilot:
+  game-data:
+    # D-24 : dossier CommunityResources/Docs du jeu (en-US.json + <locale>.json).
+    docs-dir: ${SATISFACTORY_DOCS_DIR:}
+    locale: fr
+  # D-27 : origines du front autorisées sur /api/**.
+  cors:
+    allowed-origins: http://localhost:4200
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+spring:
+  jackson:
+    deserialization:
+      # D-17 : une propriété inconnue est rejetée (400), dans l'esprit fail-loud du projet.
+      fail-on-unknown-properties: true
+      # Un palier décimal (9.5) est refusé au lieu d'être tronqué.
+      accept-float-as-int: false

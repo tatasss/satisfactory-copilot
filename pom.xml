@@ -17,6 +17,8 @@
         <module>copilot-gamedata</module>
         <!-- Solveur : programmation linéaire (ojAlgo) sur le domaine ; ne dépend pas de l'adaptateur. -->
         <module>copilot-solver</module>
+        <!-- Adaptateur entrant : API REST Spring Boot. Seul module qui dépend de Spring (D-26). -->
+        <module>copilot-app</module>
     </modules>
 
     <properties>
@@ -43,6 +45,17 @@
             <dependency>
                 <groupId>com.satisfactorycopilot</groupId>
                 <artifactId>copilot-gamedata</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-gamedata</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-solver</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -99,6 +112,11 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.3</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.2</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -122,6 +140,26 @@
                                         <exclude>com.fasterxml.jackson.core:jackson-core</exclude>
                                     </excludes>
                                     <message>Jackson 2 est interdit (D-25) : utiliser Jackson 3 (tools.jackson).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>pas-de-spring</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <!-- D-26 : Spring est interdit partout sauf dans copilot-app, qui désactive cette exécution
+                             (phase none) dans son propre POM. Pas de propriété : -D sur la ligne de commande ne doit
+                             pas pouvoir lever l'interdiction. -->
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <!-- Tous les groupIds de Spring : boot, data, security… -->
+                                        <exclude>org.springframework*</exclude>
+                                    </excludes>
+                                    <message>Le domaine, le solveur et copilot-gamedata ne dépendent jamais de Spring (D-26).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
