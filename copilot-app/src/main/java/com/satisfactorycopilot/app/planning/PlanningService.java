@@ -8,6 +8,7 @@ import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
+import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.SchematicId;
 import com.satisfactorycopilot.solver.Infeasible;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Traduit une demande HTTP en {@link PlanRequest}, appelle le solveur et traduit son résultat (D-26). */
 @Service
@@ -64,10 +66,22 @@ public class PlanningService {
             targets.put(ItemId.of(target.itemId()), Rate.perMinute(target.ratePerMinute()));
         }
         int tier = Objects.requireNonNullElse(dto.tier(), PlanRequestDto.DEFAULT_TIER);
-        Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, tier).unlocked());
+        Progression byTier = Progression.upToTier(catalog, tier);
+        // Recettes autorisées : celles du palier, plus exactement les alternatives cochées (D-17, « une à une »).
+        Set<RecipeId> allowed = catalog.availableRecipes(byTier).stream().map(Recipe::id)
+                .collect(Collectors.toCollection(HashSet::new));
+        Set<SchematicId> unlocked = new HashSet<>(byTier.unlocked());
         for (String alternate : Objects.requireNonNullElse(dto.alternateRecipeIds(), List.<String>of())) {
-            unlocked.addAll(catalog.recipe(RecipeId.of(alternate)).orElseThrow().unlockedBy());
+            Recipe recipe = catalog.recipe(RecipeId.of(alternate)).orElseThrow();
+            allowed.add(recipe.id());
+            unlocked.addAll(recipe.unlockedBy());
         }
-        return PlanRequest.of(targets, new Progression(unlocked), catalogSource.mapMaxima());
+        // Les schematics d'une alternative en débloquent souvent d'autres (schematic CUSTOM du charbon de bois →
+        // biocharbon, disque dur à deux recettes) : retirées, sinon le plan utiliserait une recette non cochée.
+        Progression progression = new Progression(unlocked);
+        Set<RecipeId> excluded = catalog.availableRecipes(progression).stream().map(Recipe::id)
+                .filter(id -> !allowed.contains(id))
+                .collect(Collectors.toSet());
+        return PlanRequest.of(targets, progression, catalogSource.mapMaxima()).withoutRecipes(excluded);
     }
 }

@@ -52,7 +52,7 @@ class PlanRequestTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new PlanRequest(PLATES, Progression.of(), Map.of(), maxima("Ore", 100), nullPolicy,
                         List.of(Criterion.WEIGHTED_RESOURCES), PlanRequest.DEFAULT_FREEZE_TOLERANCE, PlanMode.FIXED,
-                        PowerBasis.AVERAGE))
+                        PowerBasis.AVERAGE, java.util.Set.of()))
                 .withMessageContaining("Desc_Ingot_C");
     }
 

@@ -102,7 +102,7 @@ public final class PlanVerifier {
     /** Violations du plan, vide s'il est correct. */
     public static List<String> verify(GameCatalog catalog, PlanRequest request, Plan plan) {
         List<String> violations = new ArrayList<>();
-        Set<RecipeId> available = catalog.availableRecipes(request.progression()).stream().map(Recipe::id)
+        Set<RecipeId> available = request.availableRecipes(catalog).stream().map(Recipe::id)
                 .collect(Collectors.toSet());
         Set<ItemId> free = catalog.freeSources().stream().map(Item::id).collect(Collectors.toSet());
 

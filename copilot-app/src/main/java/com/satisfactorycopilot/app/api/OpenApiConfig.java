@@ -17,6 +17,7 @@ public class OpenApiConfig {
             - Noms : dans la langue configurée côté serveur (`copilot.game-data.locale`).
             - Nombres bruts, sans arrondi d'affichage : le front formate.
             - Erreurs en `application/problem+json` (RFC 9457), `type` = `/problems/<code>`.
+            - Limite v1 : les recherches du MAM ne sont jamais débloquées ; un item qui en dépend répond 422.
             """;
 
     @Bean

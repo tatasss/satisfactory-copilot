@@ -34,7 +34,7 @@ class PlanningServiceTest {
     }
 
     private List<RecipeId> available(PlanRequest request) {
-        return catalog.availableRecipes(request.progression()).stream().map(Recipe::id).toList();
+        return request.availableRecipes(catalog).stream().map(Recipe::id).toList();
     }
 
     @Test
