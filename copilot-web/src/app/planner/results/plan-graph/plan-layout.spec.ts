@@ -200,6 +200,33 @@ describe('layoutPlan', () => {
     expect(layoutPlan(plan, 'horizontal').edges[0].label).toBe('Desc_Mystere_C · 3 /min');
   });
 
+  it('donne une taille nulle, et finie, à un plan sans nœud', () => {
+    const graph = layoutPlan({ ...COMPUTER_PLAN, steps: [], rawResources: [], byProducts: [], edges: [] }, 'horizontal');
+
+    expect(graph).toMatchObject({ width: 0, height: 0 });
+  });
+
+  it('mesure le graphe par la boîte englobante de ses nœuds', () => {
+    const graph = layoutPlan(COMPUTER_PLAN, 'horizontal');
+
+    expect(graph.width).toBe(Math.max(...graph.nodes.map((node) => node.x + node.width)) - Math.min(...graph.nodes.map((node) => node.x)));
+    expect(Math.min(...graph.nodes.map((node) => node.x))).toBe(0);
+    expect(Math.min(...graph.nodes.map((node) => node.y))).toBe(0);
+  });
+
+  it("surligne une ressource brute demandée comme objectif", () => {
+    const plan: PlanResponse = {
+      ...COMPUTER_PLAN,
+      targets: [{ id: `target:${COPPER_ORE.id}`, item: COPPER_ORE, ratePerMinute: 60 }],
+      rawResources: [{ id: `source:${COPPER_ORE.id}`, item: COPPER_ORE, ratePerMinute: 60 }],
+      steps: [],
+      byProducts: [],
+      edges: [{ from: `source:${COPPER_ORE.id}`, to: `target:${COPPER_ORE.id}`, item: COPPER_ORE.id, ratePerMinute: 60 }],
+    };
+
+    expect(layoutPlan(plan, 'horizontal').nodes).toEqual([expect.objectContaining({ kind: 'raw', objective: true })]);
+  });
+
   it('ne plante pas sur un plan sans lien', () => {
     expect(layoutPlan({ ...COMPUTER_PLAN, edges: [] }, 'horizontal').nodes).toHaveLength(6);
   });
@@ -215,12 +242,17 @@ describe('showMinimap', () => {
 });
 
 describe('fitScale', () => {
+  // Même formule que Foblex (FitToFlow.fitToParent) : la marge s'ajoute une fois à la taille du graphe.
   it('réduit un graphe plus large que la zone, marge comprise', () => {
-    expect(fitScale({ width: 2000, height: 400 }, { width: 1080, height: 480 }, 40, 1)).toBe(0.5);
+    expect(fitScale({ width: 1960, height: 400 }, { width: 1000, height: 480 }, 40, 1)).toBe(0.5);
   });
 
   it('se règle sur la dimension la plus contraignante', () => {
-    expect(fitScale({ width: 500, height: 1600 }, { width: 1080, height: 480 }, 40, 1)).toBe(0.25);
+    expect(fitScale({ width: 500, height: 1880 }, { width: 1080, height: 480 }, 40, 1)).toBe(0.25);
+  });
+
+  it('ne montre pas la mini-carte pour un graphe qui tient juste au-dessus du seuil', () => {
+    expect(showMinimap(fitScale({ width: 1600, height: 300 }, { width: 1000, height: 480 }, 40, 1))).toBe(false);
   });
 
   it("n'agrandit pas un petit graphe au-delà de l'échelle maximale", () => {

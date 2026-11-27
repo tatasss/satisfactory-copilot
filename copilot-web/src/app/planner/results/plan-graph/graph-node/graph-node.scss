@@ -13,15 +13,16 @@
   cursor: default;
 }
 
+:host(.raw) {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+// Après .raw : une ressource brute demandée comme objectif prend la couleur de l'objectif.
 :host(.objective) {
   border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary-container);
   color: var(--mat-sys-on-primary-container);
-}
-
-:host(.raw) {
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
 }
 
 :host(.byProduct) {

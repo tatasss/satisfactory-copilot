@@ -99,9 +99,10 @@ export class PlanGraph {
     this.flowInjector()?.get(FMediator).execute(new ScrollCanvasRequest({ x, y }));
   }
 
-  /** Clavier sur la zone elle-même (D-45) : flèches, + / −, 0. Les touches des boutons de la barre restent à eux. */
+  /** Clavier sur la zone elle-même (D-45) : flèches, + / −, 0. */
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.target !== event.currentTarget) {
+    // Les touches des boutons de la barre, et les raccourcis du navigateur (Ctrl + 0, Ctrl + =), ne sont pas à nous.
+    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     const action = this.keyAction(event.key);

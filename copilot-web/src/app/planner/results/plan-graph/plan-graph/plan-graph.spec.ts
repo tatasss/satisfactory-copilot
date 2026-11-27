@@ -165,6 +165,16 @@ describe('PlanGraph', () => {
     expect(fit).toHaveBeenCalledOnce();
   });
 
+  it('laisse les raccourcis du navigateur, comme Ctrl + 0', () => {
+    const fit = vi.spyOn(graph, 'fit');
+    const event = new KeyboardEvent('keydown', { key: '0', ctrlKey: true, bubbles: true, cancelable: true });
+
+    zone().dispatchEvent(event);
+
+    expect(fit).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it('laisse les touches aux boutons de la barre', () => {
     const pan = vi.spyOn(graph, 'pan').mockImplementation(() => undefined);
 

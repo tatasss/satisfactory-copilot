@@ -24,7 +24,7 @@ export class GraphNode {
 
   protected readonly hostClass = computed(() => {
     const node = this.node();
-    const objective = node.kind === 'step' && node.objective ? ' objective' : '';
+    const objective = node.kind !== 'byProduct' && node.objective ? ' objective' : '';
     return `graph-node ${node.kind}${objective} ${this.orientation()}`;
   });
 }

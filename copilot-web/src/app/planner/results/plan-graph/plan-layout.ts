@@ -31,6 +31,8 @@ export interface RawNode extends Box {
   readonly kind: 'raw';
   readonly item: string;
   readonly rate: string;
+  /** La ressource est elle-même demandée comme objectif : elle est surlignée (D-39). */
+  readonly objective: boolean;
 }
 
 /** Sous-produit envoyé à l'AWESOME Sink (D-40). */
@@ -53,7 +55,7 @@ export interface GraphEdge {
   readonly byProduct: boolean;
 }
 
-/** Graphe positionné, prêt à rendre. */
+/** Graphe positionné, prêt à rendre. `width` et `height` : boîte englobante des nœuds, celle qu'ajuste Foblex. */
 export interface PlanGraph {
   readonly nodes: readonly GraphNode[];
   readonly edges: readonly GraphEdge[];
@@ -82,8 +84,9 @@ const SURPLUS_PREFIX = 'surplus:';
 const pointsFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
 /**
- * Échelle que donne l'ajustement à l'écran : le graphe et sa marge doivent tenir dans la zone, sans dépasser
- * `maxScale`. Calculée ici plutôt que relue sur Foblex, qui n'applique la nouvelle échelle qu'après coup.
+ * Échelle que donne l'ajustement à l'écran de Foblex (`FitToFlow.fitToParent`) : la boîte des nœuds, plus la marge
+ * une fois, doit tenir dans la zone, sans dépasser `maxScale`. Calculée ici plutôt que relue sur Foblex, qui
+ * n'applique la nouvelle échelle qu'après coup.
  */
 export function fitScale(
   graph: { readonly width: number; readonly height: number },
@@ -94,8 +97,7 @@ export function fitScale(
   if (graph.width <= 0 || graph.height <= 0) {
     return maxScale;
   }
-  const scale = Math.min((zone.width - 2 * padding) / graph.width, (zone.height - 2 * padding) / graph.height);
-  return Math.max(0, Math.min(maxScale, scale));
+  return Math.min(maxScale, zone.width / (graph.width + padding), zone.height / (graph.height + padding));
 }
 
 /** La mini-carte s'affiche quand l'échelle obtenue par l'ajustement à l'écran est sous le seuil (D-43). */
@@ -146,12 +148,20 @@ export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGr
   }
   layout(graph);
 
-  const placed = [...nodes.values()].map((node): GraphNode => {
+  const centered = [...nodes.values()].map((node): GraphNode => {
     const center = graph.node(node.id);
     return { ...node, x: center.x - node.width / 2, y: center.y - node.height / 2 };
   });
-  const size = graph.graph();
-  return { nodes: placed, edges, width: size.width ?? 0, height: size.height ?? 0 };
+  // Origine au coin de la boîte des nœuds (dagre peut décaler les nœuds pour la place des libellés).
+  const left = Math.min(...centered.map((node) => node.x));
+  const top = Math.min(...centered.map((node) => node.y));
+  const placed = centered.map((node): GraphNode => ({ ...node, x: node.x - left, y: node.y - top }));
+  return {
+    nodes: placed,
+    edges,
+    width: placed.length ? Math.max(...placed.map((node) => node.x + node.width)) : 0,
+    height: placed.length ? Math.max(...placed.map((node) => node.y + node.height)) : 0,
+  };
 }
 
 /** Index des items dénormalisés de la réponse : les arcs ne portent que l'identifiant de leur item. */
@@ -193,6 +203,7 @@ function buildNodes(plan: PlanResponse): Map<string, GraphNode> {
       id: raw.id,
       item: raw.item.name,
       rate: rate(raw.ratePerMinute, raw.item.form),
+      objective: objectives.has(raw.id),
       x: 0,
       y: 0,
       width: NODE_WIDTH,
