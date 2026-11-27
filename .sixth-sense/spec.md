@@ -366,6 +366,12 @@ correction : le mutant « `usableScale` non appelé » survit (λ ≥ 1 après l
 de la reprise dans `scaled` (choix du modèle repris pour les goulots) n'est couvert que par le test réel conditionné,
 comme `descend` en T7.
 
+Second avis Opus : fusionnable, déclencher sur UNBOUNDED seul est plus sûr que retirer la borne partout (un faux
+INFEASIBLE du premier niveau avec presolve deviendrait un vrai UNBOUNDED sans elle). Faits : la redondance de la borne
+est nuancée (premier niveau avec presolve et LP de λ sans presolve d'accord) dans la Javadoc et `CONTEXT.md`, qui
+rattache le cas au point ouvert des cibles d'ordres de grandeur très différents ; test CI de la fabrique sans borne
+(λ = 1 borné, λ = 2 sans borne) ; le message de l'exception dit si la garde de débit a joué et si une reprise a eu lieu.
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.

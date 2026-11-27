@@ -90,7 +90,8 @@ final class LpModel {
     /**
      * Même modèle de λ, sans la borne λ ≤ 1 du mode fixe (T8, U-01) : reprise quand ojAlgo rend à tort UNBOUNDED avec
      * cette borne ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}). Elle est redondante, puisqu'on n'arrive au LP de
-     * λ en mode fixe que si λ = 1 est infaisable.
+     * λ en mode fixe que si λ = 1 est infaisable, pourvu que le premier niveau (avec presolve) et ce LP (sans presolve)
+     * soient d'accord : seul un UNBOUNDED déclenche donc la reprise, la borne reste la règle.
      */
     static LpModel maxScaleWithoutUnitBound(GameCatalog catalog, PlanRequest request, List<Recipe> recipes,
                                             List<Item> sources, Set<ItemId> free) {

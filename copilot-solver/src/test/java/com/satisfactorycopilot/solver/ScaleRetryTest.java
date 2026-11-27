@@ -1,12 +1,21 @@
 package com.satisfactorycopilot.solver;
 
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
+import com.satisfactorycopilot.domain.Progression;
+import com.satisfactorycopilot.domain.Rate;
 import org.junit.jupiter.api.Test;
 import org.ojalgo.optimisation.Optimisation;
 
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import static com.satisfactorycopilot.solver.Fixture.id;
+import static com.satisfactorycopilot.solver.ProductionPlannerTest.maxima;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * Reprise du LP de λ sans la borne λ ≤ 1 (T8, U-01 à U-04), sur des états simulés : le faux UNBOUNDED d'ojAlgo ne se
@@ -61,5 +70,23 @@ class ScaleRetryTest {
         assertThat(ProductionPlanner.usableScale(PlanMode.FIXED, 1.0000001)).isEqualTo(1);
         assertThat(ProductionPlanner.usableScale(PlanMode.FIXED, 0.25)).isEqualTo(0.25);
         assertThat(ProductionPlanner.usableScale(PlanMode.MAXIMISE, 3.5)).isEqualTo(3.5);
+    }
+
+    @Test
+    void the_retry_model_has_no_unit_bound_in_fixed_mode() {
+        // U-01 (second avis de T8) : 30 lingots/min, plafond de 60 minerais/min. Borné, le LP de λ du mode fixe s'arrête
+        // à λ = 1 ; sans la borne, il atteint λ = 2. Tue le mutant « la fabrique ne retire pas la borne ».
+        GameCatalog catalog = ScaleTest.smeltAndPress();
+        PlanRequest request = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(30)), Progression.of(),
+                maxima("Ore", 1000)).withCap(id("Ore"), Rate.perMinute(60));
+        var recipes = catalog.availableRecipes(request.progression());
+        var sources = catalog.freeSources();
+        var free = sources.stream().map(Item::id).collect(Collectors.toSet());
+
+        LpModel bounded = LpModel.maxScale(catalog, request, recipes, sources, free);
+        LpModel retry = LpModel.maxScaleWithoutUnitBound(catalog, request, recipes, sources, free);
+
+        assertThat(bounded.lambda(bounded.maximiseScale())).isCloseTo(1, within(1e-9));
+        assertThat(retry.lambda(retry.maximiseScale())).isCloseTo(2, within(1e-9));
     }
 }

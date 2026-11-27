@@ -99,8 +99,8 @@ public final class ProductionPlanner {
     private static PlanResult scaled(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
                                      Set<ItemId> free) {
         ScaleSolve solve = retryWithoutUnitBound(request.mode(),
-                ScaleSolve.of(LpModel.maxScale(catalog, request, recipes, sources, free)), s -> s.result().getState(),
-                () -> ScaleSolve.of(LpModel.maxScaleWithoutUnitBound(catalog, request, recipes, sources, free)));
+                ScaleSolve.of(LpModel.maxScale(catalog, request, recipes, sources, free), false), s -> s.result().getState(),
+                () -> ScaleSolve.of(LpModel.maxScaleWithoutUnitBound(catalog, request, recipes, sources, free), true));
         LpModel lp = solve.lp();
         Optimisation.Result result = solve.result();
         double largest = request.targets().values().stream().mapToDouble(Rate::perMinute).max().orElseThrow();
@@ -112,7 +112,9 @@ public final class ProductionPlanner {
         }
         if (unbounded) {
             // λ ≤ 1 en mode fixe, et la reprise sans cette borne (U-03) n'y change rien : un bug.
-            throw new IllegalStateException("scale LP ended in state " + result.getState() + " in fixed mode");
+            throw new IllegalStateException("scale LP ended in state " + result.getState() + " in fixed mode"
+                    + (result.getState().isOptimal() ? " with lambda " + lp.lambda(result) + " above the throughput guard"
+                    : "") + (solve.retried() ? ", after a retry without the unit bound" : ""));
         }
         if (!result.getState().isOptimal()) {
             // λ = 0 est toujours faisable : un autre état est une rupture numérique (cibles d'ordres de grandeur très
@@ -145,16 +147,17 @@ public final class ProductionPlanner {
     }
 
     /** Un LP de λ et son résultat. */
-    private record ScaleSolve(LpModel lp, Optimisation.Result result) {
-        static ScaleSolve of(LpModel lp) {
-            return new ScaleSolve(lp, lp.maximiseScale());
+    private record ScaleSolve(LpModel lp, Optimisation.Result result, boolean retried) {
+        static ScaleSolve of(LpModel lp, boolean retried) {
+            return new ScaleSolve(lp, lp.maximiseScale(), retried);
         }
     }
 
     /**
      * Reprise du LP de λ (T8, U-01, U-03, U-04) : en mode fixe, avec la borne λ ≤ 1, ojAlgo rend parfois UNBOUNDED à
      * tort ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, [POWER], base MAX, ε = 1 % ; optimal en mode
-     * maximiser). Cette borne est redondante, puisqu'on n'arrive au LP de λ en mode fixe que si λ = 1 est infaisable :
+     * maximiser). Cette borne est redondante, puisqu'on n'arrive au LP de λ en mode fixe que si λ = 1 est infaisable
+     * (pourvu que le premier niveau, résolu avec presolve, et ce LP, sans presolve, soient d'accord) :
      * seul ce cas est résolu une seconde fois sans elle, et la reprise remplace le premier essai quel que soit son état
      * (encore UNBOUNDED : exception ; non optimale : λ = 0 sans goulot). En mode maximiser, UNBOUNDED est une vraie
      * réponse. Générique pour être testée sur des états simulés, le faux UNBOUNDED ne se construisant pas à la main.
