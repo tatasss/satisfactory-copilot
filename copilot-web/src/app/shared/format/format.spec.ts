@@ -1,7 +1,8 @@
 import { formatNumber, formatPercent, formatPower, formatRate, pluralLabel } from './format';
 
 // Les espaces insécables de fr-FR (U+202F) sont normalisés pour la lisibilité des attentes.
-const plain = (text: string) => text.replace(/ | /g, ' ');
+const NO_BREAK_SPACES = new RegExp(`[${String.fromCharCode(0xa0, 0x202f)}]`, 'g');
+const plain = (text: string) => text.replace(NO_BREAK_SPACES, ' ');
 
 describe('formatage fr-FR', () => {
   it('garde au plus deux décimales, sans zéros inutiles', () => {
