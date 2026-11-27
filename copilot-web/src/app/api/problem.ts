@@ -7,10 +7,13 @@ export const UNAVAILABLE_DETAIL = 'Le serveur ne répond pas.';
 
 const REFUSED_DETAIL = 'Requête refusée par le serveur.';
 
-/** Erreur d'API lue depuis un ProblemDetail (D-22, D-36). Le `detail` est déjà en français. */
+/**
+ * Erreur d'API lue depuis un ProblemDetail (D-22, D-36). Le `detail` est déjà en français. `refused` couvre
+ * `unknown-reference` et les autres refus 4xx du serveur (404, 405, 415…) : réessayer n'y changerait rien.
+ */
 export type Problem =
   | { kind: 'invalid-request'; detail: string; fieldErrors: FieldErrorDto[] }
-  | { kind: 'unknown-reference'; detail: string }
+  | { kind: 'refused'; detail: string }
   | { kind: 'infeasible'; detail: string; infeasible: InfeasibleProblem }
   | { kind: 'unavailable'; detail: string };
 
@@ -27,12 +30,12 @@ export function toProblem(error: unknown): Problem {
         detail: body.detail ?? REFUSED_DETAIL,
         fieldErrors: (body as InvalidRequestProblem).errors ?? [],
       };
-    case '/problems/unknown-reference':
-      return { kind: 'unknown-reference', detail: body.detail ?? REFUSED_DETAIL };
     case '/problems/infeasible-plan':
       return { kind: 'infeasible', detail: body.detail ?? REFUSED_DETAIL, infeasible: body as InfeasibleProblem };
     default:
-      return unavailable();
+      return error.status >= 400 && error.status < 500
+        ? { kind: 'refused', detail: body.detail ?? REFUSED_DETAIL }
+        : unavailable();
   }
 }
 

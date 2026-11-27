@@ -64,6 +64,7 @@ describe('PlannerState', () => {
     await answerPlan(COMPUTER_PLAN);
 
     expect(state.submitted()).toEqual(REQUEST);
+    expect(state.displayedRequest()).toEqual(REQUEST);
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
     expect(state.scale()).toBe(1);
     expect(state.problem()).toBeUndefined();
@@ -117,6 +118,7 @@ describe('PlannerState', () => {
 
     expect(state.isCalculating()).toBe(true);
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
+    expect(state.displayedRequest()).toEqual(REQUEST);
     http.expectOne('/api/plans').flush(COMPUTER_PLAN);
     await settle();
     expect(state.isCalculating()).toBe(false);

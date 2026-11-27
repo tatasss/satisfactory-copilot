@@ -91,6 +91,16 @@ describe('AlternateRecipes', () => {
     expect(await add.getValue()).toBe('');
   });
 
+  it('vide le champ après un ajout choisi sans rien taper', async () => {
+    await (await loader.getHarness(MatSlideToggleHarness)).toggle();
+    const add = await loader.getHarness(MatAutocompleteHarness);
+    await add.focus();
+    await add.selectOption({ text: 'Plastique recyclé' });
+
+    expect(host.model().alternateIds).toEqual(['Recipe_Alternate_RecycledPlastic_C']);
+    expect(await add.getValue()).toBe('');
+  });
+
   it('affiche l’erreur de champ du serveur sous les chips', async () => {
     host.serverError.set('recette inconnue');
     await fixture.whenStable();

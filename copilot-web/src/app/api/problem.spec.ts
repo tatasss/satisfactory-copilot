@@ -25,12 +25,19 @@ describe('lecture des ProblemDetail', () => {
     });
   });
 
-  it('reconnaît un 400 unknown-reference', () => {
+  it('reconnaît un 400 unknown-reference comme une requête refusée', () => {
     const problem = toProblem(
       httpError(400, { type: '/problems/unknown-reference', status: 400, detail: 'Item inconnu : X.' }),
     );
 
-    expect(problem).toEqual({ kind: 'unknown-reference', detail: 'Item inconnu : X.' });
+    expect(problem).toEqual({ kind: 'refused', detail: 'Item inconnu : X.' });
+  });
+
+  it('montre le detail des autres refus du serveur (404, 405, 415) sans proposer de réessayer', () => {
+    expect(toProblem(httpError(405, { type: '/problems/method-not-allowed', status: 405, detail: 'Méthode non permise.' }))).toEqual({
+      kind: 'refused',
+      detail: 'Méthode non permise.',
+    });
   });
 
   it('reconnaît un 422 infeasible-plan et garde ses extensions', () => {
@@ -74,7 +81,7 @@ describe('lecture des ProblemDetail', () => {
 
   it('garde un message générique quand un 400 n’a pas de detail', () => {
     expect(toProblem(httpError(400, { type: '/problems/unknown-reference' }))).toEqual({
-      kind: 'unknown-reference',
+      kind: 'refused',
       detail: 'Requête refusée par le serveur.',
     });
   });

@@ -57,6 +57,9 @@ export class AlternateRecipes {
     return filterByName(others, this.query());
   });
 
+  /** Le champ sert à chercher, pas à afficher : un choix le vide au lieu d'y écrire l'id de la recette. */
+  protected readonly clearOnSelect = () => '';
+
   protected add(event: MatAutocompleteSelectedEvent): void {
     const id = event.option.value as string;
     this.selected()().value.update(ids => (ids.includes(id) ? ids : [...ids, id]));

@@ -37,12 +37,17 @@ export class PlannerState {
 
   /** Plan à l'écran au moment où un calcul démarre : il reste affiché tant que la réponse n'est pas arrivée. */
   private readonly kept = signal<PlanResponse | undefined>(undefined);
+  /** Requête du plan gardé, pour que le titre corresponde au plan affiché pendant un calcul. */
+  private readonly keptRequest = signal<PlanRequestDto | undefined>(undefined);
 
   /**
    * Plan à afficher : la réponse 200, ou le plan partiel d'un 422 (D-36). Pendant un calcul, le plan précédent
    * reste affiché ; il disparaît après une réinitialisation ou une erreur sans plan.
    */
   readonly displayedPlan = computed(() => (this.plan.isLoading() ? this.kept() : this.currentPlan()));
+
+  /** Requête qui a produit le plan affiché (D-35) : la précédente tant que le nouveau calcul n'a pas répondu. */
+  readonly displayedRequest = computed(() => (this.plan.isLoading() ? this.keptRequest() : this.request()));
 
   /** λ : part de l'objectif atteinte par le plan affiché ; 1 hors d'un 422. */
   readonly scale = computed(() => {
@@ -85,6 +90,7 @@ export class PlannerState {
 
   reset(): void {
     this.kept.set(undefined);
+    this.keptRequest.set(undefined);
     this.request.set(undefined);
   }
 
@@ -105,6 +111,7 @@ export class PlannerState {
 
   private keepDisplayedPlan(): void {
     this.kept.set(untracked(() => this.displayedPlan()));
+    this.keptRequest.set(untracked(() => this.displayedRequest()));
   }
 
   private currentPlan(): PlanResponse | undefined {

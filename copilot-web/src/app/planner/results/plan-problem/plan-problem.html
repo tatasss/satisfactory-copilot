@@ -1,7 +1,7 @@
 @let current = problem();
 @switch (current.kind) {
   @case ('invalid-request') {
-    @if (unmappedFieldErrors().length > 0) {
+    @if (current.fieldErrors.length === 0 || unmappedFieldErrors().length > 0) {
       <app-problem-banner [message]="current.detail">
         <ul class="details">
           @for (error of unmappedFieldErrors(); track error.field) {
@@ -11,7 +11,7 @@
       </app-problem-banner>
     }
   }
-  @case ('unknown-reference') {
+  @case ('refused') {
     <app-problem-banner [message]="current.detail" />
   }
   @case ('infeasible') {

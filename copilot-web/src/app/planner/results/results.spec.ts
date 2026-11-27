@@ -154,8 +154,8 @@ describe('PlanProblem', () => {
     return fixture;
   };
 
-  it('montre le detail d’une référence inconnue', () => {
-    const element: HTMLElement = render({ kind: 'unknown-reference', detail: 'Item inconnu : X.' }).nativeElement;
+  it('montre le detail d’une requête refusée', () => {
+    const element: HTMLElement = render({ kind: 'refused', detail: 'Item inconnu : X.' }).nativeElement;
 
     expect(text(element)).toContain('Item inconnu : X.');
   });
@@ -208,5 +208,11 @@ describe('PlanProblem', () => {
       fieldErrors: [{ field: 'tier', message: 'doit être entre 0 et 9' }],
     });
     expect(text(unmapped.nativeElement)).toContain('tier : doit être entre 0 et 9');
+  });
+
+  it('montre le detail d’une requête invalide sans erreur de champ', () => {
+    const element: HTMLElement = render({ kind: 'invalid-request', detail: 'Corps illisible.', fieldErrors: [] }).nativeElement;
+
+    expect(text(element)).toContain('Corps illisible.');
   });
 });

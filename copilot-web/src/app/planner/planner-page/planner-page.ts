@@ -22,9 +22,12 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
 export class PlannerPage {
   protected readonly state = inject(PlannerState);
 
-  /** Titre du plan, construit sur la requête soumise et non sur le formulaire en cours (D-35). */
+  /**
+   * Titre du plan, construit sur la requête soumise qui l'a produit (D-35), jamais sur le formulaire en cours ; pendant
+   * un calcul, il reste celui du plan précédent encore affiché.
+   */
   protected readonly title = computed(() => {
-    const target = this.state.submitted()?.targets[0];
+    const target = this.state.displayedRequest()?.targets[0];
     const plan = this.state.displayedPlan();
     const item =
       plan?.targets.find(node => node.item.id === target?.itemId)?.item ??
