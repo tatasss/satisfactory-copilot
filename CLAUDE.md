@@ -16,6 +16,7 @@ Use the Maven wrapper (Maven 3.9.16). `mvn` is not on PATH on this machine. Use 
 ./mvnw -pl copilot-gamedata -am test            # gamedata + the domain module it depends on
 ./mvnw -pl copilot-domain test -Dtest=RecipeTest                                    # one class
 ./mvnw -pl copilot-domain test -Dtest='RecipeTest#computes_ingredient_rates_at_full_clock'   # one method
+SATISFACTORY_DOCS_DIR=... ./mvnw -pl copilot-app -am spring-boot:run   # API on :8080, Swagger UI on /swagger-ui.html
 ```
 
 `RealGameDataTest` loads the real installed game data. It is skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder (which holds `en-US.json` and `fr.json`). Run it after a game patch to catch format changes. Its thresholds (recipe/machine counts) were recorded on the 2026-11-20 game version. `RealGameSolverTest` (in `copilot-solver`) is gated the same way: it plans 10 Computers/min at tier 9 on the real data.
@@ -130,3 +131,11 @@ Hexagonal split, enforced by the module boundaries:
 Power lives on the recipe: `Recipe.power()` is a `PowerRange` [min, max] MW at 100% clock, and `average()` is the in-game mean (D-10). `Machine.powerMW` stays the game's nominal value, which is 0 for the 3 variable-power machines.
 - For a fixed machine the range is [P, P]. The recipe's own variable fields are ignored, which covers 2 real anomalies.
 - For a variable machine (Converter, Particle Accelerator, Quantum Encoder) the range is [`mVariablePowerConsumptionConstant`, constant + `mVariablePowerConsumptionFactor`]. The decoder requires both fields for such recipes.
+
+- **`copilot-app`** (step 4, D-17 to D-27): the inbound REST adapter, Spring Boot 4.2.0 (BOM imported, no `spring-boot-starter-parent`), springdoc 3.2.1. **Only this module may depend on Spring**: the enforcer rule `pas-de-spring` bans `org.springframework*` everywhere else (`copilot.spring-autorise` is `true` only here). This module runs JUnit 6 (the Boot BOM wins), the others JUnit 5.
+  - Packages: `catalog` (port `CatalogSource`, `StartupCatalogSource`, `GameDataProperties`, `GameDataFailureAnalyzer`), `planning` (`PlanningService`, `PlanRequestValidator`, `PlanMapper`, `StepOrder`), `api` (controllers, `ApiExceptionHandler`, `CorsConfig`, `OpenApiConfig`, `dto` records). Domain types are never serialized: DTOs only.
+  - Configuration: `copilot.game-data.docs-dir` (default `${SATISFACTORY_DOCS_DIR:}`) holds `en-US.json` + `<locale>.json` (fixed names; `copilot.game-data.locale`, default `fr`). Any loading problem fails startup with a French `FailureAnalyzer` message, no fallback to English. `copilot.cors.allowed-origins` (default `http://localhost:4200`) on `/api/**`.
+  - Endpoints: `GET /api/items`, `GET /api/alternate-recipes` (sorted by localized name with a `Collator`, then id), `POST /api/plans` (targets, `alternateRecipeIds` whose `unlockedBy` schematics join `Progression.upToTier(tier)`, tier default 9; everything else stays at the solver defaults). Unknown JSON properties are rejected.
+  - Response: node lists with prefixed ids (`recipe:`, `source:`, `target:`, `surplus:`) and `edges` pointing at them; step rates are raw (rate × exact machines), edges are the net `FlowGraph` flows; `outputs[0]` is the main product; steps are ordered by `StepOrder` (D-21).
+  - Errors are `ProblemDetail`s with `type` `/problems/<code>`: 400 `invalid-request` / `unknown-reference` with `errors [{field, message}]`, 422 `infeasible-plan` (French detail built by `PlanMapper`; the solver's English message is only logged), 500 `internal-error` without any detail.
+  - Tests use the gamedata test-jar fixture through `FixtureDocs`, copied under `en-US.json` / `fr.json`. Only `InternalErrorTest` mocks the solver.

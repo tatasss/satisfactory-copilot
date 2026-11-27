@@ -1,5 +1,7 @@
 package com.satisfactorycopilot.app.api.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.List;
 
 /**
@@ -13,8 +15,23 @@ import java.util.List;
  * @param steps étapes triées par distance à l'objectif (1 = alimente directement un objectif), ex æquo dans l'ordre
  *              du catalogue, les recettes reliées à aucun objectif en dernier (D-21)
  */
-public record PlanResponse(List<NodeRateDto> targets, List<NodeRateDto> rawResources, List<ByProductDto> byProducts,
-                           List<StepDto> steps, List<EdgeDto> edges, SummaryDto summary) {
+@Schema(description = "Plan de production. Nœuds du graphe : targets, rawResources, byProducts et steps ; liens :"
+        + " edges. Identifiants de nœud préfixés : recipe:<RecipeId>, source:<ItemId>, target:<ItemId>,"
+        + " surplus:<ItemId>. Débits en pièces/min (SOLID) ou m³/min (LIQUID, GAS).")
+public record PlanResponse(
+        @Schema(description = "Objectifs ; id = target:<ItemId>") List<NodeRateDto> targets,
+        @Schema(description = "Ressources extraites de la carte, débit > 0 ; id = source:<ItemId>. L'eau extraite"
+                + " par pompe est une étape (recette Synthetic_WaterExtraction_C), pas une ressource brute.")
+        List<NodeRateDto> rawResources,
+        @Schema(description = "Sous-produits envoyés à l'AWESOME Sink ; id = surplus:<ItemId>")
+        List<ByProductDto> byProducts,
+        @Schema(description = "Étapes triées par distance à l'objectif en remontant les liens (1 = alimente"
+                + " directement un objectif), ex æquo dans l'ordre du catalogue ; les recettes reliées à aucun"
+                + " objectif viennent en dernier. id = recipe:<RecipeId>")
+        List<StepDto> steps,
+        @Schema(description = "Bilans nets entre deux nœuds ; from et to désignent chacun exactement un nœud")
+        List<EdgeDto> edges,
+        SummaryDto summary) {
 
     /** Objectif ou ressource brute : un nœud du graphe avec son débit. */
     public record NodeRateDto(String id, ItemDto item, double ratePerMinute) {
@@ -32,7 +49,11 @@ public record PlanResponse(List<NodeRateDto> targets, List<NodeRateDto> rawResou
      * @param powerMW puissance de la proposition cadencée ({@code machines.rounded} à {@code machines.clockPercent})
      */
     public record StepDto(String id, RecipeRefDto recipe, MachineRefDto machine, MachinesDto machines,
-                          PowerDto powerMW, List<ItemRateDto> inputs, List<ItemRateDto> outputs) {
+                          @Schema(description = "Puissance de la proposition cadencée, en MW") PowerDto powerMW,
+                          @Schema(description = "Débits bruts consommés, dans l'ordre du jeu") List<ItemRateDto> inputs,
+                          @Schema(description = "Débits bruts produits, dans l'ordre du jeu ; outputs[0] est le"
+                                  + " produit principal")
+                          List<ItemRateDto> outputs) {
     }
 
     public record RecipeRefDto(String id, String name, boolean alternate) {
@@ -55,7 +76,10 @@ public record PlanResponse(List<NodeRateDto> targets, List<NodeRateDto> rawResou
      *
      * @param item identifiant de l'item, non dénormalisé
      */
-    public record EdgeDto(String from, String to, String item, double ratePerMinute) {
+    public record EdgeDto(@Schema(example = "source:Desc_LiquidOil_C") String from,
+                          @Schema(example = "recipe:Recipe_Plastic_C") String to,
+                          @Schema(description = "Identifiant de l'item, non dénormalisé") String item,
+                          double ratePerMinute) {
     }
 
     public record SummaryDto(MachinesSummaryDto machines, PowerSummaryDto powerMW, double sinkPointsPerMinute) {

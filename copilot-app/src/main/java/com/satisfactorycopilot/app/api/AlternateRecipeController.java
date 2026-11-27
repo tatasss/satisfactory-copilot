@@ -7,6 +7,8 @@ import com.satisfactorycopilot.app.api.dto.MachineRefDto;
 import com.satisfactorycopilot.app.catalog.CatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Recipe;
+import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,7 +27,8 @@ public class AlternateRecipeController {
     }
 
     /** Les recettes alternatives (jamais synthétiques), triées par nom puis par id. */
-    @GetMapping
+    @Operation(summary = "Liste les recettes alternatives, triées par nom")
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<AlternateRecipeDto> alternateRecipes() {
         GameCatalog catalog = catalogSource.catalog();
         return catalog.recipes().stream()

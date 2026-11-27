@@ -3,6 +3,13 @@ copilot:
     # D-24 : dossier CommunityResources/Docs du jeu (en-US.json + <locale>.json).
     docs-dir: ${SATISFACTORY_DOCS_DIR:}
     locale: fr
+  # D-27 : origines du front autorisées sur /api/**.
+  cors:
+    allowed-origins: http://localhost:4200
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
 
 spring:
   jackson:
