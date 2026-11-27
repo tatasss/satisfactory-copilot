@@ -1,5 +1,7 @@
 package com.satisfactorycopilot.app.planning;
 
+import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
+import com.satisfactorycopilot.app.api.dto.InfeasibleDto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.app.api.dto.ItemRateDto;
 import com.satisfactorycopilot.app.api.dto.MachineRefDto;
@@ -20,15 +22,17 @@ import com.satisfactorycopilot.domain.ItemRate;
 import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.solver.FlowGraph;
+import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.Plan;
 import com.satisfactorycopilot.solver.RecipeUsage;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** {@link Plan} du solveur → {@link PlanResponse} de l'API, noms dénormalisés depuis le catalogue (D-19, D-20). */
+/** {@link Plan} (ou {@link Infeasible}) du solveur → réponse de l'API, noms dénormalisés depuis le catalogue (D-19, D-20). */
 public final class PlanMapper {
 
     static final String RECIPE = "recipe:";
@@ -70,6 +74,68 @@ public final class PlanMapper {
                 new PowerSummaryDto(power(plan.power().clocked()), power(plan.power().atFullClock())),
                 plan.sinkPointsPerMinute());
         return new PlanResponse(targets, rawResources, byProducts, steps, edges, summary);
+    }
+
+    /** {@link Infeasible} du solveur → extensions du 422, avec un {@code detail} français construit ici (D-22). */
+    public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible) {
+        List<BottleneckDto> bottlenecks = infeasible.bottlenecks().stream()
+                .map(b -> new BottleneckDto(b.kind().name(), item(catalog, b.item())))
+                .toList();
+        return new InfeasibleDto(infeasible.reason().name(), infeasible.lambda(), bottlenecks,
+                items(catalog, infeasible.unreachableTargets()), items(catalog, infeasible.missingSources()),
+                infeasible.partial().map(plan -> toResponse(catalog, plan)).orElse(null),
+                detail(catalog, infeasible));
+    }
+
+    private static String detail(GameCatalog catalog, Infeasible infeasible) {
+        if (infeasible.reason() == Infeasible.Reason.UNREACHABLE) {
+            return unreachableDetail(catalog, infeasible);
+        }
+        String bottlenecks = infeasible.bottlenecks().stream()
+                .map(b -> switch (b.kind()) {
+                    case CAP -> "l'extraction de " + name(catalog, b.item()) + " atteint son plafond";
+                    case FORBIDDEN_SURPLUS -> "aucun surplus de " + name(catalog, b.item()) + " n'est permis";
+                })
+                .collect(Collectors.joining(" ; "));
+        String limits = bottlenecks.isEmpty() ? "" : " : " + bottlenecks;
+        if (infeasible.lambda() > 0) {
+            // Arrondi vers le bas : le pourcentage annoncé est toujours atteignable.
+            long percent = (long) Math.floor(infeasible.lambda() * 100);
+            String share = percent < 1 ? "moins de 1 %" : percent + " %";
+            return "Objectif atteignable à " + share + limits + ".";
+        }
+        return "Objectif inatteignable" + limits + ".";
+    }
+
+    /** Même distinction que le diagnostic du solveur : sans aucune recette, verrouillé par la progression, cycle. */
+    private static String unreachableDetail(GameCatalog catalog, Infeasible infeasible) {
+        if (infeasible.missingSources().isEmpty()) {
+            return "Objectif inatteignable : les recettes de " + names(catalog, infeasible.unreachableTargets())
+                    + " forment une boucle qu'aucune source n'alimente.";
+        }
+        List<ItemId> locked = infeasible.missingSources().stream()
+                .filter(id -> !catalog.recipesProducing(id).isEmpty()).toList();
+        List<ItemId> sourceless = infeasible.missingSources().stream().filter(id -> !locked.contains(id)).toList();
+        List<String> parts = new ArrayList<>();
+        if (!sourceless.isEmpty()) {
+            parts.add("aucune recette ne produit " + names(catalog, sourceless));
+        }
+        if (!locked.isEmpty()) {
+            parts.add("seules des recettes que la progression ne débloque pas produisent " + names(catalog, locked));
+        }
+        return "Objectif inatteignable : " + String.join(" ; ", parts) + ".";
+    }
+
+    private static List<ItemDto> items(GameCatalog catalog, List<ItemId> ids) {
+        return ids.stream().map(id -> item(catalog, id)).toList();
+    }
+
+    private static String name(GameCatalog catalog, ItemId id) {
+        return catalog.item(id).orElseThrow().name();
+    }
+
+    private static String names(GameCatalog catalog, List<ItemId> ids) {
+        return ids.stream().map(id -> name(catalog, id)).collect(Collectors.joining(", "));
     }
 
     private static StepDto step(GameCatalog catalog, RecipeUsage usage) {

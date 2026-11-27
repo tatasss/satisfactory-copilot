@@ -40,14 +40,17 @@ public class PlanningService {
     /**
      * Calcule le plan demandé.
      *
-     * @throws InfeasiblePlanException si les objectifs ne sont pas atteignables
+     * @throws InvalidPlanRequestException si la requête enfreint une règle de D-17
+     * @throws InfeasiblePlanException    si les objectifs ne sont pas atteignables
      */
     public PlanResponse plan(PlanRequestDto dto) {
         GameCatalog catalog = catalogSource.catalog();
+        PlanRequestValidator.validate(dto, catalog);
         PlanResult result = planner.plan(catalog, toPlanRequest(dto));
         return switch (result) {
             case Plan plan -> PlanMapper.toResponse(catalog, plan);
-            case Infeasible infeasible -> throw new InfeasiblePlanException(infeasible);
+            case Infeasible infeasible -> throw new InfeasiblePlanException(
+                    PlanMapper.toInfeasible(catalog, infeasible), infeasible.message());
             // Impossible en mode fixe : une anomalie du solveur, jamais une réponse métier (D-22).
             case Unbounded unbounded -> throw new IllegalStateException("unbounded plan in fixed mode: " + unbounded);
         };

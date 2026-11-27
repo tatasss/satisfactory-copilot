@@ -1,19 +1,21 @@
 package com.satisfactorycopilot.app.planning;
 
-import com.satisfactorycopilot.solver.Infeasible;
+import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
 
 /** Les objectifs demandés ne sont pas atteignables ; traduit en 422 par la couche HTTP (D-22). */
 public class InfeasiblePlanException extends RuntimeException {
 
-    private final transient Infeasible infeasible;
+    private final transient InfeasibleDto infeasible;
 
-    public InfeasiblePlanException(Infeasible infeasible) {
-        // Le message anglais du solveur n'est que journalisé, jamais renvoyé tel quel (D-22).
-        super(infeasible.message());
+    /**
+     * @param solverMessage message anglais du solveur : seulement journalisé, jamais renvoyé tel quel (D-22)
+     */
+    public InfeasiblePlanException(InfeasibleDto infeasible, String solverMessage) {
+        super(solverMessage);
         this.infeasible = infeasible;
     }
 
-    public Infeasible infeasible() {
+    public InfeasibleDto infeasible() {
         return infeasible;
     }
 }
