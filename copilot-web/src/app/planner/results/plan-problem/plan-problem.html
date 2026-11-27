@@ -1,0 +1,44 @@
+@let current = problem();
+@switch (current.kind) {
+  @case ('invalid-request') {
+    @if (unmappedFieldErrors().length > 0) {
+      <app-problem-banner [message]="current.detail">
+        <ul class="details">
+          @for (error of unmappedFieldErrors(); track error.field) {
+            <li>{{ error.field }} : {{ error.message }}</li>
+          }
+        </ul>
+      </app-problem-banner>
+    }
+  }
+  @case ('unknown-reference') {
+    <app-problem-banner [message]="current.detail" />
+  }
+  @case ('infeasible') {
+    @let infeasible = current.infeasible;
+    <app-problem-banner
+      [tone]="partialMessage() ? 'warning' : 'error'"
+      [message]="partialMessage() ?? current.detail"
+    >
+      @if (partialMessage()) {
+        <p class="details">{{ current.detail }}</p>
+      }
+      @if (infeasible.unreachableTargets?.length) {
+        <p class="details">Objectifs inatteignables : {{ names(infeasible.unreachableTargets) }}</p>
+      }
+      @if (infeasible.missingSources?.length) {
+        <p class="details">Sources manquantes : {{ names(infeasible.missingSources) }}</p>
+      }
+      @if (infeasible.bottlenecks?.length) {
+        <ul class="details">
+          @for (bottleneck of infeasible.bottlenecks; track $index) {
+            <li>{{ bottleneckText(bottleneck) }}</li>
+          }
+        </ul>
+      }
+    </app-problem-banner>
+  }
+  @case ('unavailable') {
+    <app-problem-banner [message]="current.detail" [retryable]="true" (retry)="retry.emit()" />
+  }
+}

@@ -1,0 +1,29 @@
+@let plan = state.displayedPlan();
+@let problem = state.problem();
+
+<div class="page">
+  <div class="side">
+    <app-objective-panel class="objective" />
+    @if (plan) {
+      <app-byproduct-alerts class="alerts" [byProducts]="plan.byProducts" />
+    }
+  </div>
+
+  <div class="results">
+    @if (problem) {
+      <app-plan-problem class="problem" [problem]="problem" (retry)="state.retryPlan()" />
+    }
+
+    @if (plan) {
+      <app-summary-cards class="cards" [plan]="plan" />
+      <app-plan-view class="plan" [plan]="plan" [title]="title()" [busy]="state.isCalculating()" />
+    } @else if (state.isCalculating()) {
+      <div class="pending">
+        <mat-progress-bar mode="indeterminate" aria-label="Calcul du plan en cours" />
+        <p>Calcul du plan…</p>
+      </div>
+    } @else if (!problem) {
+      <p class="empty-state">Choisis un item et un débit, puis calcule le plan.</p>
+    }
+  </div>
+</div>

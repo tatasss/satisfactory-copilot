@@ -1,0 +1,9 @@
+@for (byProduct of byProducts(); track byProduct.id) {
+  <div class="alert" role="status">
+    <mat-icon class="icon" aria-hidden="true">warning</mat-icon>
+    <p class="text">
+      <strong>{{ byProduct.ratePerMinute | rate: byProduct.item.form }} de {{ byProduct.item.name }}</strong>
+      partent à l’AWESOME Sink@if (byProduct.sinkPointsPerMinute > 0) { ({{ byProduct.sinkPointsPerMinute | frNumber }} points/min)}.
+    </p>
+  </div>
+}

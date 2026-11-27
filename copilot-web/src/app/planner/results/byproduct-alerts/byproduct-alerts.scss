@@ -1,0 +1,29 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+// Couleurs tertiaires du thème, sans surcharge (D-33).
+.alert {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+.icon {
+  flex: none;
+  color: var(--mat-sys-tertiary);
+}
+
+.text {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}
+
+strong {
+  font-weight: 500;
+}

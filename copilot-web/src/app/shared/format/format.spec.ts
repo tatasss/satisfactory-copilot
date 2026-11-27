@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent, formatPower, formatRate, pluralLabel } from './format';
+import { formatNumber, formatPercent, formatPower, formatRate, planTitle, pluralLabel } from './format';
 
 // Les espaces insécables de fr-FR (U+202F) sont normalisés pour la lisibilité des attentes.
 const NO_BREAK_SPACES = new RegExp(`[${String.fromCharCode(0xa0, 0x202f)}]`, 'g');
@@ -34,5 +34,10 @@ describe('formatage fr-FR', () => {
     expect(pluralLabel('Ordinateur', 1, 'SOLID')).toBe('Ordinateur');
     expect(pluralLabel('Ordinateur', 1.5, 'SOLID')).toBe('Ordinateur');
     expect(pluralLabel('Pétrole brut', 240, 'LIQUID')).toBe('Pétrole brut');
+  });
+
+  it('titre le plan avec le débit et le nom accordé de l’objectif soumis', () => {
+    expect(planTitle({ id: 'Desc_Computer_C', name: 'Ordinateur', form: 'SOLID' }, 5)).toBe('5 Ordinateur(s) /min');
+    expect(planTitle({ id: 'Desc_LiquidOil_C', name: 'Pétrole brut', form: 'LIQUID' }, 240)).toBe('240 m³/min Pétrole brut');
   });
 });

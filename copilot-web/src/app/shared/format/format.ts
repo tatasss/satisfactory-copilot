@@ -35,3 +35,10 @@ export function formatPercent(percent: number): string {
 export function pluralLabel(name: string, ratePerMinute: number, form: ItemForm): string {
   return form === 'SOLID' && ratePerMinute >= 2 ? `${name}(s)` : name;
 }
+
+/** Objectif du titre du plan (D-35) : « 5 Ordinateur(s) /min », « 240 m³/min Pétrole brut ». */
+export function planTitle(item: ItemDto, ratePerMinute: number): string {
+  return item.form === 'SOLID'
+    ? `${formatNumber(ratePerMinute)} ${pluralLabel(item.name, ratePerMinute, item.form)} /min`
+    : `${formatRate(ratePerMinute, item.form)} ${item.name}`;
+}

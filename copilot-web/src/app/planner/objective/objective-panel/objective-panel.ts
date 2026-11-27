@@ -11,17 +11,13 @@ import type { PlanRequestDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber } from '../../../shared/format/format';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
+import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD } from '../../field-paths';
 import { PlannerState } from '../../planner-state';
 import { AlternateRecipes } from '../alternate-recipes/alternate-recipes';
 
 /** Bornes du débit d'un objectif, alignées sur le serveur (D-17). */
 const MIN_RATE = 1e-6;
 const MAX_RATE = 1e9;
-
-/** Chemins JSON des erreurs de champ d'un 400 que le panneau sait placer sous un champ (D-36). */
-export const ITEM_FIELD = 'targets[0].itemId';
-export const RATE_FIELD = 'targets[0].ratePerMinute';
-export const ALTERNATES_FIELD_PREFIX = 'alternateRecipeIds';
 
 interface Objective {
   /** Nom tapé ou choisi dans l'autocomplétion ; l'item est retrouvé par son nom. */
