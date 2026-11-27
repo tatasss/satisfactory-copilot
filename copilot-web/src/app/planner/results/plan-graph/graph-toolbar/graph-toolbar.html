@@ -1,0 +1,23 @@
+<button mat-icon-button type="button" aria-label="Zoom arrière" matTooltip="Zoom arrière" (click)="zoomOut.emit()">
+  <mat-icon>zoom_out</mat-icon>
+</button>
+<button mat-icon-button type="button" aria-label="Zoom avant" matTooltip="Zoom avant" (click)="zoomIn.emit()">
+  <mat-icon>zoom_in</mat-icon>
+</button>
+<button mat-icon-button type="button" aria-label="Ajuster à l'écran" matTooltip="Ajuster à l'écran" (click)="fit.emit()">
+  <mat-icon>fit_screen</mat-icon>
+</button>
+<span class="separator" aria-hidden="true"></span>
+<mat-button-toggle-group
+  aria-label="Orientation du graphe"
+  hideSingleSelectionIndicator
+  [value]="orientation()"
+  (change)="orientation.set($event.value)"
+>
+  <mat-button-toggle value="horizontal" aria-label="Horizontal" matTooltip="Horizontal">
+    <mat-icon>arrow_forward</mat-icon>
+  </mat-button-toggle>
+  <mat-button-toggle value="vertical" aria-label="Vertical" matTooltip="Vertical">
+    <mat-icon>arrow_downward</mat-icon>
+  </mat-button-toggle>
+</mat-button-toggle-group>

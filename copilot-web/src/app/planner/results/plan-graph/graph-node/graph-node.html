@@ -1,0 +1,26 @@
+@let current = node();
+@switch (current.kind) {
+  @case ('step') {
+    <span class="title" [title]="current.title">{{ current.title }}</span>
+    <span class="line">
+      <span class="text" [title]="current.recipe">{{ current.recipe }}</span>
+      @if (current.alternate) {
+        <span class="badge">alt</span>
+      }
+    </span>
+    <span class="rate">{{ current.rate }}</span>
+  }
+  @case ('raw') {
+    <span class="title" [title]="current.item">{{ current.item }}</span>
+    <span class="line">Ressource brute</span>
+    <span class="rate">{{ current.rate }}</span>
+  }
+  @case ('byProduct') {
+    <span class="title">Sous-produit → AWESOME Sink</span>
+    <span class="line" [title]="current.item">{{ current.item }}</span>
+    <span class="rate">{{ current.rate }}</span>
+    <span class="rate">{{ current.sinkPoints }}</span>
+  }
+}
+<div fConnector fConnectorType="target" fConnectorMultiple [fConnectorId]="current.id + ':in'" class="connector in"></div>
+<div fConnector fConnectorType="source" fConnectorMultiple [fConnectorId]="current.id + ':out'" class="connector out"></div>

@@ -98,11 +98,16 @@ describe('PlanView', () => {
     await fixture.whenStable();
   });
 
+  const toggles = async () =>
+    (await TestbedHarnessEnvironment.loader(fixture).getHarness(MatButtonToggleGroupHarness.with({ selector: '.header mat-button-toggle-group' }))).getToggles();
+  const showTable = async () => (await toggles())[1].check();
+
   it('titre le plan avec l’objectif soumis', () => {
     expect(text(fixture.nativeElement.querySelector('h2'))).toBe('Plan de production · 5 Ordinateur(s) /min');
   });
 
   it('montre le tableau des étapes dans l’ordre de la réponse, avec le total', async () => {
+    await showTable();
     const table = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatTableHarness);
     const rows = await table.getCellTextByIndex();
     const footer = await (await table.getFooterRows())[0].getCellTextByIndex();
@@ -115,7 +120,8 @@ describe('PlanView', () => {
     expect(footer.map(cell => cell.replace(NO_BREAK_SPACES, ' '))).toEqual(['Total', '', '26', '', '', '≈ 438 MW']);
   });
 
-  it('marque une recette alternative d’un badge', () => {
+  it('marque une recette alternative d’un badge', async () => {
+    await showTable();
     fixture.componentInstance.plan.set({
       ...COMPUTER_PLAN,
       steps: [{ ...COMPUTER_PLAN.steps[0], recipe: { ...COMPUTER_PLAN.steps[0].recipe, alternate: true } }],
@@ -125,15 +131,32 @@ describe('PlanView', () => {
     expect(fixture.nativeElement.querySelectorAll('.alt-badge')).toHaveLength(1);
   });
 
-  it('s’ouvre sur le tableau et montre un emplacement vide pour le graphe', async () => {
-    const toggle = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatButtonToggleGroupHarness);
-    const [graph, table] = await toggle.getToggles();
-    expect(await table.isChecked()).toBe(true);
+  it('s’ouvre sur le graphe, bascule vers le tableau puis revient au graphe', async () => {
+    const [graph, table] = await toggles();
+    expect(await graph.isChecked()).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-plan-graph')).not.toBeNull();
+
+    await table.check();
+    expect(fixture.nativeElement.querySelector('app-plan-graph')).toBeNull();
+    expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
 
     await graph.check();
+    expect(fixture.nativeElement.querySelector('app-plan-graph')).not.toBeNull();
+  });
 
-    expect(fixture.nativeElement.querySelector('table')).toBeNull();
-    expect(text(fixture.nativeElement.querySelector('app-graph-placeholder'))).toContain('Vue graphe à venir');
+  it('garde l’orientation du graphe au passage par le tableau', async () => {
+    const orientation = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatButtonToggleGroupHarness.with({ selector: 'app-graph-toolbar mat-button-toggle-group' }),
+    );
+    await (await orientation.getToggles())[1].check();
+
+    await showTable();
+    await (await toggles())[0].check();
+
+    const vertical = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatButtonToggleGroupHarness.with({ selector: 'app-graph-toolbar mat-button-toggle-group' }),
+    );
+    expect(await (await vertical.getToggles())[1].isChecked()).toBe(true);
   });
 
   it('montre une barre de progression et atténue le plan pendant un calcul', () => {

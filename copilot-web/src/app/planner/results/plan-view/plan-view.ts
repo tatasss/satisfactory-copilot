@@ -3,15 +3,16 @@ import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import type { PlanResponse } from '../../../api/generated';
-import { GraphPlaceholder } from '../graph-placeholder/graph-placeholder';
+import { PlanGraph } from '../plan-graph/plan-graph/plan-graph';
+import { type Orientation } from '../plan-graph/plan-layout';
 import { PlanTable } from '../plan-table/plan-table';
 
 type ViewMode = 'graph' | 'table';
 
-/** Panneau du plan : titre, bascule Graphe / Tableau (Tableau par défaut, le graphe est à venir) et progression. */
+/** Panneau du plan : titre, bascule Graphe / Tableau (Graphe par défaut, comme la maquette) et progression. */
 @Component({
   selector: 'app-plan-view',
-  imports: [GraphPlaceholder, MatButtonToggle, MatButtonToggleGroup, MatProgressBar, PlanTable],
+  imports: [PlanGraph, MatButtonToggle, MatButtonToggleGroup, MatProgressBar, PlanTable],
   templateUrl: './plan-view.html',
   styleUrl: './plan-view.scss',
 })
@@ -22,5 +23,7 @@ export class PlanView {
   /** Un calcul est en cours : le plan affiché est le précédent. */
   readonly busy = input(false);
 
-  protected readonly mode = signal<ViewMode>('table');
+  protected readonly mode = signal<ViewMode>('graph');
+  /** Orientation du graphe, gardée au passage par le Tableau et d'un plan à l'autre (D-42). */
+  protected readonly orientation = signal<Orientation>('horizontal');
 }

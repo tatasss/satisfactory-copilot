@@ -1,0 +1,105 @@
+// Encapsulation désactivée (voir plan-graph.ts) : tout est préfixé par l'hôte.
+app-plan-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .zone {
+    position: relative;
+    height: 480px;
+    overflow: hidden;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-medium);
+    background: var(--mat-sys-surface-container-low);
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 599px) {
+      height: 360px;
+    }
+  }
+
+  f-flow {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .toolbar {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+
+  // Liens : trait plein, pointillés orange vers un sous-produit (D-40).
+  .f-connection-path {
+    fill: none;
+    stroke: var(--mat-sys-outline);
+    stroke-width: 1.5;
+  }
+
+  .f-connection-selection {
+    fill: none;
+    stroke: transparent;
+  }
+
+  .f-connection-drag-handle {
+    display: none;
+  }
+
+  // Flèche d'arrivée : Foblex clone le marqueur dans les <defs> du lien, d'où ce sélecteur.
+  .f-marker path {
+    fill: var(--mat-sys-outline);
+  }
+
+  .by-product {
+    .f-connection-path {
+      stroke: var(--mat-sys-tertiary);
+      stroke-dasharray: 6 4;
+    }
+
+    .f-marker path {
+      fill: var(--mat-sys-tertiary);
+    }
+  }
+
+  .edge-label {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-small);
+    font-family: var(--app-font-mono);
+    white-space: nowrap;
+  }
+
+  // Mini-carte en bas à droite (D-43).
+  .f-minimap {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 180px;
+    height: 120px;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-small);
+    background: var(--mat-sys-surface-container-high);
+
+    @media (max-width: 599px) {
+      width: 120px;
+      height: 80px;
+    }
+  }
+
+  .f-minimap-node {
+    fill: var(--mat-sys-outline-variant);
+  }
+
+  .f-minimap-view {
+    fill: none;
+    stroke: var(--mat-sys-primary);
+    stroke-width: 8;
+  }
+}
