@@ -1,0 +1,37 @@
+import { formatNumber, formatPercent, formatPower, formatRate, pluralLabel } from './format';
+
+// Les espaces insécables de fr-FR (U+202F) sont normalisés pour la lisibilité des attentes.
+const plain = (text: string) => text.replace(/ | /g, ' ');
+
+describe('formatage fr-FR', () => {
+  it('garde au plus deux décimales, sans zéros inutiles', () => {
+    expect(formatNumber(2.6666)).toBe('2,67');
+    expect(formatNumber(120)).toBe('120');
+    expect(formatNumber(0.5)).toBe('0,5');
+    expect(formatNumber(24.000001)).toBe('24');
+    expect(plain(formatNumber(1234.5))).toBe('1 234,5');
+  });
+
+  it('écrit un débit en /min pour un solide et en m³/min pour un fluide', () => {
+    expect(formatRate(120, 'SOLID')).toBe('120 /min');
+    expect(formatRate(240, 'LIQUID')).toBe('240 m³/min');
+    expect(formatRate(12.5, 'GAS')).toBe('12,5 m³/min');
+  });
+
+  it('écrit une puissance fixe avec ≈ et un intervalle avec un tiret', () => {
+    expect(formatPower({ min: 438.04, max: 438.04 })).toBe('≈ 438,04 MW');
+    expect(formatPower({ min: 400, max: 520.5 })).toBe('400 – 520,5 MW');
+  });
+
+  it('écrit un pourcentage avec une décimale au plus', () => {
+    expect(formatPercent(88.8888)).toBe('88,9 %');
+    expect(formatPercent(100)).toBe('100 %');
+  });
+
+  it('ajoute le pluriel entre parenthèses à un solide de débit au moins 2', () => {
+    expect(pluralLabel('Ordinateur', 5, 'SOLID')).toBe('Ordinateur(s)');
+    expect(pluralLabel('Ordinateur', 1, 'SOLID')).toBe('Ordinateur');
+    expect(pluralLabel('Ordinateur', 1.5, 'SOLID')).toBe('Ordinateur');
+    expect(pluralLabel('Pétrole brut', 240, 'LIQUID')).toBe('Pétrole brut');
+  });
+});

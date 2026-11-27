@@ -1,0 +1,34 @@
+import { Pipe, PipeTransform } from '@angular/core';
+
+import type { PowerDto } from '../../api/generated';
+import { type ItemForm, formatNumber, formatPercent, formatPower, formatRate } from './format';
+
+// Pipes purs des templates : de simples enveloppes des fonctions de format.ts, testées là-bas.
+
+@Pipe({ name: 'frNumber' })
+export class FrNumberPipe implements PipeTransform {
+  transform(value: number): string {
+    return formatNumber(value);
+  }
+}
+
+@Pipe({ name: 'rate' })
+export class RatePipe implements PipeTransform {
+  transform(ratePerMinute: number, form: ItemForm): string {
+    return formatRate(ratePerMinute, form);
+  }
+}
+
+@Pipe({ name: 'power' })
+export class PowerPipe implements PipeTransform {
+  transform(power: PowerDto): string {
+    return formatPower(power);
+  }
+}
+
+@Pipe({ name: 'frPercent' })
+export class FrPercentPipe implements PipeTransform {
+  transform(percent: number): string {
+    return formatPercent(percent);
+  }
+}
