@@ -1,0 +1,63 @@
+package com.satisfactorycopilot.app.api;
+
+import com.satisfactorycopilot.app.FixtureDocs;
+import com.satisfactorycopilot.app.catalog.CatalogSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@WebMvcTest({ItemController.class, AlternateRecipeController.class})
+@Import(CatalogReadControllersTest.Fixture.class)
+class CatalogReadControllersTest {
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Fixture {
+        @Bean
+        CatalogSource catalogSource() {
+            return FixtureDocs.catalogSource();
+        }
+    }
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Test
+    void items_lists_every_item_raw_resources_included_sorted_by_french_name() {
+        assertThat(mvc.get().uri("/api/items")).hasStatusOk()
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        [
+                          {"id": "Desc_Rubber_C",          "name": "Caoutchouc",               "form": "SOLID"},
+                          {"id": "Desc_LiquidFuel_C",      "name": "Carburant",                "form": "LIQUID"},
+                          {"id": "Desc_Water_C",           "name": "Eau",                      "form": "LIQUID"},
+                          {"id": "Desc_LiquidOil_C",       "name": "Pétrole brut",             "form": "LIQUID"},
+                          {"id": "Desc_Plastic_C",         "name": "Plastique",                "form": "SOLID"},
+                          {"id": "Desc_HeavyOilResidue_C", "name": "Résidus de pétrole lourd", "form": "LIQUID"}
+                        ]
+                        """);
+    }
+
+    @Test
+    void alternate_recipes_list_only_alternates_with_machine_and_rates_of_one_machine_at_full_clock() {
+        // Recipe_Alternate_Plastic_1_C : 12 plastiques en 12 s → 60 /min. Recipe_Plastic_C et l'eau synthétique,
+        // non alternatives, sont absentes.
+        assertThat(mvc.get().uri("/api/alternate-recipes")).hasStatusOk()
+                .bodyJson().isStrictlyEqualTo("""
+                        [{
+                          "id": "Recipe_Alternate_Plastic_1_C",
+                          "name": "Plastique recyclé (alternative)",
+                          "machine": {"id": "Build_OilRefinery_C", "name": "Raffinerie"},
+                          "outputs": [
+                            {"item": {"id": "Desc_Plastic_C", "name": "Plastique", "form": "SOLID"}, "ratePerMinute": 60.0}
+                          ]
+                        }]
+                        """);
+    }
+}
