@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-27 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-37 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -64,6 +64,16 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-25 | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
 | D-26 | Structure et tests de `copilot-app`. |
 | D-27 | CORS et Swagger. |
+| D-28 | Contrat OpenAPI commité dans `copilot-app`, écrit et vérifié par un test ; le front génère son client depuis ce fichier. |
+| D-29 | Client HTTP généré par `@hey-api/openapi-ts` (types, HttpClient, httpResource), non commité ; repli `openapi-typescript` si incompatible. |
+| D-30 | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. |
+| D-31 | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
+| D-32 | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
+| D-33 | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
+| D-34 | Switch = alternatives actives ; chips = alternatives de l'objectif et des items du dernier plan, plus un champ pour ajouter les autres. |
+| D-35 | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
+| D-36 | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |
+| D-37 | CI front séparée (déclenchée aussi par le contrat), `maven.yml` ignore le front, aucun check obligatoire ; Vitest + harnesses Material, pas d'e2e. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
