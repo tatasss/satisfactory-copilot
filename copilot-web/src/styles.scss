@@ -1,0 +1,18 @@
+// Thème prêt à l'emploi d'Angular Material « cyan-orange » (D-33), chargé dans angular.json.
+// Il est déjà sombre : ce fichier ne pose que les styles globaux, toujours avec les jetons --mat-sys-*.
+
+html {
+  height: 100%;
+  color-scheme: dark;
+  // Police des nombres (débits, MW), réutilisée par les composants.
+  --app-font-mono: 'Roboto Mono', monospace;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
+  font: var(--mat-sys-body-medium);
+  font-family: Roboto, sans-serif;
+}
