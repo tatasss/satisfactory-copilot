@@ -1,0 +1,32 @@
+@let summary = plan().summary;
+
+<section class="card machines" aria-label="Machines">
+  <h3 class="label">Machines</h3>
+  <p class="value">{{ summary.machines.rounded | frNumber }}</p>
+  <p class="hint">{{ summary.machines.exact | frNumber }} à pleine horloge</p>
+</section>
+
+<section class="card power" aria-label="Puissance">
+  <h3 class="label">Puissance</h3>
+  <p class="value">{{ summary.powerMW.clocked | power }}</p>
+  <p class="hint">à l’horloge proposée</p>
+</section>
+
+<section class="card raw" aria-label="Ressources brutes">
+  <h3 class="label">Ressources brutes</h3>
+  <ul class="rates">
+    @for (resource of plan().rawResources; track resource.id) {
+      <li><span class="number">{{ resource.ratePerMinute | rate: resource.item.form }}</span> {{ resource.item.name }}</li>
+    }
+  </ul>
+</section>
+
+<section class="card byproducts" aria-label="Sous-produits">
+  <h3 class="label">Sous-produits</h3>
+  <p class="value" [class.accent]="plan().byProducts.length > 0">{{ plan().byProducts.length }}</p>
+  <p class="hint">
+    @for (byProduct of plan().byProducts; track byProduct.id; let last = $last) {
+      {{ byProduct.item.name }}{{ last ? '' : ', ' }}
+    }
+  </p>
+</section>

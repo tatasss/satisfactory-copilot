@@ -1,0 +1,37 @@
+# CI du client Angular (D-37). Déclenchée aussi par le contrat OpenAPI de copilot-app (D-28) : un changement de
+# DTO peut casser le client généré. Ce workflow n'est pas un check obligatoire (filtré par chemins).
+name: Web CI (Angular)
+
+on:
+  push:
+    branches: [ "master" ]
+    paths: [ "copilot-web/**", "copilot-app/openapi.json", ".github/workflows/web.yml" ]
+  pull_request:
+    branches: [ "master" ]
+    paths: [ "copilot-web/**", "copilot-app/openapi.json", ".github/workflows/web.yml" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: copilot-web
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Node 24
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: copilot-web/package-lock.json
+    - name: Install
+      run: npm ci
+    - name: Lint
+      run: npm run lint
+    - name: Test
+      run: npm test -- --watch=false
+    - name: Build
+      run: npm run build

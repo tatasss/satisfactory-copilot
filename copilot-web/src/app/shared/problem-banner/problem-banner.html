@@ -1,0 +1,8 @@
+<mat-icon class="icon" aria-hidden="true">{{ tone() === 'warning' ? 'warning' : 'error' }}</mat-icon>
+<div class="body">
+  <p class="message">{{ message() }}</p>
+  <ng-content />
+  @if (retryable()) {
+    <button mat-button type="button" class="retry" (click)="retry.emit()">Réessayer</button>
+  }
+</div>

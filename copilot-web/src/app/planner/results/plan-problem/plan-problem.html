@@ -1,0 +1,37 @@
+@let current = problem();
+@switch (current.kind) {
+  @case ('invalid-request') {
+    @if (current.fieldErrors.length === 0 || unmappedFieldErrors().length > 0) {
+      <app-problem-banner [message]="current.detail">
+        <ul class="details">
+          @for (error of unmappedFieldErrors(); track error.field) {
+            <li>{{ error.field }} : {{ error.message }}</li>
+          }
+        </ul>
+      </app-problem-banner>
+    }
+  }
+  @case ('refused') {
+    <app-problem-banner [message]="current.detail" />
+  }
+  @case ('infeasible') {
+    <app-problem-banner
+      [tone]="partialMessage() ? 'warning' : 'error'"
+      [message]="partialMessage() ?? current.detail"
+    >
+      @if (partialMessage()) {
+        <p class="details">{{ current.detail }}</p>
+      }
+      @if (infeasibleLines().length > 0) {
+        <ul class="details">
+          @for (line of infeasibleLines(); track $index) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      }
+    </app-problem-banner>
+  }
+  @case ('unavailable') {
+    <app-problem-banner [message]="current.detail" [retryable]="true" (retry)="retry.emit()" />
+  }
+}

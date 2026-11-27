@@ -1,0 +1,61 @@
+:host {
+  display: block;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container);
+}
+
+.title {
+  margin: 0 0 8px;
+  font: var(--mat-sys-title-large);
+}
+
+.item-field,
+.rate-field {
+  width: 100%;
+}
+
+.rate-unit {
+  padding-right: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.divider {
+  width: 100%;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.limited-resources {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-title-medium);
+}
+
+.soon {
+  padding: 4px 10px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-small);
+  font: var(--mat-sys-label-large);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.calculate {
+  border-radius: var(--mat-sys-corner-full);
+}

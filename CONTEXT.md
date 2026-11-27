@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-27 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-37 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -64,6 +64,16 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-25 | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
 | D-26 | Structure et tests de `copilot-app`. |
 | D-27 | CORS et Swagger. |
+| D-28 | Contrat OpenAPI commité dans `copilot-app`, écrit et vérifié par un test ; le front génère son client depuis ce fichier. |
+| D-29 | Client HTTP généré par `@hey-api/openapi-ts` (types, HttpClient, httpResource), non commité ; repli `openapi-typescript` si incompatible. |
+| D-30 | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. |
+| D-31 | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
+| D-32 | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
+| D-33 | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
+| D-34 | Switch = alternatives actives ; chips = alternatives de l'objectif et des items du dernier plan, plus un champ pour ajouter les autres. |
+| D-35 | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
+| D-36 | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |
+| D-37 | CI front séparée (déclenchée aussi par le contrat), `maven.yml` ignore le front, aucun check obligatoire ; Vitest + harnesses Material, pas d'e2e. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -73,6 +83,15 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 - **Poussière résiduelle (T5, résidu accepté)** : sur 644 plans (182 items × 7 ordres de critères), 2 gardent des recettes juste sous le seuil de 10⁻⁴ au ε par défaut (Space Elevator Part 4, ≈ 9e-5 × la plus grande) et 1 à ε = 1 % (Silica).
 
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
+
+- **Client Angular (revues Dylan Dog et Opus de `copilot-web`, 2026-11-27 ; limites acceptées en v1)** :
+  - **Liste de chips longue** : après un plan, D-34 propose les alternatives de tous ses items (19 pour 100 000 Ordinateurs/min), ce qui repousse l'alerte de sous-produit loin sous le panneau Objectif. Piste : replier la liste au-delà de quelques chips.
+  - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
+  - **Polices chargées depuis Google Fonts** : hors ligne, les icônes Material Symbols s'affichent en texte (« arrow_forward ») et Roboto Mono manque. Piste : les paquets npm `@fontsource/*` et `material-symbols`.
+  - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
+  - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
+  - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
+  - **Accessibilité pendant un calcul** : le plan atténué (`opacity: 0.5`) passe sous le contraste AA, et le libellé « Calcul… » n'est pas annoncé (la barre de progression l'est).
 
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.

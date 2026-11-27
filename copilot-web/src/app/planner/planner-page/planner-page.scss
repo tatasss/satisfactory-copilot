@@ -1,0 +1,78 @@
+:host {
+  display: block;
+}
+
+// Large : panneau Objectif et alertes à gauche, résultats à droite.
+.page {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  padding: 20px 24px;
+}
+
+.side,
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.empty-state,
+.pending {
+  margin: 0;
+  padding: 48px 24px;
+  border: 1px dashed var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-large);
+  text-align: center;
+}
+
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+// Étroit : une seule colonne, le panneau Objectif au-dessus des résultats, les alertes sous les cartes.
+@media (max-width: 959px) {
+  .page {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .side,
+  .results {
+    display: contents;
+  }
+
+  .objective {
+    order: 1;
+  }
+
+  .problem {
+    order: 2;
+  }
+
+  .cards {
+    order: 3;
+  }
+
+  .alerts {
+    order: 4;
+  }
+
+  .plan,
+  .empty-state,
+  .pending {
+    order: 5;
+  }
+}

@@ -1,0 +1,27 @@
+@if (busy()) {
+  <mat-progress-bar class="progress" mode="indeterminate" aria-label="Calcul du plan en cours" />
+}
+
+<div class="header">
+  <h2 class="title">Plan de production · {{ title() }}</h2>
+  <mat-button-toggle-group
+    hideSingleSelectionIndicator="false"
+    aria-label="Vue du plan"
+    [value]="mode()"
+    (change)="mode.set($event.value)"
+  >
+    <mat-button-toggle value="graph">Graphe</mat-button-toggle>
+    <mat-button-toggle value="table">Tableau</mat-button-toggle>
+  </mat-button-toggle-group>
+</div>
+
+<div class="content" [class.busy]="busy()" [attr.aria-busy]="busy()">
+  @switch (mode()) {
+    @case ('table') {
+      <app-plan-table [plan]="plan()" />
+    }
+    @case ('graph') {
+      <app-graph-placeholder />
+    }
+  }
+</div>

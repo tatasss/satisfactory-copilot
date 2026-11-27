@@ -1,0 +1,37 @@
+import { Component, computed, inject } from '@angular/core';
+import { MatProgressBar } from '@angular/material/progress-bar';
+
+import { planTitle } from '../../shared/format/format';
+import { ObjectivePanel } from '../objective/objective-panel/objective-panel';
+import { PlannerState } from '../planner-state';
+import { ByproductAlerts } from '../results/byproduct-alerts/byproduct-alerts';
+import { PlanProblem } from '../results/plan-problem/plan-problem';
+import { PlanView } from '../results/plan-view/plan-view';
+import { SummaryCards } from '../results/summary-cards/summary-cards';
+
+/**
+ * Écran principal (maquette v1) : panneau Objectif à gauche, résultats à droite ; sur petit écran, le panneau
+ * Objectif passe au-dessus des résultats.
+ */
+@Component({
+  selector: 'app-planner-page',
+  imports: [ByproductAlerts, MatProgressBar, ObjectivePanel, PlanProblem, PlanView, SummaryCards],
+  templateUrl: './planner-page.html',
+  styleUrl: './planner-page.scss',
+})
+export class PlannerPage {
+  protected readonly state = inject(PlannerState);
+
+  /**
+   * Titre du plan, construit sur la requête soumise qui l'a produit (D-35), jamais sur le formulaire en cours ; pendant
+   * un calcul, il reste celui du plan précédent encore affiché.
+   */
+  protected readonly title = computed(() => {
+    const target = this.state.displayedRequest()?.targets[0];
+    const plan = this.state.displayedPlan();
+    const item =
+      plan?.targets.find(node => node.item.id === target?.itemId)?.item ??
+      (this.state.items.hasValue() ? this.state.items.value().find(candidate => candidate.id === target?.itemId) : undefined);
+    return target && item ? planTitle(item, target.ratePerMinute) : '';
+  });
+}

@@ -1,2 +1,4 @@
 mvnw text eol=lf
 *.cmd text eol=crlf
+# Contrat OpenAPI (D-28) : comparé octet à octet par OpenApiContractTest, toujours en LF.
+copilot-app/openapi.json text eol=lf

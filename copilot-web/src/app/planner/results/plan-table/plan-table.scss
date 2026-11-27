@@ -1,0 +1,45 @@
+:host {
+  display: block;
+}
+
+// Le tableau défile dans son conteneur, jamais la page (responsive).
+// Focalisable au clavier (tabindex) pour pouvoir le faire défiler sans souris (WCAG 2.1.1).
+.scroller {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+table {
+  width: 100%;
+  min-width: 640px;
+  background: transparent;
+}
+
+.number {
+  text-align: right;
+  font-family: var(--app-font-mono);
+  white-space: nowrap;
+}
+
+th.number {
+  font-family: inherit;
+}
+
+.mat-mdc-footer-cell {
+  font-weight: 500;
+}
+
+.alt-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+  font: var(--mat-sys-label-small);
+}
