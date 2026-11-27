@@ -319,6 +319,59 @@ critère ; E-01 le cède (1 % ici, jusqu'à 90 % au palier 0,1) pour pouvoir opt
 dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants
 sans les résoudre (couvrirait aussi E-02).
 
+### T8 — LP de λ non borné en mode fixe (point ouvert TurboFuel, validée le 2026-11-27)
+
+Branche `fix/solver-scale-unbounded` depuis `master` @ `f00d8f2` (PR #6 mergée).
+
+Cas : {LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, palier 9 + alternatives, [POWER], base MAX, ε = 1 %, mode
+fixe : `IllegalStateException: scale LP ended in state UNBOUNDED in fixed mode`. Reproduit sur `master` @ `f00d8f2`.
+Diagnostic (2026-11-22, confirmé) : la seule différence entre les deux modes dans `LpModel.maxScale` est la borne λ ≤ 1
+(`scale.upper(norm)`). La même demande en mode maximiser est OPTIMAL (λ = 1,8667e-4, goulot CAP `Desc_LiquidOil_C`) ;
+avec part = 10 ou fuel ≤ 9 × 10⁶, le mode fixe est OPTIMAL. ojAlgo (sans presolve) rapporte donc à tort UNBOUNDED quand
+la borne est présente. En mode fixe, on n'arrive au LP de λ que si λ = 1 est infaisable : λ* < 1 et la borne est
+redondante.
+
+| # | Comportement |
+|---|--------------|
+| U-01 | Mode fixe, LP de λ UNBOUNDED : le même LP est résolu une seconde fois **sans la borne λ ≤ 1**. S'il est optimal, ce second modèle remplace le premier : λ et les goulots sont lus sur lui. |
+| U-02 | λ issu de la reprise est ramené à 1 au plus avant l'échelle des paliers (un λ ≥ 1 ne peut venir que du bruit, puisque λ = 1 a déjà échoué). |
+| U-03 | Reprise encore UNBOUNDED, ou λ × la plus grande cible > `MAX_THROUGHPUT` : `IllegalStateException`, comme avant (un vrai bug). Reprise non optimale (autre état) : `Infeasible` λ = 0 sans goulot, comme un LP de λ en rupture numérique aujourd'hui. |
+| U-04 | Mode maximiser : inchangé (UNBOUNDED → `Unbounded`), la borne n'y existe pas. |
+
+Prototype (copie de `ProductionPlanner` dans le scratchpad, U-01 et U-02) :
+- cas TurboFuel : `Infeasible(LP_INFEASIBLE)`, λ = 1,8666648e-4 avec plan partiel vérifié, goulot CAP `Desc_LiquidOil_C`,
+  identiques au mode maximiser ;
+- 8 000 demandes aléatoires réelles (16 graines × 500) : **0 exception** (contre 1), une seule reprise (TurboFuel) ;
+- balayage poussière (644 plans × 2 ε × 2 réglages) : inchangé, 0 erreur, 2 plans poussiéreux au ε par défaut et 1 à
+  ε = 1 %, comme noté dans `CONTEXT.md`.
+
+Tests prévus (TDD) :
+- CI : la décision « UNBOUNDED en mode fixe → reprise sans borne » ne peut pas être construite à la main (c'est un
+  défaut numérique d'ojAlgo). Comme pour `descend` (T7), elle est extraite en une fonction testable sur des résultats
+  simulés : reprise optimale → λ et goulots de la reprise, λ ramené à 1 ; reprise UNBOUNDED → exception ; reprise non
+  optimale → `Infeasible` λ = 0 ; mode maximiser → pas de reprise ;
+- données réelles (`RealGameSolverTest`, conditionné par `SATISFACTORY_DOCS_DIR`) : le cas TurboFuel donne `Infeasible`
+  avec le λ et le goulot du mode maximiser.
+
+Documentation : `CONTEXT.md` (point ouvert déplacé vers les points clos), `CLAUDE.md` (paragraphe « Scale λ »), Javadoc de
+`scaled` et de `LpModel.maxScale`.
+
+Résultat : cas TurboFuel → `Infeasible` au λ et au goulot du mode maximiser ; `./mvnw verify` avec données réelles,
+391 tests verts ; 8 000 demandes aléatoires réelles sur le vrai code, 0 exception.
+
+Revue (Dylan Dog) : fusionnable. `Variable.upper(null)` d'ojAlgo 58 supprime bien la borne (sources lues) ; le test réel
+échoue sans la reprise. Fait : sentinelle dans le test réel (le LP borné doit rester UNBOUNDED), pour qu'une mise à jour
+d'ojAlgo qui supprime le faux UNBOUNDED le signale au lieu de laisser le test passer sans rien couvrir. Notés sans
+correction : le mutant « `usableScale` non appelé » survit (λ ≥ 1 après la reprise n'est pas constructible) ; le câblage
+de la reprise dans `scaled` (choix du modèle repris pour les goulots) n'est couvert que par le test réel conditionné,
+comme `descend` en T7.
+
+Second avis Opus : fusionnable, déclencher sur UNBOUNDED seul est plus sûr que retirer la borne partout (un faux
+INFEASIBLE du premier niveau avec presolve deviendrait un vrai UNBOUNDED sans elle). Faits : la redondance de la borne
+est nuancée (premier niveau avec presolve et LP de λ sans presolve d'accord) dans la Javadoc et `CONTEXT.md`, qui
+rattache le cas au point ouvert des cibles d'ordres de grandeur très différents ; test CI de la fabrique sans borne
+(λ = 1 borné, λ = 2 sans borne) ; le message de l'exception dit si la garde de débit a joué et si une reprise a eu lieu.
+
 ## Vérification de fin (par tranche)
 
 - `./mvnw verify` est vert, et `RealGameDataTest` est **exécuté**.
