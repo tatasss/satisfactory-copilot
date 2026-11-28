@@ -6,3 +6,4 @@ copilot-app/openapi.json text eol=lf
 Dockerfile text eol=lf
 .dockerignore text eol=lf
 compose.yaml text eol=lf
+docker/nginx/*.conf text eol=lf

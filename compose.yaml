@@ -1,13 +1,21 @@
-# Satisfactory Copilot en local, en une commande (D-55) : docker compose up --build
-# puis http://localhost:8080 (ou COPILOT_PORT). Variables : voir .env.example.
+# Satisfactory Copilot en local, en une commande : docker compose up -d --build
+# Deux conteneurs pilotables séparément dans Docker Desktop (D-57) :
+#   front : http://localhost:8090 (COPILOT_FRONT_PORT), le client ; relaie /api et Swagger vers le back ;
+#   back  : http://localhost:8091 (COPILOT_BACK_PORT), l'API et Swagger en direct.
+# Le front ne démarre qu'une fois le back sain. Variables : voir .env.example.
+name: satisfactory-copilot
+
 services:
-  copilot:
-    build: .
-    image: satisfactory-copilot:local
+  back:
+    build:
+      context: .
+      target: back
+    image: satisfactory-copilot-back:local
     ports:
       # Lié à 127.0.0.1 par défaut : sans authentification, l'API et Swagger ne sont pas exposés au réseau local
-      # (sous Linux, un port publié par Docker contourne UFW et firewalld). Sur un serveur, COPILOT_BIND explicite.
-      - "${COPILOT_BIND:-127.0.0.1}:${COPILOT_PORT:-8080}:8080"
+      # (sous Linux, un port publié par Docker contourne UFW et firewalld). Adresse distincte de celle du front : sur
+      # un serveur, ouvrir le front (COPILOT_BIND) n'expose pas le back, qu'un proxy devant le front ne protégerait pas.
+      - "${COPILOT_BACK_BIND:-127.0.0.1}:${COPILOT_BACK_PORT:-8091}:8080"
     volumes:
       # D-49 : les données du jeu sont montées en lecture seule, jamais copiées dans l'image. Syntaxe longue pour
       # qu'un chemin mal saisi fasse échouer le lancement au lieu de créer un dossier vide sur l'hôte.
@@ -26,4 +34,17 @@ services:
     # Mesuré le 2026-11-28 (D-51) : tas utile sous 144 Mo, mémoire hors tas d'environ 150 Mo sous charge ; avec
     # MaxRAMPercentage=50 (image), 512 Mo laissent 256 Mo de tas au plus et 256 Mo pour le reste.
     mem_limit: 512m
+    restart: unless-stopped
+
+  front:
+    build:
+      context: .
+      target: front
+    image: satisfactory-copilot-front:local
+    ports:
+      - "${COPILOT_BIND:-127.0.0.1}:${COPILOT_FRONT_PORT:-8090}:8080"
+    depends_on:
+      back:
+        condition: service_healthy
+    mem_limit: 64m
     restart: unless-stopped

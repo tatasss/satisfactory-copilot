@@ -1,6 +1,7 @@
-# CI de l'image Docker (D-56) : construite et lancée sur la fixture à chaque PR. Sans filtre de chemins, l'image
-# dépendant du back, du front et du Dockerfile : ce workflow peut donc être un check obligatoire (contrairement à
-# maven.yml et web.yml, D-37). Aucune publication sur un registre.
+# CI des images Docker (D-56, D-57) : les deux images (back, front) sont construites à partir du compose, puis le
+# compose complet est lancé sur la fixture à chaque PR. Sans filtre de chemins, les images dépendant du back, du
+# front et du Dockerfile : ce workflow peut donc être un check obligatoire (contrairement à maven.yml et web.yml,
+# D-37). Aucune publication sur un registre.
 name: Docker image
 
 on:
@@ -10,75 +11,107 @@ on:
     branches: [ "master" ]
 
 jobs:
-  image:
+  images:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
-      IMAGE: satisfactory-copilot:ci
+      # Les vrais fichiers du jeu ne sont pas dans le dépôt (D-49) : la fixture prend leurs noms dans ce dossier.
+      SATISFACTORY_DOCS_DIR: ${{ github.workspace }}/ci-docs
+      # Ports différents des défauts : vérifie que les variables du compose sont bien prises en compte.
+      COPILOT_FRONT_PORT: "18090"
+      COPILOT_BACK_PORT: "18091"
 
     steps:
     - uses: actions/checkout@v4
 
+    - name: Game data fixture
+      run: |
+        mkdir -p "$SATISFACTORY_DOCS_DIR"
+        cp copilot-gamedata/src/test/resources/docs-sample.en-US.json "$SATISFACTORY_DOCS_DIR/en-US.json"
+        cp copilot-gamedata/src/test/resources/docs-sample.fr.json "$SATISFACTORY_DOCS_DIR/fr.json"
+        chmod -R a+rX "$SATISFACTORY_DOCS_DIR"
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    - name: Build
-      uses: docker/build-push-action@v6
+    - name: Build the back and front images
+      uses: docker/bake-action@v6
       with:
-        context: .
-        push: false
+        source: .
+        files: compose.yaml
         load: true
-        tags: ${{ env.IMAGE }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
+        set: |
+          back.cache-from=type=gha,scope=back
+          back.cache-to=type=gha,scope=back,mode=max
+          front.cache-from=type=gha,scope=front
+          front.cache-to=type=gha,scope=front,mode=max
 
-    - name: Smoke test on the fixture
+    - name: Start the compose stack
       run: |
-        set -euo pipefail
-        # Les vrais fichiers du jeu ne sont pas dans le dépôt (D-49) : la fixture prend leurs noms.
-        docs="$RUNNER_TEMP/docs"
-        mkdir -p "$docs"
-        cp copilot-gamedata/src/test/resources/docs-sample.en-US.json "$docs/en-US.json"
-        cp copilot-gamedata/src/test/resources/docs-sample.fr.json "$docs/fr.json"
-        chmod -R a+rX "$docs"
-
-        docker run -d --name copilot -p 8080:8080 -v "$docs:/data/docs:ro" "$IMAGE"
-
-        status=starting
-        for _ in $(seq 1 45); do
-          status=$(docker inspect --format '{{.State.Health.Status}}' copilot)
-          [ "$status" = healthy ] && break
-          [ "$(docker inspect --format '{{.State.Running}}' copilot)" = true ] || break
-          sleep 2
-        done
-        if [ "$status" != healthy ]; then
-          echo "::error::Conteneur pas sain (état : $status)"
-          docker logs copilot
+        # --wait : le back doit devenir sain, puis le front (depends_on service_healthy).
+        if ! docker compose up -d --no-build --wait --wait-timeout 120; then
+          docker compose ps --all
+          docker compose logs
           exit 1
         fi
 
-        base=http://localhost:8080
-        # Corps capturés d'abord : un grep -q qui sort tôt couperait curl (SIGPIPE) sous pipefail.
-        front=$(curl -fsS "$base/"); deep=$(curl -fsS "$base/xyz"); items=$(curl -fsS "$base/api/items")
-        grep -q '<app-root' <<< "$front"
+    - name: Smoke test
+      run: |
+        set -euo pipefail
+        front="http://localhost:$COPILOT_FRONT_PORT"
+        back="http://localhost:$COPILOT_BACK_PORT"
+        code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+
+        # Front : client, fallback SPA, cache. Corps capturés d'abord (pas de curl | grep -q sous pipefail).
+        index=$(curl -fsS "$front/"); deep=$(curl -fsS "$front/xyz"); headers=$(curl -fsSI "$front/xyz")
+        grep -q '<app-root' <<< "$index"
         grep -q '<app-root' <<< "$deep"
+        grep -qi '^cache-control: no-cache' <<< "$headers"
+        test "$(code "$front/assets/absent.js")" = 404
+
+        # Relais vers le back : API, erreur ProblemDetail, POST de même origine accepté, autre origine refusée.
+        items=$(curl -fsS "$front/api/items")
         grep -q '"id"' <<< "$items"
-        test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/inconnu")" = 404
-        # Configuration de l'image (ENV) : front revalidé, aucune origine CORS autorisée (D-54).
-        curl -fsSI "$base/" | grep -qi '^cache-control: no-cache'
-        test "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: http://localhost:4200'           -H 'Access-Control-Request-Method: POST' "$base/api/plans")" = 403
-        test "$(docker exec copilot id -u)" = 10001
+        # Erreur du back relayée telle quelle en ProblemDetail : le client s'en sert pour distinguer un refus d'une
+        # panne (une page d'erreur de nginx serait lue comme « Le serveur ne répond pas »).
+        test "$(code "$front/api/inconnu")" = 404
+        unknown=$(curl -s "$front/api/inconnu")
+        grep -q '"type":"/problems/' <<< "$unknown"
+        plan='{"targets":[{"itemId":"Desc_HeavyOilResidue_C","ratePerMinute":20}]}'
+        test "$(code -H "Origin: $front" -H 'Content-Type: application/json' -d "$plan" "$front/api/plans")" = 200
+        test "$(code -X OPTIONS -H 'Origin: http://evil.test' -H 'Access-Control-Request-Method: POST' \
+          "$front/api/plans")" = 403
+        test "$(code -L "$front/swagger-ui.html")" = 200
+        test "$(code "$front/v3/api-docs")" = 200
+
+        # Derrière un reverse proxy HTTPS (D-54, D-57) : les maps de nginx.conf et SERVER_FORWARD_HEADERS_STRATEGY
+        # doivent faire accepter le POST de même origine, et refuser une autre origine avec les mêmes en-têtes.
+        proxied=(-H 'Host: front:8080' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: copilot.example.com')
+        test "$(code "${proxied[@]}" -H 'Origin: https://copilot.example.com' -H 'Content-Type: application/json' \
+          -d "$plan" "$front/api/plans")" = 200
+        test "$(code "${proxied[@]}" -H 'Origin: http://copilot.example.com:81' -H 'Content-Type: application/json' \
+          -d "$plan" "$front/api/plans")" = 403
+        test "$(code "$front/actuator/health")" = 404
+
+        # Back en direct : santé et API sur son propre port.
+        health=$(curl -fsS "$back/actuator/health")
+        grep -q '"status":"UP"' <<< "$health"
+        test "$(code "$back/api/items")" = 200
+
+        # Utilisateurs non root.
+        test "$(docker compose exec -T back id -u)" = 10001
+        test "$(docker compose exec -T front id -u)" = 101
         echo "Test de fumée réussi."
 
-    - name: Image size
+    - name: Image sizes
       if: always()
       run: |
-        size=$(docker image inspect --format '{{.Size}}' "$IMAGE" 2>/dev/null || echo 0)
-        echo "Taille de l'image (décompressée) : $((size / 1000000)) Mo" >> "$GITHUB_STEP_SUMMARY"
-        docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE" 2>/dev/null | head -12 \
-          | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+        for image in satisfactory-copilot-back:local satisfactory-copilot-front:local; do
+          size=$(docker image inspect --format '{{.Size}}' "$image" 2>/dev/null || echo 0)
+          echo "$image : $((size / 1000000)) Mo (décompressée)" >> "$GITHUB_STEP_SUMMARY"
+        done
 
     - name: Logs on failure
       if: failure()
-      run: docker logs copilot || true
+      run: docker compose logs || true

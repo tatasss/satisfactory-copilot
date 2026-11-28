@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-56 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-57 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -88,11 +88,12 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-49 | Données du jeu montées en volume en lecture seule (`SATISFACTORY_DOCS_DIR`), jamais copiées dans l'image ; image autonome privée en piste v2. |
 | D-50 | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
 | D-51 | Pas d'optimisation du démarrage (1,5–1,7 s mesurées) ; healthcheck Actuator avec `start_period`, `MaxRAMPercentage=50` et `mem_limit: 512m` (révisés après mesure sous charge). |
-| D-52 | Front assemblé dans le Dockerfile, servi depuis `file:/app/static/` dans sa propre couche ; jar « API seule » ; fallback SPA dans `copilot-app`. |
+| D-52 | **Révisée par D-57.** Front assemblé dans le Dockerfile ; il est maintenant servi par le conteneur nginx `front`, et le fallback SPA de `copilot-app` est supprimé. |
 | D-53 | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
 | D-54 | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
-| D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. |
-| D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. |
+| D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. Ajusté par D-57 : services `back`/`front`, ports `COPILOT_FRONT_PORT`/`COPILOT_BACK_PORT`. |
+| D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. Ajusté par D-57 : bake depuis le compose, fumée sur tout le compose. |
+| D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -120,15 +121,19 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **Conteneurisation (`feat/docker`, 2026-11-28 ; limites acceptées en v1, pistes v2)** :
   - **`X-Forwarded-*` toujours cru** : l'image fixe `server.forward-headers-strategy=native` (D-54), et Tomcat croit ces en-têtes venant d'une adresse interne (10/8, 172.16/12, 192.168/16, 127/8). Avec Docker Desktop, Docker rootless ou un client IPv6 relayé par `docker-proxy`, tout client arrive d'une adresse interne : ses `X-Forwarded-*` sont donc toujours crus (revue Opus). Seule la décision CORS en dépend, sans authentification ; un navigateur d'une autre origine ne peut poser ces en-têtes qu'après un preflight, que la liste vide refuse.
-  - **Image de 375 Mo décompressés**, dont 315 Mo de base JRE (D-50). Piste : un JRE jlink, si la taille gêne.
+  - **Images de 373 Mo (back) et 93 Mo (front)** décompressées (D-50, D-57), dont 315 Mo de base JRE pour le back. Piste : un JRE jlink, si la taille gêne.
   - **amd64 seulement** en CI. Un serveur ARM demanderait `platforms: linux/amd64,linux/arm64` (QEMU, build plus long).
-  - **Cache HTTP du front** : `SpaFallbackConfig` remplace le gestionnaire `/**` de Spring Boot, donc ses réglages `spring.web.resources.cache.*` et `chain.*` ne s'appliquent plus. Tout le front part en `Cache-Control: no-cache` (revue Dylan Dog) : revalidation à chaque chargement, 304 si inchangé. Piste : un `max-age` long pour les fichiers hachés d'Angular.
+  - **Cache HTTP du front** (D-57) : nginx envoie tout le client en `Cache-Control: no-cache`, avec revalidation à chaque chargement (304 si inchangé). Piste : un `max-age` long pour les fichiers hachés d'Angular.
   - **Dossier de l'hôte créé par Docker Desktop** : la syntaxe longue du compose (`create_host_path: false`) fait échouer le lancement sur un chemin absent avec le moteur Linux, mais Docker Desktop sous Windows crée quand même un dossier vide ; l'application échoue alors sur « en-US.json introuvable ».
   - **`JAVA_TOOL_OPTIONS`** porte seul `-XX:MaxRAMPercentage=50` : le redéfinir sans le reprendre ramène le tas à 25 % de `mem_limit` (128 Mo pour 512 Mo, sous les 144 Mo mesurés suffisants), non mesuré.
   - **SELinux** (Fedora, RHEL) : sans `selinux: z` sur le montage, l'accès est refusé et le message de démarrage (« n'existe pas » ou « pas lisible … chmod ») oriente vers un mauvais remède ; seul `.env.example` le signale.
-  - **Compression HTTP** désactivée (défaut de Spring Boot) : sans proxy, le front part non compressé au premier chargement. Piste : `SERVER_COMPRESSION_ENABLED=true` dans l'image.
+  - **Compression HTTP** : par le front, nginx compresse en gzip le client et le JSON de l'API de plus de 1 Ko (D-57) ; en direct sur le port du back, l'API part non compressée.
   - **Healthcheck** : `/actuator/health` agrège aussi l'espace disque ; un disque plein rend le conteneur `unhealthy` (sans redémarrage, `restart` ne regarde pas la santé).
   - **CI** : les caches `RUN --mount=type=cache` (`~/.m2`, `~/.npm`) ne sont pas exportés par `cache-to: type=gha` ; un changement d'un module Java retélécharge les dépendances Maven. Images de base épinglées par étiquette, pas par condensat.
+  - **Relais nginx** (D-57) : `/API/items` (autre casse) n'est pas relayé et tombe sur le client, qui redirige vers l'accueil ; le relais passe par le DNS de Docker (`resolver 127.0.0.11`, cache de 10 s), donc un back recréé peut répondre 502 pendant quelques secondes. Sans back, le front reste sain et `/api` répond 502 : le client affiche « Le serveur ne répond pas ».
+  - **Reverse proxy devant le front** (revue Dylan Dog de D-57) : il doit transmettre `Host` ou `X-Forwarded-Host`. Un proxy qui réécrit `Host` vers `127.0.0.1:8090` sans `X-Forwarded-Host` fait refuser tout POST (403). Un hôte réécrit par un attaquant, comme pour le rebinding DNS, passe le contrôle de même origine, qui repose sur `Host` : impact limité par la liaison à 127.0.0.1 et l'absence d'écriture.
+  - **Routes d'Angular** : un dernier segment contenant un point (`/plans/v1.2`) répond 404 (règle des fichiers de `nginx.conf`) ; un dossier du build demandé avec `/` final répondrait 403. Aucun cas aujourd'hui (routes `''` et `**`, build sans sous-dossier).
+  - **Ordre de démarrage** : `depends_on: service_healthy` ne joue qu'au démarrage du projet (Docker Desktop, `docker compose up` ou `start`) ; démarrer le front seul dans Docker Desktop ne relance pas le back.
   - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
 
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
