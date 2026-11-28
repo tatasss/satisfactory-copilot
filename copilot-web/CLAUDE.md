@@ -59,6 +59,10 @@ ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les cha
 - Vitest + TestBed ; harnesses d'Angular Material pour piloter les contrôles ; `provideHttpClientTesting` pour HTTP, jamais un vrai back-end. Noms des tests en français, qui décrivent le comportement.
 - TypeScript `strict` et `strictTemplates`, pas de `any`.
 
+## Image Docker (D-57)
+
+Le conteneur `front` sert le build de production avec nginx : `nginx.conf` (fallback SPA, `no-cache`, gzip, relais de `/api/`, `/v3/api-docs` et `/swagger-ui` vers le conteneur `back`, `/actuator` en 404) et `nginx-proxy.conf` (en-têtes `X-Forwarded-*` dont le back a besoin pour accepter un POST de même origine). Voir la section Docker du [CLAUDE.md racine](../CLAUDE.md).
+
 ## CI (D-37)
 
 `.github/workflows/web.yml` (Node 24 : `npm ci`, lint, test, build), déclenché par `copilot-web/**` et `copilot-app/openapi.json` ; `maven.yml` ignore `copilot-web/**`. Les deux étant filtrés par chemins, **aucun ne doit être un check obligatoire** de la protection de branche : une PR qui ne les déclenche pas resterait bloquée.

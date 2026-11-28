@@ -38,15 +38,19 @@ The four Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is comp
 
 ## Docker
 
-A single image (D-49 to D-56): `copilot-app` serves the API and the built Angular front (SPA fallback to `index.html`), on port 8080. The game data is never in the image: the folder holding `en-US.json` and `fr.json` is mounted read-only on `/data/docs`.
+Two containers, started and stopped separately in Docker Desktop (D-57), built from one `Dockerfile` with two targets:
+- `back` (`--target back`): `copilot-app` only, non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine with the layered jar, healthcheck on `/actuator/health`. The game data is never in the image: the folder holding `en-US.json` and `fr.json` is mounted read-only on `/data/docs`.
+- `front` (`--target front`): the built Angular client in `nginxinc/nginx-unprivileged` (UID 101) with `copilot-web/nginx.conf` (SPA fallback, `no-cache`, gzip). nginx relays `/api/`, `/v3/api-docs` and `/swagger-ui` to `back` through Docker's DNS (a recreated back is found again) with the `X-Forwarded-*` headers the back needs for its same-origin CORS check; `/actuator` answers 404.
+
+The compose starts `front` once `back` is healthy. Ports, bound to `COPILOT_BIND` (127.0.0.1): front on `COPILOT_FRONT_PORT` (8090), back on `COPILOT_BACK_PORT` (8091), away from the dev ports 8080 and 4200.
 
 ```bash
 cp .env.example .env               # then set SATISFACTORY_DOCS_DIR (required)
-docker compose up --build          # http://localhost:8080 (bound to 127.0.0.1; COPILOT_BIND, COPILOT_PORT)
+docker compose up -d --build       # client http://localhost:8090, API and Swagger http://localhost:8091
 ```
 
-- The `Dockerfile` builds the front (Node 24), then `copilot-app` without running the tests (they run in `maven.yml` and `web.yml`), then a non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine image with the layered jar and a healthcheck on `/actuator/health`.
-- `.github/workflows/docker.yml` builds the image on every PR and smoke-tests it on the test fixture.
+- The tests are not run in the `Dockerfile` (they run in `maven.yml` and `web.yml`).
+- `.github/workflows/docker.yml` builds both images and smoke-tests the whole compose stack on the test fixture on every PR.
 
 ## Workflow
 - Ne jamais commencer une implémentation sans une spec validée explicitement par moi.
