@@ -1,6 +1,7 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
+import { MatButton } from '@angular/material/button';
 import { MatChipListbox, MatChipOption } from '@angular/material/chips';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -10,10 +11,27 @@ import { MatSlideToggle } from '@angular/material/slide-toggle';
 import type { AlternateRecipeDto } from '../../../api/generated';
 import { filterByName } from '../../../shared/format/search';
 
+/** Nombre de chips montrées quand la liste est repliée (D-69). */
+export const FOLDED_CHIP_COUNT = 6;
+
+/**
+ * Chips visibles (D-69) : toutes si la liste est dépliée, sinon les `count` premières, plus les cochées placées
+ * au-delà, dans l'ordre d'origine. Cocher une chip visible ne déplace donc rien, et une chip cochée n'est jamais cachée.
+ */
+export function foldChips<T extends { id: string }>(
+  proposed: readonly T[],
+  selectedIds: ReadonlySet<string>,
+  expanded: boolean,
+  count: number = FOLDED_CHIP_COUNT,
+): T[] {
+  return expanded ? [...proposed] : proposed.filter((chip, index) => index < count || selectedIds.has(chip.id));
+}
+
 /**
  * Switch et chips des recettes alternatives (D-34). Le switch active les alternatives ; désactivé, les chips restent
  * visibles mais grisées et la sélection est gardée. Les chips proposées sont les alternatives dont le produit
- * principal est l'objectif ou un item du dernier plan, plus celles déjà cochées ; le champ ajoute les autres.
+ * principal est l'objectif ou un item du dernier plan, plus celles déjà cochées ; le champ ajoute les autres. Une
+ * longue liste est repliée sur ses premières chips, avec un bouton pour la déplier (D-69).
  */
 @Component({
   selector: 'app-alternate-recipes',
@@ -21,6 +39,7 @@ import { filterByName } from '../../../shared/format/search';
     FormField,
     MatAutocomplete,
     MatAutocompleteTrigger,
+    MatButton,
     MatChipListbox,
     MatChipOption,
     MatFormField,
@@ -49,6 +68,26 @@ export class AlternateRecipes {
       const mainProduct = recipe.outputs[0]?.item.id;
       return selected.has(recipe.id) || (mainProduct !== undefined && relevant.has(mainProduct));
     });
+  });
+
+  /** Liste dépliée : état local, gardé d'un plan à l'autre. */
+  protected readonly expanded = signal(false);
+
+  protected readonly visible = computed(() =>
+    foldChips(this.proposed(), new Set(this.selected()().value()), this.expanded()),
+  );
+
+  /** Chips cachées par le repli : elles le resteraient si on repliait la liste maintenant. */
+  protected readonly hiddenCount = computed(
+    () => this.proposed().length - foldChips(this.proposed(), new Set(this.selected()().value()), false).length,
+  );
+
+  protected readonly foldLabel = computed(() => {
+    const hidden = this.hiddenCount();
+    if (this.expanded()) {
+      return 'Réduire';
+    }
+    return hidden === 1 ? 'Voir 1 autre' : `Voir les ${hidden} autres`;
   });
 
   protected readonly addable = computed(() => {

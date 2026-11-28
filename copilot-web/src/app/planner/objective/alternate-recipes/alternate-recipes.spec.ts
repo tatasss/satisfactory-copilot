@@ -107,4 +107,87 @@ describe('AlternateRecipes', () => {
 
     expect(element.querySelector('.alternates-error')?.textContent).toContain('recette inconnue');
   });
+
+  describe('repli de la liste (D-69)', () => {
+    /** 19 alternatives de l'Ordinateur, nommées « Alternative 1 » à « Alternative 19 », plus une hors plan. */
+    const many: AlternateRecipeDto[] = [
+      ...Array.from({ length: 19 }, (_, i) => ({
+        ...ALTERNATES[0],
+        id: `Recipe_Alternate_Many_${i + 1}_C`,
+        name: `Alternative ${i + 1}`,
+      })),
+      ALTERNATES[2],
+    ];
+    const names = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => `Alternative ${from + i}`);
+    const foldButton = () => element.querySelector<HTMLButtonElement>('button.fold-toggle');
+
+    const showMany = async () => {
+      host.alternates.set(many);
+      await fixture.whenStable();
+    };
+
+    it('n’affiche pas de bouton avec 6 chips ou moins', async () => {
+      host.alternates.set(many.slice(0, 6));
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual(names(1, 6));
+      expect(foldButton()).toBeNull();
+    });
+
+    it('replie une longue liste sur ses 6 premières chips', async () => {
+      await showMany();
+
+      expect(await chipTexts()).toEqual(names(1, 6));
+      expect(foldButton()?.textContent?.trim()).toBe('Voir les 13 autres');
+      expect(foldButton()?.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('accorde le libellé du bouton pour une seule chip cachée', async () => {
+      host.alternates.set(many.slice(0, 7));
+      await fixture.whenStable();
+
+      expect(foldButton()?.textContent?.trim()).toBe('Voir 1 autre');
+    });
+
+    it('déplie puis replie la liste avec le bouton', async () => {
+      await showMany();
+
+      foldButton()?.click();
+      await fixture.whenStable();
+      expect(await chipTexts()).toEqual(names(1, 19));
+      expect(foldButton()?.textContent?.trim()).toBe('Réduire');
+      expect(foldButton()?.getAttribute('aria-expanded')).toBe('true');
+
+      foldButton()?.click();
+      await fixture.whenStable();
+      expect(await chipTexts()).toEqual(names(1, 6));
+    });
+
+    it('relie le bouton à la liste qu’il déplie', async () => {
+      await showMany();
+
+      const listId = element.querySelector('mat-chip-listbox')?.id;
+      expect(listId).toBeTruthy();
+      expect(foldButton()?.getAttribute('aria-controls')).toBe(listId);
+    });
+
+    it('garde visible une chip cochée au-delà de la sixième', async () => {
+      host.model.update(model => ({ ...model, alternateIds: ['Recipe_Alternate_Many_15_C'] }));
+      await showMany();
+
+      expect(await chipTexts()).toEqual([...names(1, 6), 'Alternative 15']);
+      expect(foldButton()?.textContent?.trim()).toBe('Voir les 12 autres');
+    });
+
+    it('ne déplace aucune chip quand on en coche une', async () => {
+      host.model.update(model => ({ ...model, alternatesEnabled: true }));
+      await showMany();
+
+      await (await (await loader.getHarness(MatChipListboxHarness)).getChips())[3].select();
+
+      expect(host.model().alternateIds).toEqual(['Recipe_Alternate_Many_4_C']);
+      expect(await chipTexts()).toEqual(names(1, 6));
+    });
+  });
 });

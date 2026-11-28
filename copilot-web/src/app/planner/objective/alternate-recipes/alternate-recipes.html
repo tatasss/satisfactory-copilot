@@ -7,15 +7,29 @@
 </div>
 
 <mat-chip-listbox
+  id="alternates-chips"
   class="chips"
   multiple
   aria-label="Recettes alternatives proposées"
   [formField]="selected()"
 >
-  @for (recipe of proposed(); track recipe.id) {
+  @for (recipe of visible(); track recipe.id) {
     <mat-chip-option [value]="recipe.id">{{ recipe.name }}</mat-chip-option>
   }
 </mat-chip-listbox>
+
+@if (hiddenCount() > 0) {
+  <button
+    mat-button
+    type="button"
+    class="fold-toggle"
+    aria-controls="alternates-chips"
+    [attr.aria-expanded]="expanded()"
+    (click)="expanded.set(!expanded())"
+  >
+    {{ foldLabel() }}
+  </button>
+}
 
 <mat-form-field class="add-field" subscriptSizing="dynamic">
   <mat-label>Ajouter une alternative</mat-label>
