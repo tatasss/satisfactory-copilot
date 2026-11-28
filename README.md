@@ -53,6 +53,8 @@ Le serveur MCP est un jar lancé par le client en stdio. Il faut Java 25 sur le 
 - **Claude Code** : le [`.mcp.json`](.mcp.json) du dépôt déclare le serveur `satisfactory-copilot`. Lancer `claude` dans ce dossier et approuver le serveur.
 - **Claude Desktop** : ajouter dans `claude_desktop_config.json` une entrée `"satisfactory-copilot": {"command": "java", "args": ["-jar", "<chemin du dépôt>/copilot-mcp/target/copilot-mcp.jar"], "env": {"SATISFACTORY_DOCS_DIR": "<dossier CommunityResources/Docs>"}}`.
 - Si le `java` du `PATH` n'est pas en version 25, mettre son chemin absolu dans `command`.
+- Sous Windows, le serveur lancé verrouille son jar : désactiver le serveur (`/mcp` dans Claude Code) avant de relancer un build Maven.
+- Claude Code signale `${SATISFACTORY_DOCS_DIR}` comme variable manquante si elle n'est pas définie dans l'environnement où il est lancé.
 
 Outils : `search_items`, `list_alternate_recipes` et `plan_production`. Ce dernier accepte les modes `FIXED` et `MAXIMISE`, et des plafonds `resourceLimits`. Le détail est dans [copilot-mcp/CLAUDE.md](copilot-mcp/CLAUDE.md).
 
