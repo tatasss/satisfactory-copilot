@@ -14,7 +14,11 @@
 
   <div class="results">
     @if (problem) {
-      <app-plan-problem class="problem" [problem]="problem" (retry)="state.retryPlan()" />
+      <app-plan-problem
+        class="problem"
+        [problem]="problem" (retry)="state.retryPlan()"
+        (switchToFixed)="state.setMode('FIXED')"
+      />
     }
 
     @if (plan) {

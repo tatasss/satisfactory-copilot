@@ -1,21 +1,24 @@
 import { Component, computed, input, output } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 
 import type { BottleneckDto, FieldErrorDto } from '../../../api/generated';
 import type { Problem } from '../../../api/problem';
 import { formatPercent } from '../../../shared/format/format';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
-import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD } from '../../field-paths';
+import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField } from '../../field-paths';
 
 /** Bandeau du dernier calcul en erreur (D-36), selon le type de ProblemDetail. */
 @Component({
   selector: 'app-plan-problem',
-  imports: [ProblemBanner],
+  imports: [MatButton, ProblemBanner],
   templateUrl: './plan-problem.html',
   styleUrl: './plan-problem.scss',
 })
 export class PlanProblem {
   readonly problem = input.required<Problem>();
   readonly retry = output<void>();
+  /** « Passer en débit fixe » d'une production illimitée (D-79). */
+  readonly switchToFixed = output<void>();
 
   /** Erreurs de champ qu'aucun champ du panneau Objectif ne sait afficher. */
   protected readonly unmappedFieldErrors = computed<FieldErrorDto[]>(() => {
@@ -25,7 +28,10 @@ export class PlanProblem {
     }
     return problem.fieldErrors.filter(
       error =>
-        error.field !== ITEM_FIELD && error.field !== RATE_FIELD && !error.field.startsWith(ALTERNATES_FIELD_PREFIX),
+        error.field !== ITEM_FIELD &&
+        error.field !== RATE_FIELD &&
+        !error.field.startsWith(ALTERNATES_FIELD_PREFIX) &&
+        !isLimitRateField(error.field),
     );
   });
 
@@ -37,6 +43,14 @@ export class PlanProblem {
     }
     const percent = formatPercent((problem.infeasible.scale ?? 0) * 100);
     return `Objectif inatteignable : ce plan produit ${percent} du débit demandé.`;
+  });
+
+  /** Objectifs que rien ne limite, d'une production illimitée. */
+  protected readonly unboundedLine = computed(() => {
+    const problem = this.problem();
+    return problem.kind === 'unbounded' && problem.unboundedTargets.length > 0
+      ? `Objectifs illimités : ${names(problem.unboundedTargets)}`
+      : undefined;
   });
 
   /** Lignes d'explication d'un 422 : objectifs inatteignables, sources manquantes, goulots. */

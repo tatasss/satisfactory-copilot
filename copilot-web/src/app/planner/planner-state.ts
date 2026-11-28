@@ -4,9 +4,13 @@ import {
   alternateRecipesResource,
   itemsResource,
   planResource,
+  resourcesResource,
 } from '../api/generated/@angular/common.gen';
 import type { PlanRequestDto, PlanResponse } from '../api/generated';
 import { type Problem, toProblem } from '../api/problem';
+
+/** Mode du calcul (D-71) : débits fixes à atteindre, ou proportions à maximiser sous les plafonds. */
+export type PlanMode = NonNullable<PlanRequestDto['mode']>;
 
 /**
  * État de l'écran du planificateur (D-30) : le catalogue, la dernière requête soumise et le plan qui en découle.
@@ -18,6 +22,11 @@ export class PlannerState {
   readonly items = itemsResource(() => ({}));
   /** Toutes les recettes alternatives, pour les chips (D-34). */
   readonly alternateRecipes = alternateRecipesResource(() => ({}));
+  /** Sources plafonnables et leur maximum sur la carte, pour la section « Mes ressources » (D-77). */
+  readonly resources = resourcesResource(() => ({}));
+
+  /** Mode du prochain calcul (D-76) ; il part dans chaque requête. */
+  readonly mode = signal<PlanMode>('FIXED');
 
   private readonly request = signal<PlanRequestDto | undefined>(undefined);
   /** Dernière requête soumise ; `undefined` avant le premier calcul et après {@link reset}. */
@@ -65,10 +74,13 @@ export class PlannerState {
   /** Requête qui a produit le plan affiché (D-35) : la précédente tant que le nouveau calcul n'a pas répondu. */
   readonly displayedRequest = computed(() => (this.plan.isLoading() ? this.keptRequest() : this.request()));
 
-  /** λ : part de l'objectif atteinte par le plan affiché ; 1 hors d'un 422. */
+  /** λ : part de l'objectif atteinte par un 422, ou multiple des proportions d'un plan maximisé ; 1 sinon. */
   readonly scale = computed(() => {
     const problem = this.problem();
-    return problem?.kind === 'infeasible' ? (problem.infeasible.scale ?? 0) : 1;
+    if (problem?.kind === 'infeasible') {
+      return problem.infeasible.scale ?? 0;
+    }
+    return this.displayedPlan()?.scale ?? 1;
   });
 
   /** Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). */
@@ -93,18 +105,42 @@ export class PlannerState {
   readonly alternatesCount = computed(() =>
     this.alternateRecipes.hasValue() ? this.alternateRecipes.value().length : undefined,
   );
-  readonly catalogLoading = computed(() => this.items.isLoading() || this.alternateRecipes.isLoading());
+  readonly catalogLoading = computed(
+    () => this.items.isLoading() || this.alternateRecipes.isLoading() || this.resources.isLoading(),
+  );
   readonly catalogFailed = computed(
-    () => this.items.status() === 'error' || this.alternateRecipes.status() === 'error',
+    () =>
+      this.items.status() === 'error' ||
+      this.alternateRecipes.status() === 'error' ||
+      this.resources.status() === 'error',
   );
 
-  /** Soumet une requête ; un nouvel appel annule la requête en cours, même identique. */
+  /**
+   * Soumet une requête dans le mode courant ; un nouvel appel annule la requête en cours, même identique. Seuls les
+   * plafonds remplis partent (un débit NaN est un champ vide), et `resourceLimits` est omis quand il n'en reste aucun.
+   */
   calculate(request: PlanRequestDto): void {
+    const { resourceLimits, ...rest } = request;
+    const body: PlanRequestDto = { ...rest, mode: untracked(this.mode) };
+    const filled = (resourceLimits ?? []).filter(limit => Number.isFinite(limit.ratePerMinute));
+    if (filled.length > 0) {
+      body.resourceLimits = filled;
+    }
     this.keepDisplayedPlan();
-    this.request.set({ ...request });
+    this.request.set(body);
+  }
+
+  /** Change de mode ; si un plan a déjà été demandé, le recalcule avec les mêmes nombres dans le nouveau mode. */
+  setMode(mode: PlanMode): void {
+    this.mode.set(mode);
+    const submitted = untracked(this.request);
+    if (submitted) {
+      this.calculate(submitted);
+    }
   }
 
   reset(): void {
+    this.mode.set('FIXED');
     this.kept.set(undefined);
     this.keptRequest.set(undefined);
     this.keptProblem.set(undefined);
@@ -123,6 +159,9 @@ export class PlannerState {
     }
     if (this.alternateRecipes.status() === 'error') {
       this.alternateRecipes.reload();
+    }
+    if (this.resources.status() === 'error') {
+      this.resources.reload();
     }
   }
 

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
-import { ALTERNATES, ITEMS } from '../../testing/samples';
+import { ALTERNATES, ITEMS, RESOURCES } from '../../testing/samples';
 import { TopBar } from './top-bar';
 
 describe('TopBar', () => {
@@ -38,6 +38,7 @@ describe('TopBar', () => {
     fixture.detectChanges();
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
     await fixture.whenStable();
 
     expect(badge(fixture.nativeElement)).toBe(`Données du jeu · ${ITEMS.length} items`);
@@ -48,6 +49,7 @@ describe('TopBar', () => {
     fixture.detectChanges();
     http.expectOne('/api/items').flush(null, { status: 0, statusText: 'Unknown Error' });
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
     await fixture.whenStable();
 
     expect(badge(fixture.nativeElement)).toBe('Données du jeu indisponibles');

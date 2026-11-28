@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
-import { ALTERNATES, COMPUTER_PLAN, ITEMS, PARTIAL_PROBLEM } from '../../testing/samples';
+import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
 import { PlannerState } from '../planner-state';
 import { PlannerPage } from './planner-page';
 
@@ -34,6 +34,7 @@ describe('PlannerPage', () => {
     await settle();
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
     await settle();
   });
 
@@ -58,6 +59,32 @@ describe('PlannerPage', () => {
 
     expect(element.querySelector('app-plan-problem app-problem-banner.warning')).not.toBeNull();
     expect(element.querySelector('app-plan-view')).not.toBeNull();
+  });
+
+  it('titre un plan maximisé avec le débit obtenu, pas la proportion saisie', async () => {
+    state.mode.set('MAXIMISE');
+    state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 2 }] });
+    await settle();
+    http.expectOne('/api/plans').flush(MAXIMISED_PLAN);
+    await settle();
+
+    expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5,25 Ordinateur(s) /min');
+    expect(element.querySelector('app-summary-cards .card.scale')).not.toBeNull();
+  });
+
+  it('repasse en débit fixe et relance le calcul depuis le bandeau d’une production illimitée', async () => {
+    state.mode.set('MAXIMISE');
+    await answer(UNBOUNDED, 422);
+    expect(element.querySelector('app-plan-problem')?.textContent).toContain('Production illimitée');
+
+    element.querySelector<HTMLButtonElement>('button.switch-to-fixed')!.click();
+    await settle();
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }], mode: 'FIXED' });
+    request.flush(COMPUTER_PLAN);
+    await settle();
+    expect(state.mode()).toBe('FIXED');
   });
 
   it('montre une barre de progression pendant le premier calcul', async () => {

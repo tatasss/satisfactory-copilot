@@ -1,5 +1,6 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
+import { UNBOUNDED } from '../testing/samples';
 import { UNAVAILABLE_DETAIL, toProblem } from './problem';
 
 const problemJson = new HttpHeaders({ 'Content-Type': 'application/problem+json' });
@@ -57,6 +58,14 @@ describe('lecture des ProblemDetail', () => {
       kind: 'infeasible',
       detail: 'Objectif atteignable à 63 %.',
       infeasible: body,
+    });
+  });
+
+  it('reconnaît un 422 unbounded-plan avec ses objectifs illimités', () => {
+    expect(toProblem(httpError(422, UNBOUNDED))).toEqual({
+      kind: 'unbounded',
+      detail: UNBOUNDED.detail,
+      unboundedTargets: UNBOUNDED.unboundedTargets,
     });
   });
 

@@ -1,5 +1,20 @@
 @let summary = plan().summary;
 
+@if (maximised()) {
+  <section class="card scale" aria-label="Multiple des proportions">
+    <h3 class="label">Multiple des proportions</h3>
+    <p class="value">{{ plan().scale | scale }}</p>
+    @if (bottlenecks().length > 0) {
+      <p class="hint bottlenecks">
+        limité par
+        @for (bottleneck of bottlenecks(); track bottleneck.id; let last = $last) {
+          <span class="bottleneck">{{ bottleneck.name }} ({{ bottleneck.label }})</span>{{ last ? '' : ',' }}
+        }
+      </p>
+    }
+  </section>
+}
+
 <section class="card machines" aria-label="Machines">
   <h3 class="label">Machines</h3>
   <p class="value">{{ summary.machines.rounded | frNumber }}</p>

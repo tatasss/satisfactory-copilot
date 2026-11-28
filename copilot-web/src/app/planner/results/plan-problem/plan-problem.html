@@ -31,6 +31,17 @@
       }
     </app-problem-banner>
   }
+  @case ('unbounded') {
+    <app-problem-banner message="Production illimitée">
+      <p class="details">{{ current.detail }}</p>
+      @if (unboundedLine(); as line) {
+        <p class="details">{{ line }}</p>
+      }
+      <button mat-button type="button" class="switch-to-fixed" (click)="switchToFixed.emit()">
+        Passer en débit fixe
+      </button>
+    </app-problem-banner>
+  }
   @case ('unavailable') {
     <app-problem-banner [message]="current.detail" [retryable]="true" (retry)="retry.emit()" />
   }

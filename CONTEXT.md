@@ -102,7 +102,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
 | D-58 | Serveur MCP : module `copilot-mcp` sans Spring, second adaptateur entrant ; cas d'usage extrait de `copilot-app` vers `copilot-application` (Java pur), partagé par REST et MCP. |
 | D-59 | Outils MCP : `search_items`, `list_alternate_recipes`, `plan_production` (modes FIXED / MAXIMISE, `resourceLimits` saisis dans les deux modes, D-08b). |
-| D-60 | MAXIMISE et `resourceLimits` dans le MCP seulement ; REST et front inchangés, à étendre dans une fonctionnalité dédiée (étendu au REST par D-70 à D-74). |
+| D-60 | MAXIMISE et `resourceLimits` dans le MCP seulement ; REST et front inchangés, à étendre dans une fonctionnalité dédiée (étendu au REST par D-70 à D-74, au front par D-76 à D-79). |
 | D-61 | Transport MCP stdio seulement, logs sur stderr ; HTTP en piste v2 avec le déploiement serveur. |
 | D-62 | SDK MCP Java officiel (Jackson 3), spike en tâche 1 (pas de Jackson 2 ni de Spring en transitif), repli JSON-RPC écrit à la main. |
 | D-63 | Réponses MCP : JSON compact (`structuredContent` + texte), statuts OPTIMAL / PARTIAL / UNBOUNDED, `isError` pour requête invalide, inatteignable et anomalie. |
@@ -166,7 +166,6 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Ordre de démarrage** : `depends_on: service_healthy` ne joue qu'au démarrage du projet (Docker Desktop, `docker compose up` ou `start`) ; démarrer le front seul dans Docker Desktop ne relance pas le back.
   - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
 
-- **MAXIMISE et plafonds saisis absents du front (D-60, D-70 ; PR 2 à venir)** : `POST /api/plans` les accepte depuis `feat/rest-maximise` (D-71 à D-74), le client Angular ne les envoie pas encore. La PR 2 commence par un court roundtable d'UX : sélecteur de mode, panneau des plafonds (`GET /api/resources`), affichage de λ et des goulots, variante `unbounded-plan` de `plan-problem`. Les limites de MAXIMISE aux extrêmes, relevées pour le MCP, valent aussi pour le REST.
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.
   - **Test de fumée Docker** : `docker.yml` n'appelle ni `GET /api/resources` ni une requête MAXIMISE ; le relais nginx de `/api/` est générique.
