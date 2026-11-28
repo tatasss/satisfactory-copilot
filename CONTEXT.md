@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-56 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-57 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -93,6 +93,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-54 | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
 | D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. |
 | D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. |
+| D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
