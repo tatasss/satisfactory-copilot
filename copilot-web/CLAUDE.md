@@ -44,6 +44,14 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 - Couleurs : **seulement les jetons `--mat-sys-*`**, jamais une couleur en dur. Nombres en `var(--app-font-mono)` (Roboto Mono).
 - Polices et icônes embarquées dans le build (D-66) : `@fontsource/roboto`, `@fontsource/roboto-mono` et `material-symbols` (outlined), déclarés dans `styles` d'`angular.json`. **Jamais de Google Fonts** : le client doit marcher hors ligne, et `web.yml` échoue si `dist/` cite `fonts.googleapis.com` ou `fonts.gstatic.com`. Une nouvelle graisse se déclare de la même façon.
 
+## MAXIMISE et plafonds (D-76 à D-79)
+
+- Le mode (`FIXED` / `MAXIMISE`) vit dans `PlannerState.mode` et part dans chaque requête. `setMode()` recalcule la dernière requête soumise, avec les mêmes nombres, s'il y en a une ; « Réinitialiser » remet `FIXED`. En Maximiser, le champ de l'objectif s'appelle « Proportion », sans unité.
+- `PlannerState.calculate()` ne garde que les plafonds remplis (débit fini) et omet `resourceLimits` quand il n'en reste aucun. Les lignes de « Mes ressources » (`GET /api/resources`, chargé avec le catalogue) sont dans le modèle du formulaire, un champ vide valant NaN.
+- L'erreur serveur `resourceLimits[i].ratePerMinute` suit la position dans la requête **envoyée** (seuls les plafonds remplis), pas la ligne affichée : `limitServerError` retrouve la ligne par `itemId`. La section se déplie d'office à chaque réponse qui refuse un plafond (la source du `linkedSignal` est l'objet `fieldErrors`, nouveau à chaque réponse). `fieldErrors` est vide pendant un calcul : ses indices suivent la requête précédente.
+- `summary-cards` montre λ (`formatScale`) et les goulots quand `plan.mode === 'MAXIMISE'`. Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan), pas la proportion.
+- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `setMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
+
 ## Vue Graphe (D-38 à D-48)
 
 - Foblex Flow (`@foblex/flow`) pour le rendu, le zoom, le déplacement et la mini-carte, installé **sans `ng add`** : pas de thème Foblex dans `angular.json` (D-33). Ses chemins, marqueurs et sa mini-carte sont stylés dans `plan-graph.scss`, en encapsulation `None`, préfixé par `app-plan-graph`.
@@ -53,7 +61,7 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 
 ## Erreurs (D-36)
 
-ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les champs ; 400 `unknown-reference` → bandeau ; 422 → bandeau, et plan partiel affiché comme un plan s'il existe ; 500 ou réseau → « Le serveur ne répond pas. » et « Réessayer ». Le `detail` est déjà en français : on l'affiche tel quel.
+ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les champs ; 400 `unknown-reference` → bandeau ; 422 `infeasible-plan` → bandeau, et plan partiel affiché comme un plan s'il existe ; 422 `unbounded-plan` → bandeau « Production illimitée » et « Passer en débit fixe » ; 500 ou réseau → « Le serveur ne répond pas. » et « Réessayer ». Le `detail` est déjà en français : on l'affiche tel quel.
 
 ## Tests
 

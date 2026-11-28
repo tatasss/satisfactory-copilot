@@ -6,7 +6,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideApi } from './api/api.config';
 import { App } from './app';
 import { routes } from './app.routes';
-import { ALTERNATES, ITEMS } from './testing/samples';
+import { ALTERNATES, ITEMS, RESOURCES } from './testing/samples';
 
 describe('App', () => {
   beforeEach(() => {
@@ -29,6 +29,7 @@ describe('App', () => {
     await new Promise(resolve => setTimeout(resolve));
     http.match('/api/items').forEach(request => request.flush(ITEMS));
     http.match('/api/alternate-recipes').forEach(request => request.flush(ALTERNATES));
+    http.match('/api/resources').forEach(request => request.flush(RESOURCES));
     await pending;
 
     expect(harness.routeNativeElement?.querySelector('app-objective-panel')).not.toBeNull();

@@ -11,9 +11,14 @@ export function formatNumber(value: number): string {
   return twoDecimals.format(value);
 }
 
+/** Unité d'un débit : « /min » (pièces) pour un solide, « m³/min » pour un fluide. */
+export function rateUnit(form: ItemForm): string {
+  return form === 'SOLID' ? '/min' : 'm³/min';
+}
+
 /** Débit avec son unité : pièces/min pour un solide, m³/min pour un fluide. */
 export function formatRate(ratePerMinute: number, form: ItemForm): string {
-  return `${formatNumber(ratePerMinute)} ${form === 'SOLID' ? '/min' : 'm³/min'}`;
+  return `${formatNumber(ratePerMinute)} ${rateUnit(form)}`;
 }
 
 /**
@@ -45,4 +50,14 @@ export function planTitle(item: ItemDto, ratePerMinute: number): string {
   return item.form === 'SOLID'
     ? `${formatNumber(ratePerMinute)} ${pluralLabel(item.name, ratePerMinute, item.form)} /min`
     : `${formatRate(ratePerMinute, item.form)} ${item.name}`;
+}
+
+const significant = new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 2 });
+
+/**
+ * λ d'un plan maximisé (D-78) : « × 2,62 », deux décimales au plus ; sous 0,01, deux chiffres significatifs, pour ne
+ * pas afficher « × 0 » pour un plan qui produit quelque chose.
+ */
+export function formatScale(scale: number): string {
+  return `× ${scale > 0 && scale < 0.01 ? significant.format(scale) : formatNumber(scale)}`;
 }

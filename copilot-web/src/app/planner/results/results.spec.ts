@@ -7,7 +7,16 @@ import { MatTableHarness } from '@angular/material/table/testing';
 import type { ByProductDto, PlanResponse } from '../../api/generated';
 import type { Problem } from '../../api/problem';
 import { UNAVAILABLE_DETAIL } from '../../api/problem';
-import { COMPUTER_PLAN, HEAVY_OIL, PARTIAL_PROBLEM, PLASTIC, UNREACHABLE_PROBLEM, ZERO_PROBLEM } from '../../testing/samples';
+import {
+  COMPUTER_PLAN,
+  HEAVY_OIL,
+  MAXIMISED_PLAN,
+  PARTIAL_PROBLEM,
+  PLASTIC,
+  UNBOUNDED,
+  UNREACHABLE_PROBLEM,
+  ZERO_PROBLEM,
+} from '../../testing/samples';
 import { ByproductAlerts } from './byproduct-alerts/byproduct-alerts';
 import { PlanProblem } from './plan-problem/plan-problem';
 import { PlanView } from './plan-view/plan-view';
@@ -52,6 +61,27 @@ describe('SummaryCards', () => {
     });
 
     expect(text(element.querySelector('.card.power .value'))).toBe('400 – 520 MW');
+  });
+
+  it('n’affiche pas de carte λ en débit fixe', () => {
+    expect(render(COMPUTER_PLAN).querySelector('.card.scale')).toBeNull();
+  });
+
+  it('affiche en tête λ et les goulots d’un plan maximisé', () => {
+    const element = render(MAXIMISED_PLAN);
+
+    expect(element.querySelector('.card')?.classList).toContain('scale');
+    expect(text(element.querySelector('.card.scale .value'))).toBe('× 2,62');
+    expect(text(element.querySelector('.card.scale .bottlenecks'))).toBe(
+      'limité par Pétrole brut (plafond atteint), Résidus de pétrole lourd (surplus interdit)',
+    );
+  });
+
+  it('garde des chiffres significatifs pour un λ très petit', () => {
+    const element = render({ ...MAXIMISED_PLAN, scale: 0.000123, bottlenecks: [] });
+
+    expect(text(element.querySelector('.card.scale .value'))).toBe('× 0,00012');
+    expect(element.querySelector('.card.scale .bottlenecks')).toBeNull();
   });
 });
 
@@ -231,6 +261,29 @@ describe('PlanProblem', () => {
       fieldErrors: [{ field: 'tier', message: 'doit être entre 0 et 9' }],
     });
     expect(text(unmapped.nativeElement)).toContain('tier : doit être entre 0 et 9');
+  });
+
+  it('explique une production illimitée et propose de passer en débit fixe', () => {
+    const fixture = render({ kind: 'unbounded', detail: UNBOUNDED.detail!, unboundedTargets: UNBOUNDED.unboundedTargets! });
+    let switched = false;
+    fixture.componentInstance.switchToFixed.subscribe(() => (switched = true));
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(text(element.querySelector('.message'))).toBe('Production illimitée');
+    expect(text(element)).toContain(UNBOUNDED.detail!);
+    expect(text(element)).toContain('Objectifs illimités : Eau');
+    (element.querySelector('button.switch-to-fixed') as HTMLButtonElement).click();
+    expect(switched).toBe(true);
+  });
+
+  it('ne répète pas dans le bandeau les erreurs de plafond, déjà montrées dans Mes ressources', () => {
+    const element: HTMLElement = render({
+      kind: 'invalid-request',
+      detail: 'Requête invalide.',
+      fieldErrors: [{ field: 'resourceLimits[3].ratePerMinute', message: 'trop grand' }],
+    }).nativeElement;
+
+    expect(element.querySelector('app-problem-banner')).toBeNull();
   });
 
   it('montre le detail d’une requête invalide sans erreur de champ', () => {

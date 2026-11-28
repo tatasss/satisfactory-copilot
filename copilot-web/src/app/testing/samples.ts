@@ -3,7 +3,9 @@ import type {
   InfeasibleProblem,
   ItemDto,
   PlanResponse,
+  ResourceDto,
   StepDto,
+  UnboundedProblem,
 } from '../api/generated';
 
 // Réponses d'exemple pour les tests, typées par le client généré : un changement de contrat casse la compilation.
@@ -125,4 +127,31 @@ export const UNREACHABLE_PROBLEM: InfeasibleProblem = {
   bottlenecks: [],
   unreachableTargets: [COMPUTER],
   missingSources: [CRUDE_OIL],
+};
+
+/** Sources plafonnables de GET /api/resources, dans l'ordre du catalogue. */
+export const RESOURCES: ResourceDto[] = [
+  { item: COPPER_ORE, mapMaximumPerMinute: 36900 },
+  { item: CRUDE_OIL, mapMaximumPerMinute: 12600 },
+];
+
+/** Plan maximisé : proportion 2, λ = 2,6249, limité par le plafond de pétrole et le surplus de résidus. */
+export const MAXIMISED_PLAN: PlanResponse = {
+  ...COMPUTER_PLAN,
+  mode: 'MAXIMISE',
+  scale: 2.6249,
+  targets: [{ id: 'target:Desc_Computer_C', item: COMPUTER, ratePerMinute: 5.2498 }],
+  bottlenecks: [
+    { kind: 'CAP', item: CRUDE_OIL },
+    { kind: 'FORBIDDEN_SURPLUS', item: HEAVY_OIL },
+  ],
+};
+
+export const UNBOUNDED: UnboundedProblem = {
+  type: '/problems/unbounded-plan',
+  title: 'Production illimitée',
+  status: 422,
+  detail: 'Rien ne limite la production de Eau : passe en mode débit fixe.',
+  instance: '/api/plans',
+  unboundedTargets: [{ id: 'Desc_Water_C', name: 'Eau', form: 'LIQUID' }],
 };

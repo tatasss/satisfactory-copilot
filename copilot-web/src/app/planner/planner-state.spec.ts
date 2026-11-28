@@ -3,10 +3,21 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { provideApi } from '../api/api.config';
 import type { PlanRequestDto } from '../api/generated';
-import { ALTERNATES, COMPUTER_PLAN, ITEMS, PARTIAL_PROBLEM, ZERO_PROBLEM } from '../testing/samples';
+import {
+  ALTERNATES,
+  COMPUTER_PLAN,
+  ITEMS,
+  MAXIMISED_PLAN,
+  PARTIAL_PROBLEM,
+  RESOURCES,
+  UNBOUNDED,
+  ZERO_PROBLEM,
+} from '../testing/samples';
 import { PlannerState } from './planner-state';
 
 const REQUEST: PlanRequestDto = { targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] };
+/** REQUEST telle qu'elle part : le mode courant y est toujours. */
+const SENT: PlanRequestDto = { ...REQUEST, mode: 'FIXED' };
 
 describe('PlannerState', () => {
   let http: HttpTestingController;
@@ -23,6 +34,7 @@ describe('PlannerState', () => {
     await settle();
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
     await settle();
   };
 
@@ -63,8 +75,8 @@ describe('PlannerState', () => {
     state.calculate(REQUEST);
     await answerPlan(COMPUTER_PLAN);
 
-    expect(state.submitted()).toEqual(REQUEST);
-    expect(state.displayedRequest()).toEqual(REQUEST);
+    expect(state.submitted()).toEqual(SENT);
+    expect(state.displayedRequest()).toEqual(SENT);
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
     expect(state.scale()).toBe(1);
     expect(state.problem()).toBeUndefined();
@@ -123,6 +135,27 @@ describe('PlannerState', () => {
     expect(state.fieldErrors()).toEqual({ 'targets[0].ratePerMinute': 'doit être supérieur à 1e-6' });
   });
 
+  it('n’expose plus les erreurs de champ d’un 400 pendant le calcul suivant', async () => {
+    await flushCatalog();
+    state.calculate(REQUEST);
+    await answerPlan(
+      {
+        type: '/problems/invalid-request',
+        status: 400,
+        detail: 'Requête invalide.',
+        errors: [{ field: 'resourceLimits[0].ratePerMinute', message: 'plafond refusé' }],
+      },
+      400,
+    );
+
+    state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_OreCopper_C', ratePerMinute: 10 }] });
+    await settle();
+
+    expect(state.fieldErrors()).toEqual({});
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  });
+
   it('garde le plan précédent pendant un nouveau calcul', async () => {
     await flushCatalog();
     state.calculate(REQUEST);
@@ -133,7 +166,7 @@ describe('PlannerState', () => {
 
     expect(state.isCalculating()).toBe(true);
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
-    expect(state.displayedRequest()).toEqual(REQUEST);
+    expect(state.displayedRequest()).toEqual(SENT);
     http.expectOne('/api/plans').flush(COMPUTER_PLAN);
     await settle();
     expect(state.isCalculating()).toBe(false);
@@ -191,6 +224,7 @@ describe('PlannerState', () => {
     await settle();
     http.expectOne('/api/items').flush(null, { status: 0, statusText: 'Unknown Error' });
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
     await settle();
     expect(state.catalogFailed()).toBe(true);
 
@@ -201,5 +235,98 @@ describe('PlannerState', () => {
 
     expect(state.catalogFailed()).toBe(false);
     expect(state.itemsCount()).toBe(ITEMS.length);
+  });
+
+  describe('mode et plafonds (D-76, D-77)', () => {
+    const sentBody = () => http.expectOne({ method: 'POST', url: '/api/plans' }).request.body as PlanRequestDto;
+
+    it('charge les ressources plafonnables avec le catalogue', async () => {
+      await flushCatalog();
+
+      expect(state.resources.value()).toEqual(RESOURCES);
+    });
+
+    it('envoie le mode courant et seulement les plafonds remplis', async () => {
+      await flushCatalog();
+      state.mode.set('MAXIMISE');
+      state.calculate({
+        ...REQUEST,
+        resourceLimits: [
+          { itemId: 'Desc_OreCopper_C', ratePerMinute: NaN },
+          { itemId: 'Desc_LiquidOil_C', ratePerMinute: 0 },
+        ],
+      });
+      await settle();
+
+      expect(sentBody()).toEqual({
+        ...REQUEST,
+        mode: 'MAXIMISE',
+        resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 0 }],
+      });
+    });
+
+    it('n’envoie pas resourceLimits sans plafond saisi', async () => {
+      await flushCatalog();
+      state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_OreCopper_C', ratePerMinute: NaN }] });
+      await settle();
+
+      expect(sentBody()).toEqual(SENT);
+    });
+
+    it('change de mode sans calculer tant qu’aucun plan n’a été demandé', async () => {
+      await flushCatalog();
+      state.setMode('MAXIMISE');
+      await settle();
+
+      expect(state.mode()).toBe('MAXIMISE');
+      http.expectNone('/api/plans');
+    });
+
+    it('relance le calcul avec les mêmes objectifs quand le mode change', async () => {
+      await flushCatalog();
+      state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }] });
+      await answerPlan(COMPUTER_PLAN);
+
+      state.setMode('MAXIMISE');
+      await settle();
+
+      expect(sentBody()).toEqual({
+        ...REQUEST,
+        mode: 'MAXIMISE',
+        resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }],
+      });
+    });
+
+    it('expose λ d’un plan maximisé', async () => {
+      await flushCatalog();
+      state.mode.set('MAXIMISE');
+      state.calculate(REQUEST);
+      await answerPlan(MAXIMISED_PLAN);
+
+      expect(state.scale()).toBe(2.6249);
+    });
+
+    it('lit un 422 unbounded-plan et repasse en débit fixe avec les mêmes nombres', async () => {
+      await flushCatalog();
+      state.mode.set('MAXIMISE');
+      state.calculate(REQUEST);
+      await answerPlan(UNBOUNDED, 422);
+      expect(state.problem()?.kind).toBe('unbounded');
+      expect(state.displayedPlan()).toBeUndefined();
+
+      state.setMode('FIXED');
+      await settle();
+
+      expect(sentBody()).toEqual(SENT);
+    });
+
+    it('remet le mode en débit fixe à la réinitialisation', async () => {
+      await flushCatalog();
+      state.setMode('MAXIMISE');
+
+      state.reset();
+
+      expect(state.mode()).toBe('FIXED');
+    });
   });
 });

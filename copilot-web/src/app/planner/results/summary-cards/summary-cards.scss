@@ -11,6 +11,14 @@
   min-width: 0;
 }
 
+.scale {
+  grid-column: 1 / -1;
+
+  .value {
+    font-family: var(--app-font-mono);
+  }
+}
+
 .label {
   margin: 0 0 4px;
   font: var(--mat-sys-label-large);

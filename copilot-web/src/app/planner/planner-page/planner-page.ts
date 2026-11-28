@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, inject } from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import { planTitle } from '../../shared/format/format';
@@ -21,17 +21,30 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
 })
 export class PlannerPage {
   protected readonly state = inject(PlannerState);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+
+  /**
+   * « Passer en débit fixe » (D-79) : le bandeau qui porte le bouton disparaît avec la réponse ; le focus passe au
+   * bouton « Débit fixe » de la bascule de mode pour ne pas retomber sur la page (WCAG 2.4.3).
+   */
+  protected switchToFixed(): void {
+    this.state.setMode('FIXED');
+    this.host.nativeElement.querySelector<HTMLElement>('.mode-toggle mat-button-toggle[value="FIXED"] button')?.focus();
+  }
 
   /**
    * Titre du plan, construit sur la requête soumise qui l'a produit (D-35), jamais sur le formulaire en cours ; pendant
-   * un calcul, il reste celui du plan précédent encore affiché.
+   * un calcul, il reste celui du plan précédent encore affiché. Un plan maximisé est titré avec le débit obtenu, pas
+   * avec la proportion saisie.
    */
   protected readonly title = computed(() => {
     const target = this.state.displayedRequest()?.targets[0];
     const plan = this.state.displayedPlan();
+    const node = plan?.targets.find(candidate => candidate.item.id === target?.itemId);
     const item =
-      plan?.targets.find(node => node.item.id === target?.itemId)?.item ??
+      node?.item ??
       (this.state.items.hasValue() ? this.state.items.value().find(candidate => candidate.id === target?.itemId) : undefined);
-    return target && item ? planTitle(item, target.ratePerMinute) : '';
+    const rate = plan?.mode === 'MAXIMISE' && node ? node.ratePerMinute : target?.ratePerMinute;
+    return target && item && rate !== undefined ? planTitle(item, rate) : '';
   });
 }
