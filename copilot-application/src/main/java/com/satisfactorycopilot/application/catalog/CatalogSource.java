@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.app.catalog;
+package com.satisfactorycopilot.application.catalog;
 
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;

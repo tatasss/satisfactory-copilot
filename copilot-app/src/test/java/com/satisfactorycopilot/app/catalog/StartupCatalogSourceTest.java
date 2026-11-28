@@ -1,6 +1,8 @@
 package com.satisfactorycopilot.app.catalog;
 
 import com.satisfactorycopilot.app.FixtureDocs;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogUnavailableException;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.gamedata.GameDataFormatException;
 import org.junit.jupiter.api.Test;

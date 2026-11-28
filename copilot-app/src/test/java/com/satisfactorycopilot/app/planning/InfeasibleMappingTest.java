@@ -6,7 +6,7 @@ import com.satisfactorycopilot.app.api.dto.InfeasibleDto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.app.api.dto.PlanRequestDto;
 import com.satisfactorycopilot.app.api.dto.TargetDto;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.solver.Bottleneck;

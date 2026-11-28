@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.app.planning;
+package com.satisfactorycopilot.application.planning;
 
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.solver.FlowGraph.Edge;

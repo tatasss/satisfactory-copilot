@@ -1,7 +1,8 @@
 package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.api.dto.ItemDto;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.NameOrder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

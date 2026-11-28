@@ -2,7 +2,7 @@ package com.satisfactorycopilot.app.planning;
 
 import com.satisfactorycopilot.app.api.dto.PlanRequestDto;
 import com.satisfactorycopilot.app.api.dto.TargetDto;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.app.catalog.GameDataProperties;
 import com.satisfactorycopilot.app.catalog.StartupCatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;

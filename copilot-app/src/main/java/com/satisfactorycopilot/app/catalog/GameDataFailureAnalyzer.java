@@ -1,5 +1,6 @@
 package com.satisfactorycopilot.app.catalog;
 
+import com.satisfactorycopilot.application.catalog.CatalogUnavailableException;
 import org.springframework.boot.diagnostics.AbstractFailureAnalyzer;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 

@@ -34,6 +34,11 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Cas d'usage partagés avec le serveur MCP (D-64). -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-application</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.satisfactorycopilot</groupId>
             <artifactId>copilot-solver</artifactId>

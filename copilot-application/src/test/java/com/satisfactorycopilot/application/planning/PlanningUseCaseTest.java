@@ -1,9 +1,7 @@
-package com.satisfactorycopilot.app.planning;
+package com.satisfactorycopilot.application.planning;
 
-import com.satisfactorycopilot.app.FixtureDocs;
-import com.satisfactorycopilot.app.api.dto.PlanRequestDto;
-import com.satisfactorycopilot.app.api.dto.TargetDto;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.FixtureCatalog;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
@@ -20,17 +18,17 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class PlanningServiceTest {
+class PlanningUseCaseTest {
 
     private static final RecipeId ALTERNATE_PLASTIC = RecipeId.of("Recipe_Alternate_Plastic_1_C");
     private static final RecipeId PLASTIC = RecipeId.of("Recipe_Plastic_C");
 
-    private final CatalogSource source = FixtureDocs.catalogSource();
+    private final CatalogSource source = FixtureCatalog.catalogSource();
     private final GameCatalog catalog = source.catalog();
-    private final PlanningService service = new PlanningService(source, new ProductionPlanner());
+    private final PlanningUseCase service = new PlanningUseCase(source, new ProductionPlanner());
 
-    private static PlanRequestDto request(List<String> alternates, Integer tier) {
-        return new PlanRequestDto(List.of(new TargetDto("Desc_HeavyOilResidue_C", 20.0)), alternates, tier);
+    private static PlanQuery request(List<String> alternates, Integer tier) {
+        return new PlanQuery(List.of(new PlanQuery.Target("Desc_HeavyOilResidue_C", 20.0)), alternates, tier);
     }
 
     private List<RecipeId> available(PlanRequest request) {

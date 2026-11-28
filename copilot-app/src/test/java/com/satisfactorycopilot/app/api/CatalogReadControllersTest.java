@@ -1,7 +1,7 @@
 package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.FixtureDocs;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;

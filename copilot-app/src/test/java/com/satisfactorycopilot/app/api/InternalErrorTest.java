@@ -1,7 +1,7 @@
 package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.FixtureDocs;
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.app.planning.PlanningService;
 import com.satisfactorycopilot.solver.ProductionPlanner;
 import org.junit.jupiter.api.Test;
