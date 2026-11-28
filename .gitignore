@@ -1,3 +1,9 @@
 target/
 .idea/
 *.iml
+
+# Profil Spring local, propre à chaque machine.
+copilot-app/src/main/resources/application-dev.yml
+
+# Variables locales de docker compose (modèle : .env.example).
+.env

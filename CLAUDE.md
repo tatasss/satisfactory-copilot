@@ -36,6 +36,18 @@ The four Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is comp
 - Jackson 3 only (`tools.jackson`): Jackson 2 is banned in every module by the `maven-enforcer` rule `un-seul-jackson` (D-25).
 - Tests on the real game data (`RealGameDataTest`, `RealGameSolverTest`) are skipped unless `SATISFACTORY_DOCS_DIR` points at the game's `CommunityResources/Docs` folder.
 
+## Docker
+
+A single image (D-49 to D-56): `copilot-app` serves the API and the built Angular front (SPA fallback to `index.html`), on port 8080. The game data is never in the image: the folder holding `en-US.json` and `fr.json` is mounted read-only on `/data/docs`.
+
+```bash
+cp .env.example .env               # then set SATISFACTORY_DOCS_DIR (required)
+docker compose up --build          # http://localhost:8080 (COPILOT_PORT to change it)
+```
+
+- The `Dockerfile` builds the front (Node 24), then `copilot-app` without running the tests (they run in `maven.yml` and `web.yml`), then a non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine image with the layered jar and a healthcheck on `/actuator/health`.
+- `.github/workflows/docker.yml` builds the image on every PR and smoke-tests it on the test fixture.
+
 ## Workflow
 - Ne jamais commencer une implémentation sans une spec validée explicitement par moi.
 - Après un roundtable, s'arrêter et attendre mon feu vert.
