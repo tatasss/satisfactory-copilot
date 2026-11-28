@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-37 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-56 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -85,6 +85,14 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-46 | Mise en page par une fonction pure maison `PlanResponse` + orientation → graphe positionné, avec `@dagrejs/dagre` et des tailles de nœud fixes ; `@foblex/flow-dagre-layout` écarté. |
 | D-47 | Cadrage : graphe atténué inchangé pendant un calcul ; mise en page et ajustement à chaque nouveau plan et à chaque retour depuis le Tableau. |
 | D-48 | Livraison : branche `feat/plan-graph`, dossier `planner/results/plan-graph/`, spike Foblex en tâche 1 avec repli ngx-vflow, légende mise à jour. |
+| D-49 | Données du jeu montées en volume en lecture seule (`SATISFACTORY_DOCS_DIR`), jamais copiées dans l'image ; image autonome privée en piste v2. |
+| D-50 | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
+| D-51 | Pas d'optimisation du démarrage (1,5–1,7 s mesurées) ; healthcheck Actuator avec `start_period`, `MaxRAMPercentage=75`. |
+| D-52 | Front assemblé dans le Dockerfile, servi depuis `file:/app/static/` dans sa propre couche ; jar « API seule » ; fallback SPA dans `copilot-app`. |
+| D-53 | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
+| D-54 | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
+| D-55 | `compose.yaml` : volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. |
+| D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
