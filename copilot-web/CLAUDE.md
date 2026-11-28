@@ -48,9 +48,9 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 
 - Le mode (`FIXED` / `MAXIMISE`) vit dans `PlannerState.mode` et part dans chaque requête. `setMode()` recalcule la dernière requête soumise, avec les mêmes nombres, s'il y en a une ; « Réinitialiser » remet `FIXED`. En Maximiser, le champ de l'objectif s'appelle « Proportion », sans unité.
 - `PlannerState.calculate()` ne garde que les plafonds remplis (débit fini) et omet `resourceLimits` quand il n'en reste aucun. Les lignes de « Mes ressources » (`GET /api/resources`, chargé avec le catalogue) sont dans le modèle du formulaire, un champ vide valant NaN.
-- L'erreur serveur `resourceLimits[i].ratePerMinute` suit la position dans la requête **envoyée** (seuls les plafonds remplis), pas la ligne affichée : `limitServerError` retrouve la ligne par `itemId`. La section se déplie d'office sur une erreur de plafond.
+- L'erreur serveur `resourceLimits[i].ratePerMinute` suit la position dans la requête **envoyée** (seuls les plafonds remplis), pas la ligne affichée : `limitServerError` retrouve la ligne par `itemId`. La section se déplie d'office à chaque réponse qui refuse un plafond (la source du `linkedSignal` est l'objet `fieldErrors`, nouveau à chaque réponse). `fieldErrors` est vide pendant un calcul : ses indices suivent la requête précédente.
 - `summary-cards` montre λ (`formatScale`) et les goulots quand `plan.mode === 'MAXIMISE'`. Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan), pas la proportion.
-- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed`, que la page relie à `setMode('FIXED')`.
+- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `setMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
 
 ## Vue Graphe (D-38 à D-48)
 

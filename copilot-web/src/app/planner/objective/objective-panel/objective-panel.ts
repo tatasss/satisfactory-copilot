@@ -140,12 +140,14 @@ export class ObjectivePanel {
   });
 
   /**
-   * Section « Mes ressources » dépliée : repliée au départ, dépliée d'office quand le serveur refuse un plafond, pour
-   * que son erreur soit visible ; l'utilisateur la replie ou la déplie librement ensuite.
+   * Section « Mes ressources » dépliée : repliée au départ, dépliée d'office à chaque réponse où le serveur refuse un
+   * plafond, pour que son erreur soit visible ; l'utilisateur la replie ou la déplie librement ensuite. La source est
+   * l'objet des erreurs lui-même, nouveau à chaque réponse : deux refus de suite rouvrent tous deux la section.
    */
-  protected readonly resourcesOpen = linkedSignal<boolean, boolean>({
-    source: computed(() => Object.keys(this.state.fieldErrors()).some(isLimitRateField)),
-    computation: (serverError, previous) => serverError || (previous?.value ?? false),
+  protected readonly resourcesOpen = linkedSignal<Record<string, string>, boolean>({
+    source: this.state.fieldErrors,
+    computation: (errors, previous) =>
+      Object.keys(errors).some(isLimitRateField) || (previous?.value ?? false),
   });
 
   protected readonly objective = form(this.model, path => {

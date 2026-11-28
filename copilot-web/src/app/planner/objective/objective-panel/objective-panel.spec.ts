@@ -281,6 +281,42 @@ describe('ObjectivePanel', () => {
       request.flush(COMPUTER_PLAN);
     });
 
+    it('traite un plafond effacé comme vide', async () => {
+      await (await resources()).expand();
+      await setLimit(1, '300');
+      await setLimit(1, '');
+      expect(await header()).toBe('Mes ressources');
+      await fill('ordi', 'Ordinateur', '5');
+      await clickCalculate();
+
+      const [request] = plans();
+      expect(request.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }], mode: 'FIXED' });
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('rouvre la section à chaque erreur de plafond renvoyée par le serveur', async () => {
+      const refuse = async () => {
+        await clickCalculate();
+        plans()[0].flush({
+          type: '/problems/invalid-request',
+          status: 400,
+          detail: 'Requête invalide.',
+          errors: [{ field: 'resourceLimits[0].ratePerMinute', message: 'plafond refusé' }],
+        }, { status: 400, statusText: 'Bad Request' });
+        await stable();
+      };
+      await (await resources()).expand();
+      await setLimit(1, '300');
+      await fill('ordi', 'Ordinateur', '5');
+      await refuse();
+      await (await resources()).collapse();
+      await setLimit(1, '400');
+
+      await refuse();
+
+      expect(await (await resources()).isExpanded()).toBe(true);
+    });
+
     it('refuse un plafond négatif', async () => {
       await (await resources()).expand();
       await setLimit(0, '-1');

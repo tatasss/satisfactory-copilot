@@ -85,6 +85,7 @@ describe('PlannerPage', () => {
     request.flush(COMPUTER_PLAN);
     await settle();
     expect(state.mode()).toBe('FIXED');
+    expect(document.activeElement?.closest('mat-button-toggle')?.getAttribute('value')).toBe('FIXED');
   });
 
   it('montre une barre de progression pendant le premier calcul', async () => {

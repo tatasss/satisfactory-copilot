@@ -41,7 +41,7 @@
       <span matTextSuffix class="rate-unit">{{ unit() }}</span>
     }
     @if (objective.rate().errors()[0]; as error) {
-      <mat-error>{{ error.message }}</mat-error>
+      <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
     }
   </mat-form-field>
 
@@ -54,7 +54,7 @@
       <mat-expansion-panel-header>
         <mat-panel-title>{{ resourcesTitle() }}</mat-panel-title>
       </mat-expansion-panel-header>
-      <p class="resources-hint">Vide : le maximum de la carte. 0 : je n’ai pas cette ressource.</p>
+      <p id="resources-hint" class="resources-hint">Vide : le maximum de la carte. 0 : je n’ai pas cette ressource.</p>
       @for (resource of resources(); track resource.item.id; let index = $index) {
         <mat-form-field class="limit-row" floatLabel="always">
           <mat-label class="limit-name">{{ resource.item.name }}</mat-label>
@@ -63,12 +63,13 @@
             class="limit-input"
             type="number"
             inputmode="decimal"
+            aria-describedby="resources-hint"
             [placeholder]="resource.mapMaximumPerMinute | frNumber"
             [formField]="objective.limits[index].rate"
           />
           <span matTextSuffix class="limit-unit">{{ resource.item.form | rateUnit }}</span>
           @if (objective.limits[index].rate().errors()[0]; as error) {
-            <mat-error>{{ error.message }}</mat-error>
+            <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
           }
         </mat-form-field>
       }

@@ -135,6 +135,27 @@ describe('PlannerState', () => {
     expect(state.fieldErrors()).toEqual({ 'targets[0].ratePerMinute': 'doit être supérieur à 1e-6' });
   });
 
+  it('n’expose plus les erreurs de champ d’un 400 pendant le calcul suivant', async () => {
+    await flushCatalog();
+    state.calculate(REQUEST);
+    await answerPlan(
+      {
+        type: '/problems/invalid-request',
+        status: 400,
+        detail: 'Requête invalide.',
+        errors: [{ field: 'resourceLimits[0].ratePerMinute', message: 'plafond refusé' }],
+      },
+      400,
+    );
+
+    state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_OreCopper_C', ratePerMinute: 10 }] });
+    await settle();
+
+    expect(state.fieldErrors()).toEqual({});
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  });
+
   it('garde le plan précédent pendant un nouveau calcul', async () => {
     await flushCatalog();
     state.calculate(REQUEST);

@@ -166,6 +166,11 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Ordre de démarrage** : `depends_on: service_healthy` ne joue qu'au démarrage du projet (Docker Desktop, `docker compose up` ou `start`) ; démarrer le front seul dans Docker Desktop ne relance pas le back.
   - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
 
+- **Front MAXIMISE (`feat/web-maximise`, revues Dylan Dog et Opus du 2026-11-28)** :
+  - **Proportion sans effet avec un seul objectif (second avis Opus, à trancher)** : le formulaire n'a qu'un objectif, et le solveur maximise λ sous `cible ≥ λ·p` ; le plan est donc le même quelle que soit la proportion saisie, et seul « × λ » change pour compenser. Le champ « Proportion » reste obligatoire, et ses bornes [1e-6, 1e9] peuvent pousser λ vers 1e10, extrême déjà jugé fragile. Pistes : préremplir 1 ou masquer le champ en Maximiser, ou afficher dans la carte le débit obtenu plutôt que « × λ », ou attendre les objectifs multiples (v2).
+  - **Changer de mode recalcule la dernière requête soumise**, pas le formulaire : un débit ou un plafond modifié sans cliquer sur Calculer est ignoré, sans le signaler. La spec dit « garde les nombres saisis », ce qui se lit dans les deux sens.
+  - **Titre d'un plan maximisé à très petit débit** : `planTitle` arrondit à deux décimales (« 0 Plaque /min »), alors que la carte λ garde deux chiffres significatifs.
+  - **Maximum de la carte en `placeholder` seulement** : un lecteur d'écran l'annonce mal ; la phrase d'aide de la section est reliée aux champs par `aria-describedby`.
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.
   - **Test de fumée Docker** : `docker.yml` n'appelle ni `GET /api/resources` ni une requête MAXIMISE ; le relais nginx de `/api/` est générique.

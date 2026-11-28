@@ -83,8 +83,14 @@ export class PlannerState {
     return this.displayedPlan()?.scale ?? 1;
   });
 
-  /** Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). */
+  /**
+   * Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). Vides pendant un calcul : leurs
+   * indices (`resourceLimits[i]`) suivent la requête qui les a produites, pas celle en cours.
+   */
   readonly fieldErrors = computed<Record<string, string>>(() => {
+    if (this.plan.isLoading()) {
+      return {};
+    }
     const problem = this.problem();
     if (problem?.kind !== 'invalid-request') {
       return {};
