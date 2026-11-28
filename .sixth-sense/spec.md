@@ -147,6 +147,23 @@ Les noms des paramètres sont ceux du DTO REST (D-64). Chaque description est en
 6. **Bout en bout** stdio, livraison (shade, `.mcp.json`) et essai réel depuis Claude Code sur les vraies données : « combien d'ordinateurs avec 480 de fer et 240 de cuivre ? ».
 7. **Docs et revue** : `CLAUDE.md` (racine et modules), README, points ouverts, Dylan Dog une fois sur le diff complet, PR.
 
+## Résultat du spike (tâche 1, 2026-11-28)
+
+- **SDK `io.modelcontextprotocol.sdk:mcp` 2.2.0** : `mcp-core` + `mcp-json-jackson3`. Sa validation de schémas (`com.networknt:json-schema-validator` 3.0.8) passe aussi par Jackson 3. Le BOM aligne Jackson sur 3.1.8. Seul `com.fasterxml.jackson.core:jackson-annotations` 2.21 arrive, et il est autorisé par D-25. Aucun `org.springframework*`. `un-seul-jackson` et `pas-de-spring` passent, et `./mvnw -q verify` est vert.
+- **`reactor-core`** arrive en 3.9.0-RC1 : il est épinglé sur la 3.9.0 finale dans `copilot-mcp/pom.xml`.
+- **API retenue** :
+  - `McpServer.sync(new StdioServerTransportProvider(McpJsonDefaults.getMapper()))` ;
+  - `serverInfo`, `capabilities(ServerCapabilities.builder().tools(false))` ;
+  - `SyncToolSpecification.builder().tool(Tool).callHandler(...)` ;
+  - `CallToolResult.builder().addTextContent(...).structuredContent(...).isError(...)` ;
+  - `Tool.builder().inputSchema(Map)` et `.outputSchema(Map)`.
+
+  Le constructeur `StdioServerTransportProvider(mapper, InputStream, OutputStream)` existe aussi.
+- **Jar shade** de 6,9 Mo. Le dialogue `initialize` → `tools/list` → `tools/call ping` fonctionne en stdio. stdout ne porte que du JSON-RPC, et les logs de `slf4j-simple` partent sur stderr.
+- **À corriger dans la tâche 6** : le processus ne s'arrête pas quand stdin se ferme. `main` attend indéfiniment, et il doit sortir à la fin de stdin.
+- **Java 25 sur le PATH** (25.0.4.1, le même JDK que Maven) : le risque de D-65 est levé.
+- **Claude Code** : `claude mcp list` voit `satisfactory-copilot` en « Pending approval ». L'approbation revient à l'utilisateur.
+
 ## Points à confirmer à la validation
 
 1. **Descriptions des outils en anglais**, alors que les noms et les messages restent en français. Les modèles suivent mieux des descriptions anglaises, mais cela fait exception à la règle « textes en français » du CLAUDE.md. Variante : tout en français.

@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "angular-cli": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@angular/cli",
+        "mcp"
+      ],
+      "env": {}
+    },
+    "satisfactory-copilot": {
+      "type": "stdio",
+      "command": "java",
+      "args": [
+        "-jar",
+        "copilot-mcp/target/copilot-mcp.jar"
+      ],
+      "env": {
+        "SATISFACTORY_DOCS_DIR": "${SATISFACTORY_DOCS_DIR}"
+      }
+    }
+  }
+}

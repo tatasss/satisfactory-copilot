@@ -19,6 +19,8 @@
         <module>copilot-solver</module>
         <!-- Adaptateur entrant : API REST Spring Boot. Seul module qui dépend de Spring (D-26). -->
         <module>copilot-app</module>
+        <!-- Adaptateur entrant : serveur MCP en stdio, sans Spring (D-58). -->
+        <module>copilot-mcp</module>
     </modules>
 
     <properties>
