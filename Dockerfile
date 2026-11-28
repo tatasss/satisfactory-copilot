@@ -34,6 +34,11 @@ RUN cp copilot-app/target/copilot-app-*.jar application.jar \
 
 # --- Cible front : nginx non privilégié (UID 101, port 8080) avec le client buildé (D-57) ---------------------
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24 AS front
+# Deux workers : « auto » en lancerait un par cœur de l'hôte (et non du conteneur), au risque de dépasser mem_limit.
+USER root
+RUN sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf \
+    && grep -q '^worker_processes 2;' /etc/nginx/nginx.conf
+USER 101
 COPY copilot-web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY copilot-web/nginx-proxy.conf /etc/nginx/copilot-proxy.conf
 COPY --from=web /src/copilot-web/dist/copilot-web/browser/ /usr/share/nginx/html/
