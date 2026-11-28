@@ -22,6 +22,7 @@ Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/
 - **Objectif inatteignable** : le solveur calcule la fraction atteignable (λ), rend le plan partiel et nomme les goulots (plafond d'une ressource, surplus interdit).
 - **Deux vues** : un graphe de flux (zoom, mini-carte, orientation horizontale ou verticale) et un tableau, son équivalent accessible.
 - **API REST** documentée par Swagger : `GET /api/items`, `GET /api/alternate-recipes`, `POST /api/plans`.
+- **Serveur MCP** : une IA (Claude Code, Claude Desktop) cherche les items, consulte les alternatives et calcule des plans, y compris « combien au maximum avec mes ressources ? » (mode MAXIMISE et plafonds saisis, pour l'instant réservés au MCP).
 
 ## Démarrage rapide
 
@@ -41,6 +42,20 @@ Pour développer sans Docker, voir les `CLAUDE.md` de [copilot-app](copilot-app/
 .\mvnw.cmd -q verify
 ```
 
+### Utiliser le solveur depuis une IA (MCP)
+
+Le serveur MCP est un jar lancé par le client en stdio. Il faut Java 25 sur le `PATH` et la variable `SATISFACTORY_DOCS_DIR` dans l'environnement du client.
+
+```powershell
+.\mvnw.cmd -q -pl copilot-mcp -am package -DskipTests
+```
+
+- **Claude Code** : le [`.mcp.json`](.mcp.json) du dépôt déclare le serveur `satisfactory-copilot`. Lancer `claude` dans ce dossier et approuver le serveur.
+- **Claude Desktop** : ajouter dans `claude_desktop_config.json` une entrée `"satisfactory-copilot": {"command": "java", "args": ["-jar", "<chemin du dépôt>/copilot-mcp/target/copilot-mcp.jar"], "env": {"SATISFACTORY_DOCS_DIR": "<dossier CommunityResources/Docs>"}}`.
+- Si le `java` du `PATH` n'est pas en version 25, mettre son chemin absolu dans `command`.
+
+Outils : `search_items`, `list_alternate_recipes` et `plan_production`. Ce dernier accepte les modes `FIXED` et `MAXIMISE`, et des plafonds `resourceLimits`. Le détail est dans [copilot-mcp/CLAUDE.md](copilot-mcp/CLAUDE.md).
+
 ## Architecture
 
 ### Une architecture hexagonale découpée en modules
@@ -50,16 +65,20 @@ Le cœur métier ne connaît ni le format des fichiers du jeu, ni le solveur, ni
 ```mermaid
 flowchart LR
     web["copilot-web<br/>Angular 22"] -- "HTTP / JSON<br/>(contrat OpenAPI)" --> app
+    ai["IA<br/>Claude Code, Desktop"] -- "MCP<br/>(stdio)" --> mcp
     subgraph backend [Back-end Java 25]
         app["copilot-app<br/>adaptateur REST<br/>Spring Boot"]
+        mcp["copilot-mcp<br/>adaptateur MCP<br/>SDK MCP Java"]
+        application["copilot-application<br/>cas d'usage partagés<br/>Java pur"]
         gamedata["copilot-gamedata<br/>adaptateur des fichiers du jeu<br/>Jackson 3"]
         solver["copilot-solver<br/>programmation linéaire<br/>ojAlgo"]
         domain["copilot-domain<br/>modèle pur<br/>aucune dépendance"]
-        app --> solver
-        app --> gamedata
+        app --> application
+        mcp --> application
+        application --> solver
+        application --> gamedata
         solver --> domain
         gamedata --> domain
-        app --> domain
     end
     docs[("Docs/*.json<br/>du jeu")] -. lu par .-> gamedata
 ```
@@ -69,7 +88,9 @@ flowchart LR
 | [`copilot-domain`](copilot-domain/CLAUDE.md) | items, machines, recettes, schematics, progression | le langage du jeu, ses invariants |
 | [`copilot-gamedata`](copilot-gamedata/CLAUDE.md) | lit les `Docs/*.json` et construit un `GameCatalog` | le format des fichiers du jeu (UTF-16, chaînes Unreal, litres) |
 | [`copilot-solver`](copilot-solver/CLAUDE.md) | calcule les plans de production | ojAlgo et le modèle linéaire |
+| [`copilot-application`](copilot-application/CLAUDE.md) | cas d'usage partagés par les adaptateurs entrants : chargement du catalogue, validation et calcul d'un plan, recherche | les règles d'une demande de plan (palier, alternatives une à une, plafonds) |
 | [`copilot-app`](copilot-app/CLAUDE.md) | expose l'API REST | Spring, HTTP, les DTO, les erreurs `ProblemDetail` |
+| [`copilot-mcp`](copilot-mcp/CLAUDE.md) | expose le solveur à une IA en MCP (stdio) | le SDK MCP, les schémas et les réponses des outils |
 | [`copilot-web`](copilot-web/CLAUDE.md) | client Angular | l'affichage, sans aucun calcul métier |
 
 ### Comment l'isolation est garantie
@@ -77,7 +98,7 @@ flowchart LR
 L'isolation repose d'abord sur le build, pas sur la discipline.
 
 - **Le domaine n'a aucune dépendance**, hors tests : son POM n'en déclare aucune, et la règle est écrite dans les deux POM. Ne connaissant pas les autres modules, il ne peut pas les appeler. Ses types sont des `record` immuables, validés dans leur constructeur compact.
-- **Spring est confiné à `copilot-app`** : la règle `maven-enforcer` `pas-de-spring` interdit tout groupId `org.springframework*`, même transitif ou en scope test, dans les autres modules. `copilot-app` désactive cette exécution par une phase `none` et non par une propriété : on ne peut donc pas la lever avec un `-D`.
+- **Spring est confiné à `copilot-app`** : la règle `maven-enforcer` `pas-de-spring` interdit tout groupId `org.springframework*`, même transitif ou en scope test, dans les autres modules, `copilot-application` et `copilot-mcp` compris. `copilot-app` désactive cette exécution par une phase `none` et non par une propriété : on ne peut donc pas la lever avec un `-D`.
 - **Une seule version de Jackson** : la règle `un-seul-jackson` bannit Jackson 2 partout (D-25).
 - **ojAlgo n'apparaît que dans `copilot-solver`** (D-12). Changer de moteur LP ne toucherait aucun autre module.
 - **Tout le savoir sur le format du jeu reste dans `copilot-gamedata`**, en deux étapes : un décodeur qui valide la forme de chaque classe du jeu et échoue bruyamment (« fail loud ») en nommant le fichier, la classe et le champ fautifs, puis une correspondance vers le domaine qui ne revalide rien. Un patch du jeu qui change le format casse donc au chargement, pas en silence dans un plan faux.

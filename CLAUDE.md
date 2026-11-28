@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files, builds a domain model of items, machines and recipes, computes production plans with a linear-programming solver, exposes them through a REST API and will display them in an Angular client.
+Satisfactory Copilot: a production planner for the game Satisfactory. It reads the game's own data files, builds a domain model of items, machines and recipes, computes production plans with a linear-programming solver, exposes them through a REST API and an MCP server for AI clients, and displays them in an Angular client.
 
 Code comments, Javadoc, messages and UI texts are written in **French**, so keep new ones in French. Tests have names that describe the behavior.
 
@@ -19,12 +19,14 @@ Hexagonal split, enforced by the module boundaries:
 | `copilot-domain` | pure domain model, no dependencies except test ones | [CLAUDE.md](copilot-domain/CLAUDE.md) |
 | `copilot-gamedata` | adapter that reads the game's `Docs/*.json` into a `GameCatalog` | [CLAUDE.md](copilot-gamedata/CLAUDE.md) |
 | `copilot-solver` | LP solver (ojAlgo) that computes production plans | [CLAUDE.md](copilot-solver/CLAUDE.md) |
+| `copilot-application` | use cases shared by the inbound adapters (catalog loading, plan query validation, planning, search), plain Java | [CLAUDE.md](copilot-application/CLAUDE.md) |
 | `copilot-app` | inbound REST adapter (Spring Boot), the only module allowed to depend on Spring | [CLAUDE.md](copilot-app/CLAUDE.md) |
+| `copilot-mcp` | inbound MCP adapter (stdio, official MCP Java SDK), no Spring | [CLAUDE.md](copilot-mcp/CLAUDE.md) |
 | `copilot-web` | Angular client of the REST API | [CLAUDE.md](copilot-web/CLAUDE.md) |
 
 ## Java backend
 
-The four Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
+The six Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
 
 ```bash
 ./mvnw -q verify                    # build + all tests
