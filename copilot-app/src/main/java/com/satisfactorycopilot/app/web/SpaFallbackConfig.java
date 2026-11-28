@@ -5,11 +5,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -27,7 +29,7 @@ class SpaFallbackConfig implements WebMvcConfigurer {
 
     static final String INDEX = "index.html";
 
-    /** Premiers segments servis par le back-end : une URL inconnue y garde son 404 au lieu du front. */
+    /** Premiers segments servis par le back-end, casse ignorée : une URL inconnue y garde son 404 au lieu du front. */
     private static final Set<String> BACKEND_SEGMENTS = Set.of("api", "actuator", "v3", "swagger-ui");
 
     private final String[] staticLocations;
@@ -40,6 +42,9 @@ class SpaFallbackConfig implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/**")
                 .addResourceLocations(staticLocations)
+                // Revalidation à chaque chargement (304 si inchangé) : un index.html périmé pointerait, après un
+                // redéploiement, vers des fichiers hachés qui n'existent plus.
+                .setCacheControl(CacheControl.noCache())
                 .resourceChain(false)
                 .addResolver(new IndexFallbackResolver());
     }
@@ -63,7 +68,7 @@ class SpaFallbackConfig implements WebMvcConfigurer {
             int slash = resourcePath.indexOf('/');
             String firstSegment = slash < 0 ? resourcePath : resourcePath.substring(0, slash);
             String lastSegment = resourcePath.substring(resourcePath.lastIndexOf('/') + 1);
-            return !BACKEND_SEGMENTS.contains(firstSegment) && !lastSegment.contains(".");
+            return !BACKEND_SEGMENTS.contains(firstSegment.toLowerCase(Locale.ROOT)) && !lastSegment.contains(".");
         }
     }
 }

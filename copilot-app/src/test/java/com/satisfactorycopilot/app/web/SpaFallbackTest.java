@@ -90,12 +90,31 @@ class SpaFallbackTest {
     }
 
     @Test
+    void a_backend_prefix_in_another_case_keeps_its_404_too() throws Exception {
+        for (String path : new String[] {"/API/items", "/Actuator/health", "/Swagger-UI/x"}) {
+            HttpResponse<String> response = get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(404);
+            assertThat(response.body()).as(path).doesNotContain(INDEX);
+        }
+    }
+
+    @Test
     void the_api_the_health_and_the_documentation_are_still_served() throws Exception {
         for (String path : new String[] {"/api/items", "/actuator/health", "/v3/api-docs", "/swagger-ui/index.html"}) {
             HttpResponse<String> response = get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(200);
             assertThat(response.body()).as(path).doesNotContain(INDEX);
+        }
+    }
+
+    @Test
+    void the_front_is_revalidated_on_every_load_so_a_redeploy_never_serves_a_stale_index() throws Exception {
+        // Un index.html gardé en cache par heuristique (Last-Modified seul) pointerait vers des fichiers hachés
+        // disparus après un redéploiement.
+        for (String path : new String[] {"/", "/xyz", "/app.js"}) {
+            assertThat(get(path).headers().firstValue("Cache-Control")).as(path).hasValue("no-cache");
         }
     }
 
