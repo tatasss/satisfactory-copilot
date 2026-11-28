@@ -35,3 +35,11 @@ jobs:
       run: npm test -- --watch=false
     - name: Build
       run: npm run build
+    # Polices et icônes embarquées dans le build (D-66) : aucune référence à Google Fonts, pour que le client marche
+    # hors ligne.
+    - name: No Google Fonts
+      run: |
+        if grep -rlE 'fonts\.(googleapis|gstatic)\.com' dist/; then
+          echo "::error::Le build cite Google Fonts (D-66)."
+          exit 1
+        fi
