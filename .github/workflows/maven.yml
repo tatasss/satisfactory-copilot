@@ -34,6 +34,14 @@ jobs:
         cache: maven
     - name: Build with Maven
       run: mvn -B verify --file pom.xml
+    # D-65 : le jar du serveur MCP est produit ; D-61 : stdout est le canal du protocole, rien n'y écrit directement.
+    - name: Check the MCP server jar and stdout
+      run: |
+        test -f copilot-mcp/target/copilot-mcp.jar
+        if grep -rn 'System\.out\.' copilot-mcp/src/main/java; then
+          echo "::error::copilot-mcp ne doit jamais écrire sur System.out (D-61)"
+          exit 1
+        fi
 
     # Optional: Uploads the full dependency graph to GitHub to improve the quality of Dependabot alerts this repository can receive
     - name: Update dependency graph

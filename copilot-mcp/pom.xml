@@ -32,6 +32,11 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- D-58 : second adaptateur entrant, sur les mêmes cas d'usage que le REST. -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-application</artifactId>
+        </dependency>
         <!-- D-62 : SDK MCP Java officiel ; l'agrégateur mcp = mcp-core + mcp-json-jackson3. -->
         <dependency>
             <groupId>io.modelcontextprotocol.sdk</groupId>
@@ -43,6 +48,19 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
             <version>${slf4j.version}</version>
+        </dependency>
+        <!-- Fixture docs-sample.*.json (D-26) et FixtureCatalog. -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-gamedata</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-application</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
         </dependency>
     </dependencies>
     <build>
