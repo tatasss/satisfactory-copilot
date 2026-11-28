@@ -25,7 +25,10 @@ export class PlannerState {
   /** Sources plafonnables et leur maximum sur la carte, pour la section « Mes ressources » (D-77). */
   readonly resources = resourcesResource(() => ({}));
 
-  /** Mode du prochain calcul (D-76) ; il part dans chaque requête. */
+  /**
+   * Mode du prochain calcul (D-76) ; il part dans chaque requête. Le panneau Objectif le change et recalcule depuis le
+   * formulaire (D-81), jamais depuis la dernière requête soumise.
+   */
   readonly mode = signal<PlanMode>('FIXED');
 
   private readonly request = signal<PlanRequestDto | undefined>(undefined);
@@ -134,15 +137,6 @@ export class PlannerState {
     }
     this.keepDisplayedPlan();
     this.request.set(body);
-  }
-
-  /** Change de mode ; si un plan a déjà été demandé, le recalcule avec les mêmes nombres dans le nouveau mode. */
-  setMode(mode: PlanMode): void {
-    this.mode.set(mode);
-    const submitted = untracked(this.request);
-    if (submitted) {
-      this.calculate(submitted);
-    }
   }
 
   reset(): void {

@@ -1,9 +1,12 @@
 @let summary = plan().summary;
 
 @if (maximised()) {
-  <section class="card scale" aria-label="Multiple des proportions">
-    <h3 class="label">Multiple des proportions</h3>
-    <p class="value">{{ plan().scale | scale }}</p>
+  <section class="card maximum" aria-label="Débit maximal">
+    <h3 class="label">Débit maximal</h3>
+    @for (maximum of maxima(); track maximum.id) {
+      <p class="value">{{ maximum.rate }}</p>
+      <p class="hint target">{{ maximum.name }}</p>
+    }
     @if (bottlenecks().length > 0) {
       <p class="hint bottlenecks">
         limité par

@@ -273,30 +273,6 @@ describe('PlannerState', () => {
       expect(sentBody()).toEqual(SENT);
     });
 
-    it('change de mode sans calculer tant qu’aucun plan n’a été demandé', async () => {
-      await flushCatalog();
-      state.setMode('MAXIMISE');
-      await settle();
-
-      expect(state.mode()).toBe('MAXIMISE');
-      http.expectNone('/api/plans');
-    });
-
-    it('relance le calcul avec les mêmes objectifs quand le mode change', async () => {
-      await flushCatalog();
-      state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }] });
-      await answerPlan(COMPUTER_PLAN);
-
-      state.setMode('MAXIMISE');
-      await settle();
-
-      expect(sentBody()).toEqual({
-        ...REQUEST,
-        mode: 'MAXIMISE',
-        resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }],
-      });
-    });
-
     it('expose λ d’un plan maximisé', async () => {
       await flushCatalog();
       state.mode.set('MAXIMISE');
@@ -306,23 +282,19 @@ describe('PlannerState', () => {
       expect(state.scale()).toBe(2.6249);
     });
 
-    it('lit un 422 unbounded-plan et repasse en débit fixe avec les mêmes nombres', async () => {
+    it('lit un 422 unbounded-plan comme un problème sans plan', async () => {
       await flushCatalog();
       state.mode.set('MAXIMISE');
       state.calculate(REQUEST);
       await answerPlan(UNBOUNDED, 422);
+
       expect(state.problem()?.kind).toBe('unbounded');
       expect(state.displayedPlan()).toBeUndefined();
-
-      state.setMode('FIXED');
-      await settle();
-
-      expect(sentBody()).toEqual(SENT);
     });
 
     it('remet le mode en débit fixe à la réinitialisation', async () => {
       await flushCatalog();
-      state.setMode('MAXIMISE');
+      state.mode.set('MAXIMISE');
 
       state.reset();
 

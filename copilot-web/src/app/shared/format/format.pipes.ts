@@ -1,7 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
 import type { PowerDto } from '../../api/generated';
-import { type ItemForm, formatNumber, formatPercent, formatPower, formatRate, formatScale, rateUnit } from './format';
+import { type ItemForm, formatNumber, formatPercent, formatPower, formatRate, rateUnit } from './format';
 
 // Pipes purs des templates : de simples enveloppes des fonctions de format.ts, testées là-bas.
 
@@ -40,9 +40,3 @@ export class RateUnitPipe implements PipeTransform {
   }
 }
 
-@Pipe({ name: 'scale' })
-export class ScalePipe implements PipeTransform {
-  transform(scale: number): string {
-    return formatScale(scale);
-  }
-}

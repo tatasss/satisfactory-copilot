@@ -1,4 +1,8 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
+import { MatButtonToggleHarness } from '@angular/material/button-toggle/testing';
+import { MatInputHarness } from '@angular/material/input/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
@@ -10,6 +14,7 @@ describe('PlannerPage', () => {
   let http: HttpTestingController;
   let state: PlannerState;
   let element: HTMLElement;
+  let fixture: ComponentFixture<PlannerPage>;
 
   const settle = async () => {
     TestBed.tick();
@@ -28,7 +33,7 @@ describe('PlannerPage', () => {
     TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     state = TestBed.inject(PlannerState);
-    const fixture = TestBed.createComponent(PlannerPage);
+    fixture = TestBed.createComponent(PlannerPage);
     element = fixture.nativeElement;
     fixture.autoDetectChanges();
     await settle();
@@ -69,12 +74,20 @@ describe('PlannerPage', () => {
     await settle();
 
     expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5,25 Ordinateur(s) /min');
-    expect(element.querySelector('app-summary-cards .card.scale')).not.toBeNull();
+    expect(element.querySelector('app-summary-cards .card.maximum')).not.toBeNull();
   });
 
-  it('repasse en débit fixe et relance le calcul depuis le bandeau d’une production illimitée', async () => {
-    state.mode.set('MAXIMISE');
-    await answer(UNBOUNDED, 422);
+  it('repasse en débit fixe et recalcule le formulaire depuis le bandeau d’une production illimitée', async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const item = await loader.getHarness(MatAutocompleteHarness.with({ selector: '.item-input' }));
+    await item.enterText('ordi');
+    await item.selectOption({ text: 'Ordinateur' });
+    await (await loader.getHarness(MatInputHarness.with({ selector: '.rate-input' }))).setValue('5');
+    await (await loader.getHarness(MatButtonToggleHarness.with({ text: 'Maximiser' }))).check();
+    element.querySelector<HTMLButtonElement>('button.calculate')!.click();
+    await settle();
+    http.expectOne('/api/plans').flush(UNBOUNDED, { status: 422, statusText: 'Erreur' });
+    await settle();
     expect(element.querySelector('app-plan-problem')?.textContent).toContain('Production illimitée');
 
     element.querySelector<HTMLButtonElement>('button.switch-to-fixed')!.click();

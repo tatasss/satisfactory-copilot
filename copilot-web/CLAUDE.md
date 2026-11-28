@@ -44,13 +44,14 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 - Couleurs : **seulement les jetons `--mat-sys-*`**, jamais une couleur en dur. Nombres en `var(--app-font-mono)` (Roboto Mono).
 - Polices et icônes embarquées dans le build (D-66) : `@fontsource/roboto`, `@fontsource/roboto-mono` et `material-symbols` (outlined), déclarés dans `styles` d'`angular.json`. **Jamais de Google Fonts** : le client doit marcher hors ligne, et `web.yml` échoue si `dist/` cite `fonts.googleapis.com` ou `fonts.gstatic.com`. Une nouvelle graisse se déclare de la même façon.
 
-## MAXIMISE et plafonds (D-76 à D-79)
+## MAXIMISE et plafonds (D-76 à D-84)
 
-- Le mode (`FIXED` / `MAXIMISE`) vit dans `PlannerState.mode` et part dans chaque requête. `setMode()` recalcule la dernière requête soumise, avec les mêmes nombres, s'il y en a une ; « Réinitialiser » remet `FIXED`. En Maximiser, le champ de l'objectif s'appelle « Proportion », sans unité.
-- `PlannerState.calculate()` ne garde que les plafonds remplis (débit fini) et omet `resourceLimits` quand il n'en reste aucun. Les lignes de « Mes ressources » (`GET /api/resources`, chargé avec le catalogue) sont dans le modèle du formulaire, un champ vide valant NaN.
+- Le mode (`FIXED` / `MAXIMISE`) vit dans `PlannerState.mode` et part dans chaque requête. `ObjectivePanel.changeMode()` le change et, si un plan a déjà été demandé, soumet le **formulaire actuel** (D-81) : invalide, il montre ses erreurs sans calculer. « Passer en débit fixe » passe par la même méthode (`viewChild` de la page). « Réinitialiser » remet `FIXED`.
+- En Maximiser, le champ de l'objectif est masqué, sa validation est coupée, et la proportion envoyée vaut 1 (D-80). Le débit saisi est gardé pour le retour en Débit fixe.
+- `PlannerState.calculate()` ne garde que les plafonds remplis (débit fini) et omet `resourceLimits` quand il n'en reste aucun. Les lignes de « Mes ressources » (`GET /api/resources`, chargé avec le catalogue) sont dans le modèle du formulaire, un champ vide valant NaN. Elles s'affichent dans le composant `resource-limits` (D-84), mais leurs validations restent dans le formulaire du panneau.
 - L'erreur serveur `resourceLimits[i].ratePerMinute` suit la position dans la requête **envoyée** (seuls les plafonds remplis), pas la ligne affichée : `limitServerError` retrouve la ligne par `itemId`. La section se déplie d'office à chaque réponse qui refuse un plafond (la source du `linkedSignal` est l'objet `fieldErrors`, nouveau à chaque réponse). `fieldErrors` est vide pendant un calcul : ses indices suivent la requête précédente.
-- `summary-cards` montre λ (`formatScale`) et les goulots quand `plan.mode === 'MAXIMISE'`. Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan), pas la proportion.
-- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `setMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
+- `summary-cards` montre la carte « Débit maximal » (débit obtenu et goulots) quand `plan.mode === 'MAXIMISE'` (D-80). Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan). Les deux utilisent `formatQuantity`, qui n'affiche pas 0 pour un très petit débit (D-82).
+- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `changeMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
 
 ## Vue Graphe (D-38 à D-48)
 

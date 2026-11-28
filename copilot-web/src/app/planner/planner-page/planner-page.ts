@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, inject, viewChild } from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import { planTitle } from '../../shared/format/format';
@@ -22,13 +22,15 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
 export class PlannerPage {
   protected readonly state = inject(PlannerState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly objective = viewChild.required(ObjectivePanel);
 
   /**
-   * « Passer en débit fixe » (D-79) : le bandeau qui porte le bouton disparaît avec la réponse ; le focus passe au
-   * bouton « Débit fixe » de la bascule de mode pour ne pas retomber sur la page (WCAG 2.4.3).
+   * « Passer en débit fixe » (D-79) : recalcule depuis le formulaire comme la bascule de mode (D-81) ; le bandeau qui
+   * porte le bouton disparaît avec la réponse, et le focus passe au bouton « Débit fixe » de la bascule pour ne pas
+   * retomber sur la page (WCAG 2.4.3).
    */
   protected switchToFixed(): void {
-    this.state.setMode('FIXED');
+    this.objective().changeMode('FIXED');
     this.host.nativeElement.querySelector<HTMLElement>('.mode-toggle mat-button-toggle[value="FIXED"] button')?.focus();
   }
 

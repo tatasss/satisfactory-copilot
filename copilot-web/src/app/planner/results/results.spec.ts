@@ -63,25 +63,31 @@ describe('SummaryCards', () => {
     expect(text(element.querySelector('.card.power .value'))).toBe('400 – 520 MW');
   });
 
-  it('n’affiche pas de carte λ en débit fixe', () => {
-    expect(render(COMPUTER_PLAN).querySelector('.card.scale')).toBeNull();
+  it('n’affiche pas de carte de débit maximal en débit fixe', () => {
+    expect(render(COMPUTER_PLAN).querySelector('.card.maximum')).toBeNull();
   });
 
-  it('affiche en tête λ et les goulots d’un plan maximisé', () => {
+  it('affiche en tête le débit maximal obtenu et les goulots d’un plan maximisé (D-80)', () => {
     const element = render(MAXIMISED_PLAN);
 
-    expect(element.querySelector('.card')?.classList).toContain('scale');
-    expect(text(element.querySelector('.card.scale .value'))).toBe('× 2,62');
-    expect(text(element.querySelector('.card.scale .bottlenecks'))).toBe(
+    expect(element.querySelector('.card')?.classList).toContain('maximum');
+    expect(text(element.querySelector('.card.maximum .label'))).toBe('Débit maximal');
+    expect(text(element.querySelector('.card.maximum .value'))).toBe('5,25 /min');
+    expect(text(element.querySelector('.card.maximum .target'))).toBe('Ordinateur');
+    expect(text(element.querySelector('.card.maximum .bottlenecks'))).toBe(
       'limité par Pétrole brut (plafond atteint), Résidus de pétrole lourd (surplus interdit)',
     );
   });
 
-  it('garde des chiffres significatifs pour un λ très petit', () => {
-    const element = render({ ...MAXIMISED_PLAN, scale: 0.000123, bottlenecks: [] });
+  it('garde des chiffres significatifs pour un débit maximal très petit', () => {
+    const element = render({
+      ...MAXIMISED_PLAN,
+      targets: [{ ...MAXIMISED_PLAN.targets[0], ratePerMinute: 0.000123 }],
+      bottlenecks: [],
+    });
 
-    expect(text(element.querySelector('.card.scale .value'))).toBe('× 0,00012');
-    expect(element.querySelector('.card.scale .bottlenecks')).toBeNull();
+    expect(text(element.querySelector('.card.maximum .value'))).toBe('0,00012 /min');
+    expect(element.querySelector('.card.maximum .bottlenecks')).toBeNull();
   });
 });
 
