@@ -118,6 +118,13 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
   - **Accessibilité pendant un calcul** : le plan atténué (`opacity: 0.5`) passe sous le contraste AA, et le libellé « Calcul… » n'est pas annoncé (la barre de progression l'est).
 
+- **Conteneurisation (`feat/docker`, 2026-11-28 ; limites acceptées en v1, pistes v2)** :
+  - **`X-Forwarded-*` toujours cru** : l'image fixe `server.forward-headers-strategy=native` (D-54). Tomcat ne croit ces en-têtes que d'une adresse interne (10/8, 172.16/12, 192.168/16, 127/8), ce qui inclut les réseaux Docker : un client exposé sans proxy ne peut mentir que depuis l'un d'eux. Seule la décision CORS en dépend (pas d'authentification).
+  - **Image de 375 Mo décompressés**, dont 315 Mo de base JRE (D-50). Piste : un JRE jlink, si la taille gêne.
+  - **amd64 seulement** en CI. Un serveur ARM demanderait `platforms: linux/amd64,linux/arm64` (QEMU, build plus long).
+  - **Cache HTTP du front** : `SpaFallbackConfig` remplace le gestionnaire `/**` de Spring Boot, donc ses réglages `spring.web.resources.cache.*` et `chain.*` ne s'appliquent plus ; `index.html` et les fichiers hachés d'Angular partent sans `Cache-Control` explicite.
+  - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
+
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.
 - **Plancher de précision du figement (T6)** : ε minimal (1e-6) est de l'ordre de l'arrondi du presolve d'ojAlgo. Si d'autres ruptures apparaissent, relever ε minimal (1e-5) ou donner à la marge un plancher égal à la tolérance du solveur, plutôt qu'ajouter des reprises.
