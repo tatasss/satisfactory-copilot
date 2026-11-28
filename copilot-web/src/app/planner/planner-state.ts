@@ -30,6 +30,17 @@ export class PlannerState {
 
   readonly isCalculating = computed(() => this.plan.isLoading());
 
+  /**
+   * Texte de la région d'annonce de l'écran (D-68) : le calcul en cours, puis l'arrivée d'un plan complet. Vide sinon :
+   * une erreur ou un plan partiel est déjà annoncé par son bandeau (`role="alert"`).
+   */
+  readonly announcement = computed(() => {
+    if (this.plan.isLoading()) {
+      return 'Calcul du plan…';
+    }
+    return this.plan.hasValue() ? 'Plan calculé' : '';
+  });
+
   /** Plan à l'écran au moment où un calcul démarre : il reste affiché tant que la réponse n'est pas arrivée. */
   private readonly kept = signal<PlanResponse | undefined>(undefined);
   /** Requête du plan gardé, pour que le titre corresponde au plan affiché pendant un calcul. */
