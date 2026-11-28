@@ -45,7 +45,9 @@ final class ToolDefinitions {
                         and the bottlenecks. mode MAXIMISE: targets are proportions, and the plan is the largest \
                         multiple (scale) the resource limits allow; UNBOUNDED means nothing limits it. \
                         resourceLimits caps raw resource extraction per minute (0 = the player has none); \
-                        resources left out use the whole map's maximum. tier (0-9, default 9) unlocks the \
+                        resources left out use the whole map's maximum, and from tier 9 the Converter can turn \
+                        them into a capped ore, so cap every resource the player can really extract. tier (0-9, \
+                        default 9) unlocks the \
                         milestones up to that tier; MAM research is never unlocked. Item names in the result are \
                         in French.""",
                         PLAN_INPUT, PLAN_OUTPUT, tools::planProduction));
