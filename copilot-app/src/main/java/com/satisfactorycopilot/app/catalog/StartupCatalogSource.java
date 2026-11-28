@@ -29,6 +29,10 @@ public final class StartupCatalogSource implements CatalogSource {
             + " (ou la variable d'environnement SATISFACTORY_DOCS_DIR) sur le dossier CommunityResources/Docs"
             + " de l'installation du jeu, qui contient en-US.json.";
 
+    /** Dans l'image Docker, l'application tourne sous l'UID 10001 et lit un volume monté en lecture seule (D-55). */
+    private static final String READ_ACTION = "Donner les droits de lecture sur ce dossier et ses fichiers"
+            + " à l'utilisateur de l'application (UID 10001 dans l'image Docker), par exemple avec chmod -R a+rX.";
+
     private final GameCatalog catalog;
     private final Map<ItemId, Rate> mapMaxima;
     private final Locale locale;
@@ -99,6 +103,12 @@ public final class StartupCatalogSource implements CatalogSource {
                             + ") n'existe pas ou n'est pas un dossier.",
                     DOCS_ACTION);
         }
+        if (!Files.isReadable(dir) || !Files.isExecutable(dir)) {
+            throw new CatalogUnavailableException(
+                    "Le dossier " + dir.toAbsolutePath() + " (propriété " + GameDataProperties.DOCS_DIR
+                            + ") n'est pas lisible par l'utilisateur de l'application.",
+                    READ_ACTION);
+        }
         return dir;
     }
 
@@ -107,6 +117,11 @@ public final class StartupCatalogSource implements CatalogSource {
             throw new CatalogUnavailableException(
                     "Le fichier " + file.toAbsolutePath() + " est introuvable (propriété " + property + ").",
                     action);
+        }
+        if (!Files.isReadable(file)) {
+            throw new CatalogUnavailableException(
+                    "Le fichier " + file.toAbsolutePath() + " n'est pas lisible par l'utilisateur de l'application.",
+                    READ_ACTION);
         }
         return file;
     }
