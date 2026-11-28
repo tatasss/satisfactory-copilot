@@ -68,6 +68,12 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-application</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+            </dependency>
+            <dependency>
                 <groupId>org.ojalgo</groupId>
                 <artifactId>ojalgo</artifactId>
                 <version>${ojalgo.version}</version>
