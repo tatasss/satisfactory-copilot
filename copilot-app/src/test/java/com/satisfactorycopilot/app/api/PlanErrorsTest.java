@@ -299,6 +299,7 @@ class PlanErrorsTest {
                         }
                         """);
         JsonNode problem = json(result);
-        assertThat(problem.get("detail").asString()).contains("Eau").contains("plafond");
+        assertThat(problem.get("detail").asString()).contains("Eau").contains("mode FIXED")
+                .doesNotContain("ajouter dans resourceLimits");
     }
 }

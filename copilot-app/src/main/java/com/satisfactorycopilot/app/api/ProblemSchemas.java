@@ -32,7 +32,7 @@ final class ProblemSchemas {
 
     @Schema(name = "InfeasibleProblem", description = "422 : type /problems/infeasible-plan")
     record InfeasibleProblem(
-            @Schema(example = "/problems/infeasible-plan") String type,
+            @Schema(allowableValues = "/problems/infeasible-plan") String type,
             @Schema(example = "Plan impossible") String title,
             @Schema(example = "422") int status,
             @Schema(description = "Explication en français", example = "Objectif atteignable à 63 %.") String detail,
@@ -51,12 +51,12 @@ final class ProblemSchemas {
 
     @Schema(name = "UnboundedProblem", description = "422 : type /problems/unbounded-plan, en mode MAXIMISE seulement")
     record UnboundedProblem(
-            @Schema(example = "/problems/unbounded-plan") String type,
+            @Schema(allowableValues = "/problems/unbounded-plan") String type,
             @Schema(example = "Production illimitée") String title,
             @Schema(example = "422") int status,
-            @Schema(description = "Explication en français, avec le conseil d'ajouter un plafond") String detail,
+            @Schema(description = "Explication en français, avec le conseil du mode FIXED") String detail,
             @Schema(example = "/api/plans") String instance,
-            @Schema(description = "Objectifs que rien ne limite : aucune ressource plafonnée ne borne λ")
+            @Schema(description = "Objectifs que rien ne limite : ils ne consomment aucune ressource plafonnable")
             List<ItemDto> unboundedTargets) {
     }
 

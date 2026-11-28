@@ -46,14 +46,14 @@ En MAXIMISE, `Unbounded` donne :
   "type": "/problems/unbounded-plan",
   "title": "Production illimitée",
   "status": 422,
-  "detail": "Rien ne limite la production de Cadre modulaire : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.",
+  "detail": "Rien ne limite la production de Eau : elle ne consomme aucune ressource plafonnable. Demander un débit en mode FIXED.",
   "instance": "/api/plans",
   "unboundedTargets": [{"id": "...", "name": "...", "form": "SOLID"}]
 }
 ```
 
 - Nouvelle `UnboundedPlanException` dans `copilot-app/planning`, traduite par `ApiExceptionHandler`, et schéma `ProblemSchemas.UnboundedProblem` avec un exemple sur `PlanController`.
-- Les noms du `detail` sont joints comme ceux du MCP (« A, B, C »).
+- Le `detail` vient de `UnboundedExplanation` (`copilot-application`), partagé avec le MCP. Second avis Opus : il conseille le mode FIXED, pas un plafond, car seul un objectif qui ne consomme aucune source libre peut être non borné.
 - En FIXED, `Unbounded` reste une anomalie : `IllegalStateException`, 500 (D-22).
 - Un plan impossible à λ = 0, en MAXIMISE comme en FIXED, garde le 422 `/problems/infeasible-plan`.
 
@@ -82,7 +82,7 @@ En MAXIMISE, `Unbounded` donne :
 - plafond sur un item qui n'est pas une source libre : 400 `unknown-reference` ;
 - propriété inconnue dans un plafond : 400, comme pour une cible ;
 - `GET /api/resources` répond la liste dans l'ordre attendu, avec les noms dans la langue configurée ;
-- OpenAPI (`OpenApiContractTest`) : `mode`, `scale` et `bottlenecks` sont obligatoires dans `PlanResponse` ; `resourceLimits` et `mode` sont facultatifs dans `PlanRequestDto` et `ResourceLimitDto` garde ses champs facultatifs ; le schéma `UnboundedProblem` est présent.
+- OpenAPI (`OpenApiContractTest`) : `mode`, `scale` et `bottlenecks` sont obligatoires dans `PlanResponse` ; `resourceLimits` et `mode` sont facultatifs dans `PlanRequestDto`, `ResourceLimitDto` a ses deux champs obligatoires comme `TargetDto` et son débit borné à [0, 1e6] ; chaque branche du `oneOf` du 422 a un `type` littéral ; le schéma `UnboundedProblem` est présent.
 
 Front : `copilot-web` compile toujours. Son client généré reçoit les nouveaux champs, que le front n'utilise pas encore (PR 2).
 

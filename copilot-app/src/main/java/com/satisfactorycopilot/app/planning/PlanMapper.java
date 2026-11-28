@@ -18,6 +18,7 @@ import com.satisfactorycopilot.app.api.dto.PlanResponse.StepDto;
 import com.satisfactorycopilot.app.api.dto.PlanResponse.SummaryDto;
 import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
 import com.satisfactorycopilot.application.planning.StepOrder;
+import com.satisfactorycopilot.application.planning.UnboundedExplanation;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.ItemRate;
@@ -92,10 +93,8 @@ public final class PlanMapper {
 
     /** {@link Unbounded} du solveur → 422 {@code /problems/unbounded-plan}, avec un {@code detail} français (D-73). */
     public static UnboundedPlanException toUnbounded(GameCatalog catalog, Unbounded unbounded) {
-        List<ItemDto> targets = items(catalog, unbounded.targets());
-        String names = targets.stream().map(ItemDto::name).collect(Collectors.joining(", "));
-        return new UnboundedPlanException(targets, "Rien ne limite la production de " + names
-                + " : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.");
+        return new UnboundedPlanException(items(catalog, unbounded.targets()),
+                UnboundedExplanation.of(catalog, unbounded));
     }
 
     private static List<BottleneckDto> bottlenecks(GameCatalog catalog, List<Bottleneck> bottlenecks) {

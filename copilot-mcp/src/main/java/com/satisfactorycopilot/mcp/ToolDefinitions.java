@@ -44,7 +44,7 @@ final class ToolDefinitions {
                         resource limits cannot sustain them, status is PARTIAL with the reachable share (scale) \
                         and the bottlenecks. mode MAXIMISE: targets are proportions, and the plan is the largest \
                         multiple (scale) the resource limits allow; UNBOUNDED means nothing limits it. \
-                        resourceLimits caps raw resource extraction per minute (0 = the player has none); \
+                        resourceLimits caps raw resource extraction per minute, from 0 (the player has none) to 1e6; \
                         resources left out use the whole map's maximum, and from tier 9 the Converter can turn \
                         them into a capped ore, so cap every resource the player can really extract. tier (0-9, \
                         default 9) unlocks the \
@@ -80,11 +80,19 @@ final class ToolDefinitions {
         return result.build();
     }
 
+    /** Liste de {@code {itemId, ratePerMinute}} ; {@code %s} reçoit le schéma du débit. */
     private static final String RATES = """
             {"type": "array", "items": {"type": "object", "properties": {
                 "itemId": {"type": "string", "description": "Item class id, from search_items"},
-                "ratePerMinute": {"type": "number"}},
+                "ratePerMinute": %s},
               "required": ["itemId", "ratePerMinute"], "additionalProperties": false}}""";
+
+    private static final String TARGETS = RATES.formatted("""
+            {"type": "number"}""");
+
+    /** Bornes de {@code PlanQueryValidator} (D-75). */
+    private static final String LIMITS = RATES.formatted("""
+            {"type": "number", "minimum": 0, "maximum": 1000000}""");
 
     private static final String NAMED = """
             {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}""";
@@ -121,7 +129,7 @@ final class ToolDefinitions {
               "alternateRecipeIds": {"type": "array", "items": {"type": "string"},
                                      "description": "Alternate recipe ids from list_alternate_recipes"},
               "resourceLimits": %s},
-             "required": ["targets"], "additionalProperties": false}""".formatted(RATES, RATES);
+             "required": ["targets"], "additionalProperties": false}""".formatted(TARGETS, LIMITS);
 
     private static final String PLAN_OUTPUT = """
             {"type": "object", "properties": {

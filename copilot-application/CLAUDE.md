@@ -20,5 +20,5 @@ Plain Java: it depends on `copilot-domain`, `copilot-solver` and `copilot-gameda
   - `PlanQueryValidator` checks the D-17 rules plus `mode`, and limits in [0, 1e6] (D-75: near 1e9 the solver noise fails its own verification, a 500). A limit of 0 means "none of that resource". Limits apply to free sources only, with a dedicated message for water (D-09).
   - `InvalidPlanQueryException` carries a `Kind` (`INVALID_REQUEST` / `UNKNOWN_REFERENCE`) and `FieldError`s whose paths are those of the REST contract.
   - `PlanningUseCase.plan` validates, builds the `PlanRequest` and returns the solver's `PlanResult` as is. The request is built from the tier, the alternates checked one by one, the exclusions, `withMode`, and `withCap` per limit; the map maxima stay the rarity weights.
-  - `InfeasibleExplanation` is the French text of an `Infeasible`, shared by the REST 422 and MCP. `StepOrder` gives the order of the steps (D-21).
+  - `InfeasibleExplanation` and `UnboundedExplanation` are the French texts of an `Infeasible` and an `Unbounded`, shared by the REST 422 and MCP. `StepOrder` gives the order of the steps (D-21).
 - Tests use `FixtureCatalog` (the gamedata fixture under `en-US.json` / `fr.json`), published in this module's test-jar for `copilot-mcp`.

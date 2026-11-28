@@ -11,6 +11,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ResourceLimitDto(
         @Schema(example = "Desc_OreIron_C", requiredMode = Schema.RequiredMode.REQUIRED) String itemId,
         @Schema(description = "Débit maximal dans [0, 1e6] ; 0 = le joueur n'a pas cette ressource", example = "480",
-                requiredMode = Schema.RequiredMode.REQUIRED)
+                minimum = "0", maximum = "1000000", requiredMode = Schema.RequiredMode.REQUIRED)
         Double ratePerMinute) {
 }

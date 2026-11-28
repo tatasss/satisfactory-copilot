@@ -141,7 +141,7 @@
             "type" : "string"
           },
           "type" : {
-            "example" : "/problems/infeasible-plan",
+            "enum" : [ "/problems/infeasible-plan" ],
             "type" : "string"
           },
           "unreachableTargets" : {
@@ -475,6 +475,8 @@
             "description" : "Débit maximal dans [0, 1e6] ; 0 = le joueur n'a pas cette ressource",
             "example" : 480,
             "format" : "double",
+            "maximum" : 1000000,
+            "minimum" : 0,
             "type" : "number"
           }
         },
@@ -553,7 +555,7 @@
         "description" : "422 : type /problems/unbounded-plan, en mode MAXIMISE seulement",
         "properties" : {
           "detail" : {
-            "description" : "Explication en français, avec le conseil d'ajouter un plafond",
+            "description" : "Explication en français, avec le conseil du mode FIXED",
             "type" : "string"
           },
           "instance" : {
@@ -570,11 +572,11 @@
             "type" : "string"
           },
           "type" : {
-            "example" : "/problems/unbounded-plan",
+            "enum" : [ "/problems/unbounded-plan" ],
             "type" : "string"
           },
           "unboundedTargets" : {
-            "description" : "Objectifs que rien ne limite : aucune ressource plafonnée ne borne λ",
+            "description" : "Objectifs que rien ne limite : ils ne consomment aucune ressource plafonnable",
             "items" : {
               "$ref" : "#/components/schemas/ItemDto"
             },
@@ -714,7 +716,7 @@
                   "production illimitée" : {
                     "description" : "production illimitée",
                     "value" : {
-                      "detail" : "Rien ne limite la production de Eau : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.",
+                      "detail" : "Rien ne limite la production de Eau : elle ne consomme aucune ressource plafonnable. Demander un débit en mode FIXED.",
                       "instance" : "/api/plans",
                       "status" : 422,
                       "title" : "Production illimitée",
@@ -759,7 +761,7 @@
                 }
               }
             },
-            "description" : "Objectif impossible (`/problems/infeasible-plan`) : `scale` donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0). En MAXIMISE, rien ne limite la production (`/problems/unbounded-plan`) : aucun plan, `unboundedTargets` nomme les objectifs à plafonner"
+            "description" : "Objectif impossible (`/problems/infeasible-plan`) : `scale` donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0). En MAXIMISE, rien ne limite la production (`/problems/unbounded-plan`) : aucun plan, `unboundedTargets` nomme les objectifs qui ne consomment aucune ressource plafonnable (eau, énergie quantique)"
           },
           "500" : {
             "content" : {

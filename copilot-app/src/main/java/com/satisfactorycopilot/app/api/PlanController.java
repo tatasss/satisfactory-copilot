@@ -52,7 +52,7 @@ public class PlanController {
               "type": "/problems/unbounded-plan",
               "title": "Production illimitée",
               "status": 422,
-              "detail": "Rien ne limite la production de Eau : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.",
+              "detail": "Rien ne limite la production de Eau : elle ne consomme aucune ressource plafonnable. Demander un débit en mode FIXED.",
               "instance": "/api/plans",
               "unboundedTargets": [{"id": "Desc_Water_C", "name": "Eau", "form": "LIQUID"}]
             }
@@ -79,7 +79,7 @@ public class PlanController {
     @ApiResponse(responseCode = "422", description = "Objectif impossible (`/problems/infeasible-plan`) : `scale`"
             + " donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0). En MAXIMISE, rien"
             + " ne limite la production (`/problems/unbounded-plan`) : aucun plan, `unboundedTargets` nomme les"
-            + " objectifs à plafonner",
+            + " objectifs qui ne consomment aucune ressource plafonnable (eau, énergie quantique)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(oneOf = {ProblemSchemas.InfeasibleProblem.class,
                             ProblemSchemas.UnboundedProblem.class}),

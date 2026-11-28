@@ -91,6 +91,14 @@ class OpenApiContractTest {
                 .containsExactlyInAnyOrder("itemId", "ratePerMinute");
         assertThat(schemas.get("InfeasibleProblem").get("required")).isNull();
         assertThat(schemas.get("UnboundedProblem").get("required")).isNull();
+        // Un type littéral par branche du oneOf du 422 : le client généré peut les distinguer.
+        assertThat(names(schemas.get("InfeasibleProblem").get("properties").get("type").get("enum")))
+                .containsExactly("/problems/infeasible-plan");
+        assertThat(names(schemas.get("UnboundedProblem").get("properties").get("type").get("enum")))
+                .containsExactly("/problems/unbounded-plan");
+        JsonNode limitRate = schemas.get("ResourceLimitDto").get("properties").get("ratePerMinute");
+        assertThat(limitRate.get("minimum").asDouble()).isZero();
+        assertThat(limitRate.get("maximum").asDouble()).isEqualTo(1e6);
     }
 
     @Test
