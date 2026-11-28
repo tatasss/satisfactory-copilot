@@ -94,6 +94,10 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. Ajusté par D-57 : services `back`/`front`, ports `COPILOT_FRONT_PORT`/`COPILOT_BACK_PORT`. |
 | D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. Ajusté par D-57 : bake depuis le compose, fumée sur tout le compose. |
 | D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
+| D-66 | Polices et icônes embarquées (`@fontsource/roboto`, `@fontsource/roboto-mono`, `material-symbols`), plus de Google Fonts ; garde dans `web.yml`. |
+| D-67 | nginx : fichiers hachés d'Angular en `public, max-age=31536000, immutable` (pas sur un 404), le reste en `no-cache`. |
+| D-68 | Plan atténué à `opacity: 0.75` pendant un calcul (AA) ; région `role="status"` : « Calcul du plan… » puis « Plan calculé ». |
+| D-69 | Chips des alternatives repliées sur les 6 premières (plus les cochées, et les décochées jusqu'au repli suivant), bouton « Voir les N autres » / « Réduire la liste ». |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -105,9 +109,7 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
 - **Client Angular (revues Dylan Dog et Opus de `copilot-web`, 2026-11-27 ; limites acceptées en v1)** :
-  - **Liste de chips longue** : après un plan, D-34 propose les alternatives de tous ses items (19 pour 100 000 Ordinateurs/min), ce qui repousse l'alerte de sous-produit loin sous le panneau Objectif. Piste : replier la liste au-delà de quelques chips.
   - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
-  - **Polices chargées depuis Google Fonts** : hors ligne, les icônes Material Symbols s'affichent en texte (« arrow_forward ») et Roboto Mono manque. Piste : les paquets npm `@fontsource/*` et `material-symbols`.
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
   - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : passer à Foblex les points de passage déjà calculés par dagre (`<f-connection-waypoints [visibility]="false">`, suivi par les liens `segment`), ou ELK.
   - **Pas de réajustement au redimensionnement de la fenêtre** (D-43, D-47) : après un passage en écran étroit, le bouton « Ajuster » recadre.
@@ -117,13 +119,17 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
   - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
   - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
-  - **Accessibilité pendant un calcul** : le plan atténué (`opacity: 0.5`) passe sous le contraste AA, et le libellé « Calcul… » n'est pas annoncé (la barre de progression l'est).
+
+- **Finitions du client (`feat/web-polish`, D-66 à D-69, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :
+  - **Police d'icônes de 4 Mo** (D-66) : `material-symbols` est une police variable complète, téléchargée une fois puis gardée un an (D-67). Au premier chargement sur un réseau lent, les icônes restent invisibles jusqu'à 3 s (`font-display: block`). Piste : un sous-ensemble des icônes utilisées, ou des SVG.
+  - **Chip poussée hors du repli par un ajout** (D-69) : une alternative ajoutée par le champ prend sa place dans l'ordre de D-34 ; si elle tombe parmi les 6 premières, l'ancienne 6ᵉ chip non cochée passe sous le repli.
+  - **404 d'un nom haché sans `Cache-Control`** (D-67) : voulu pour ne pas cacher un 404 un an, mais un CDN ou un reverse proxy devant le front applique alors son propre défaut.
+  - **Règle des fichiers hachés large** (D-67) : tout fichier `nom-XXXXXXXX.ext` (8 majuscules ou chiffres) est servi `immutable`, haché ou non ; `public/` ne contient que `favicon.ico`.
 
 - **Conteneurisation (`feat/docker`, 2026-11-28 ; limites acceptées en v1, pistes v2)** :
   - **`X-Forwarded-*` toujours cru** : l'image fixe `server.forward-headers-strategy=native` (D-54), et Tomcat croit ces en-têtes venant d'une adresse interne (10/8, 172.16/12, 192.168/16, 127/8). Avec Docker Desktop, Docker rootless ou un client IPv6 relayé par `docker-proxy`, tout client arrive d'une adresse interne : ses `X-Forwarded-*` sont donc toujours crus (revue Opus). Seule la décision CORS en dépend, sans authentification ; un navigateur d'une autre origine ne peut poser ces en-têtes qu'après un preflight, que la liste vide refuse.
-  - **Images de 373 Mo (back) et 93 Mo (front)** décompressées (D-50, D-57), dont 315 Mo de base JRE pour le back. Piste : un JRE jlink, si la taille gêne.
+  - **Images de 373 Mo (back) et 103 Mo (front)** décompressées (D-50, D-57, D-66 : 10 Mo de polices), dont 315 Mo de base JRE pour le back. Piste : un JRE jlink, si la taille gêne.
   - **amd64 seulement** en CI. Un serveur ARM demanderait `platforms: linux/amd64,linux/arm64` (QEMU, build plus long).
-  - **Cache HTTP du front** (D-57) : nginx envoie tout le client en `Cache-Control: no-cache`, avec revalidation à chaque chargement (304 si inchangé). Piste : un `max-age` long pour les fichiers hachés d'Angular.
   - **Dossier de l'hôte créé par Docker Desktop** : la syntaxe longue du compose (`create_host_path: false`) fait échouer le lancement sur un chemin absent avec le moteur Linux, mais Docker Desktop sous Windows crée quand même un dossier vide ; l'application échoue alors sur « en-US.json introuvable ».
   - **`JAVA_TOOL_OPTIONS`** porte seul `-XX:MaxRAMPercentage=50` : le redéfinir sans le reprendre ramène le tas à 25 % de `mem_limit` (128 Mo pour 512 Mo, sous les 144 Mo mesurés suffisants), non mesuré.
   - **SELinux** (Fedora, RHEL) : sans `selinux: z` sur le montage, l'accès est refusé et le message de démarrage (« n'existe pas » ou « pas lisible … chmod ») oriente vers un mauvais remède ; seul `.env.example` le signale.
@@ -132,7 +138,7 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **CI** : les caches `RUN --mount=type=cache` (`~/.m2`, `~/.npm`) ne sont pas exportés par `cache-to: type=gha` ; un changement d'un module Java retélécharge les dépendances Maven. Images de base épinglées par étiquette, pas par condensat.
   - **Relais nginx** (D-57) : `/API/items` (autre casse) n'est pas relayé et tombe sur le client, qui redirige vers l'accueil ; le relais passe par le DNS de Docker (`resolver 127.0.0.11`, cache de 10 s), donc un back recréé peut répondre 502 pendant quelques secondes. Sans back, le front reste sain et `/api` répond 502 : le client affiche « Le serveur ne répond pas ».
   - **Reverse proxy devant le front** (revue Dylan Dog de D-57) : il doit transmettre `Host` ou `X-Forwarded-Host`. Un proxy qui réécrit `Host` vers `127.0.0.1:8090` sans `X-Forwarded-Host` fait refuser tout POST (403). Un hôte réécrit par un attaquant, comme pour le rebinding DNS, passe le contrôle de même origine, qui repose sur `Host` : impact limité par la liaison à 127.0.0.1 et l'absence d'écriture.
-  - **Routes d'Angular** : un dernier segment contenant un point (`/plans/v1.2`) répond 404 (règle des fichiers de `nginx.conf`) ; un dossier du build demandé avec `/` final répondrait 403. Aucun cas aujourd'hui (routes `''` et `**`, build sans sous-dossier).
+  - **Routes d'Angular** : un dernier segment contenant un point (`/plans/v1.2`) répond 404 (règle des fichiers de `nginx.conf`), de même qu'un segment de la forme `nom-XXXXXXXX.ext` (8 majuscules ou chiffres, règle des fichiers hachés de D-67) ; un dossier du build demandé avec `/` final répond 403, ce qui vaut désormais pour `/media/` (polices, D-66). Aucune route concernée aujourd'hui (routes `''` et `**`).
   - **Ordre de démarrage** : `depends_on: service_healthy` ne joue qu'au démarrage du projet (Docker Desktop, `docker compose up` ou `start`) ; démarrer le front seul dans Docker Desktop ne relance pas le back.
   - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
 

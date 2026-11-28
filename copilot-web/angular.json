@@ -33,6 +33,12 @@
               }
             ],
             "styles": [
+              "@fontsource/roboto/300.css",
+              "@fontsource/roboto/400.css",
+              "@fontsource/roboto/500.css",
+              "@fontsource/roboto-mono/400.css",
+              "@fontsource/roboto-mono/500.css",
+              "material-symbols/outlined.css",
               "@angular/material/prebuilt-themes/cyan-orange.css",
               "src/styles.scss"
             ]

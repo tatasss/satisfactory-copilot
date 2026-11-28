@@ -70,6 +70,25 @@ jobs:
         grep -qi '^cache-control: no-cache' <<< "$headers"
         test "$(code "$front/assets/absent.js")" = 404
 
+        # Cache (D-67) : index.html et favicon revalidés, fichiers hachés d'Angular (scripts, styles, polices de
+        # media/) immuables pendant un an ; un nom haché absent répond 404 sans cet en-tête.
+        immutable='^cache-control: public, max-age=31536000, immutable'
+        grep -qi '^cache-control: no-cache' <<< "$(curl -fsSI "$front/")"
+        grep -qi '^cache-control: no-cache' <<< "$(curl -fsSI "$front/favicon.ico")"
+        # Premier nom trouvé (index.html cite deux fois la feuille de styles) ; sed lit tout, sans SIGPIPE.
+        main=$(grep -oE 'main-[A-Z0-9]{8}\.js' <<< "$index" | sed -n 1p)
+        styles=$(grep -oE 'styles-[A-Z0-9]{8}\.css' <<< "$index" | sed -n 1p)
+        grep -qi "$immutable" <<< "$(curl -fsSI "$front/$main")"
+        grep -qi "$immutable" <<< "$(curl -fsSI "$front/$styles")"
+        css=$(curl -fsS "$front/$styles")
+        font=$(grep -oE 'media/material-symbols-outlined-[A-Z0-9]{8}\.woff2' <<< "$css" | sed -n 1p)
+        grep -qi "$immutable" <<< "$(curl -fsSI "$front/$font")"
+        test "$(code "$front/main-AAAAAAAA.js")" = 404
+        if grep -qi 'immutable' <<< "$(curl -sI "$front/main-AAAAAAAA.js")"; then exit 1; fi
+        # Redirection d'un dossier du build (media/, D-66) relative : sans absolute_redirect off, elle citerait le
+        # port interne du conteneur (http://localhost:8080/media/).
+        grep -qi '^location: /media/' <<< "$(curl -sI "$front/media")"
+
         # Relais vers le back : API, erreur ProblemDetail, POST de même origine accepté, autre origine refusée.
         items=$(curl -fsS "$front/api/items")
         grep -q '"id"' <<< "$items"

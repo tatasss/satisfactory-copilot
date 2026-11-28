@@ -69,4 +69,44 @@ describe('PlannerPage', () => {
     http.expectOne('/api/plans').flush(COMPUTER_PLAN);
     await settle();
   });
+
+  describe('annonce du calcul aux lecteurs d’écran (D-68)', () => {
+    const status = () => element.querySelector('.plan-status[role="status"]');
+
+    it('garde une région d’annonce vide avant le premier calcul', () => {
+      expect(status()).not.toBeNull();
+      expect(status()?.classList).toContain('cdk-visually-hidden');
+      expect(status()?.textContent?.trim()).toBe('');
+    });
+
+    it('annonce le calcul en cours puis le plan calculé', async () => {
+      state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] });
+      await settle();
+      expect(status()?.textContent?.trim()).toBe('Calcul du plan…');
+
+      http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+      await settle();
+      expect(status()?.textContent?.trim()).toBe('Plan calculé');
+    });
+
+    it('n’annonce rien après une erreur du serveur, déjà dans son bandeau', async () => {
+      await answer({}, 500);
+
+      expect(status()?.textContent?.trim()).toBe('');
+    });
+
+    it('n’annonce rien après un plan partiel, déjà dans son bandeau', async () => {
+      await answer(PARTIAL_PROBLEM, 422);
+
+      expect(status()?.textContent?.trim()).toBe('');
+    });
+
+    it('vide l’annonce après une réinitialisation', async () => {
+      await answer(COMPUTER_PLAN);
+      state.reset();
+      await settle();
+
+      expect(status()?.textContent?.trim()).toBe('');
+    });
+  });
 });
