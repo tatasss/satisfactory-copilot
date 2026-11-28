@@ -171,6 +171,7 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Changer de mode recalcule la dernière requête soumise**, pas le formulaire : un débit ou un plafond modifié sans cliquer sur Calculer est ignoré, sans le signaler. La spec dit « garde les nombres saisis », ce qui se lit dans les deux sens.
   - **Titre d'un plan maximisé à très petit débit** : `planTitle` arrondit à deux décimales (« 0 Plaque /min »), alors que la carte λ garde deux chiffres significatifs.
   - **Maximum de la carte en `placeholder` seulement** : un lecteur d'écran l'annonce mal ; la phrase d'aide de la section est reliée aux champs par `aria-describedby`.
+  - **Panneau Objectif chargé** : « Mes ressources » pourrait devenir un composant `resource-limits` qui reçoit le `FieldTree` des plafonds, comme `alternate-recipes`. Le formulaire resterait unique. C'est un refactor sans changement de comportement, et on ne découpe pas selon le mode.
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.
   - **Test de fumée Docker** : `docker.yml` n'appelle ni `GET /api/resources` ni une requête MAXIMISE ; le relais nginx de `/api/` est générique.
