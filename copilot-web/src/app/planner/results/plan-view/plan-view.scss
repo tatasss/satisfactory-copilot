@@ -33,7 +33,9 @@
   min-width: 0;
   transition: opacity 150ms;
 
+  // Plan précédent atténué pendant un calcul (D-68) : à 0,75, le texte le moins contrasté (les nœuds colorés du
+  // graphe) garde 5,1:1 et les traits 3,5:1, au-dessus d'AA ; à 0,5, il tombait à 3,2:1.
   &.busy {
-    opacity: 0.5;
+    opacity: 0.75;
   }
 }

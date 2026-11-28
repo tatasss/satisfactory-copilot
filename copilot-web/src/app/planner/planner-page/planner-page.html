@@ -1,6 +1,9 @@
 @let plan = state.displayedPlan();
 @let problem = state.problem();
 
+<!-- Région d'annonce (D-68), présente dès le départ pour que les lecteurs d'écran lisent ses changements. -->
+<p class="plan-status cdk-visually-hidden" role="status">{{ state.announcement() }}</p>
+
 <div class="page">
   <div class="side">
     <app-objective-panel class="objective" />

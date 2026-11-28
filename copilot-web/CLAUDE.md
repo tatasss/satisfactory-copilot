@@ -42,6 +42,7 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 
 - Thème prêt à l'emploi `@angular/material/prebuilt-themes/cyan-orange.css` (sombre), sans thème SCSS sur mesure.
 - Couleurs : **seulement les jetons `--mat-sys-*`**, jamais une couleur en dur. Nombres en `var(--app-font-mono)` (Roboto Mono).
+- Polices et icônes embarquées dans le build (D-66) : `@fontsource/roboto`, `@fontsource/roboto-mono` et `material-symbols` (outlined), déclarés dans `styles` d'`angular.json`. **Jamais de Google Fonts** : le client doit marcher hors ligne, et `web.yml` échoue si `dist/` cite `fonts.googleapis.com` ou `fonts.gstatic.com`. Une nouvelle graisse se déclare de la même façon.
 
 ## Vue Graphe (D-38 à D-48)
 
@@ -61,7 +62,7 @@ ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les cha
 
 ## Image Docker (D-57)
 
-Le conteneur `front` sert le build de production avec nginx, configuré hors de ce dossier dans `docker/nginx/` : `nginx.conf` (fallback SPA, `no-cache`, gzip, relais de `/api/`, `/v3/api-docs` et `/swagger-ui` vers le conteneur `back`, `/actuator` en 404) et `nginx-proxy.conf` (en-têtes `X-Forwarded-*` dont le back a besoin pour accepter un POST de même origine). **Une route ne doit pas finir par un segment contenant un point** : nginx la prendrait pour un fichier et répondrait 404. Voir la section Docker du [CLAUDE.md racine](../CLAUDE.md).
+Le conteneur `front` sert le build de production avec nginx, configuré hors de ce dossier dans `docker/nginx/` : `nginx.conf` (fallback SPA, `no-cache` pour `index.html`, cache `immutable` d'un an pour les fichiers hachés `nom-XXXXXXXX.ext` du build (D-67), gzip, relais de `/api/`, `/v3/api-docs` et `/swagger-ui` vers le conteneur `back`, `/actuator` en 404) et `nginx-proxy.conf` (en-têtes `X-Forwarded-*` dont le back a besoin pour accepter un POST de même origine). **Une route ne doit pas finir par un segment contenant un point** : nginx la prendrait pour un fichier et répondrait 404. Voir la section Docker du [CLAUDE.md racine](../CLAUDE.md).
 
 ## CI (D-37)
 
