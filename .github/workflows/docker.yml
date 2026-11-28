@@ -1,0 +1,79 @@
+# CI de l'image Docker (D-56) : construite et lancée sur la fixture à chaque PR. Sans filtre de chemins, l'image
+# dépendant du back, du front et du Dockerfile : ce workflow peut donc être un check obligatoire (contrairement à
+# maven.yml et web.yml, D-37). Aucune publication sur un registre.
+name: Docker image
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      IMAGE: satisfactory-copilot:ci
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        push: false
+        load: true
+        tags: ${{ env.IMAGE }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Smoke test on the fixture
+      run: |
+        set -euo pipefail
+        # Les vrais fichiers du jeu ne sont pas dans le dépôt (D-49) : la fixture prend leurs noms.
+        docs="$RUNNER_TEMP/docs"
+        mkdir -p "$docs"
+        cp copilot-gamedata/src/test/resources/docs-sample.en-US.json "$docs/en-US.json"
+        cp copilot-gamedata/src/test/resources/docs-sample.fr.json "$docs/fr.json"
+        chmod -R a+rX "$docs"
+
+        docker run -d --name copilot -p 8080:8080 -v "$docs:/data/docs:ro" "$IMAGE"
+
+        status=starting
+        for _ in $(seq 1 45); do
+          status=$(docker inspect --format '{{.State.Health.Status}}' copilot)
+          [ "$status" = healthy ] && break
+          [ "$(docker inspect --format '{{.State.Running}}' copilot)" = true ] || break
+          sleep 2
+        done
+        if [ "$status" != healthy ]; then
+          echo "::error::Conteneur pas sain (état : $status)"
+          docker logs copilot
+          exit 1
+        fi
+
+        base=http://localhost:8080
+        curl -fsS "$base/" | grep -q '<app-root'
+        curl -fsS "$base/xyz" | grep -q '<app-root'
+        curl -fsS "$base/api/items" | grep -q '"id"'
+        test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/inconnu")" = 404
+        test "$(docker exec copilot id -u)" = 10001
+        echo "Test de fumée réussi."
+
+    - name: Image size
+      if: always()
+      run: |
+        size=$(docker image inspect --format '{{.Size}}' "$IMAGE" 2>/dev/null || echo 0)
+        echo "Taille de l'image (décompressée) : $((size / 1000000)) Mo" >> "$GITHUB_STEP_SUMMARY"
+        docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE" 2>/dev/null | head -12 \
+          | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+
+    - name: Logs on failure
+      if: failure()
+      run: docker logs copilot || true
