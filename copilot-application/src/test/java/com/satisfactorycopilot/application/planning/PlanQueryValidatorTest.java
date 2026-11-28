@@ -51,19 +51,26 @@ class PlanQueryValidatorTest {
     }
 
     @Test
+    void a_limit_may_reach_one_million_per_minute() {
+        // 1e6 : dix fois le plus grand maximum de la carte (minerai de fer, 92 100 /min), loin du bruit du solveur.
+        assertThatCode(() -> PlanQueryValidator.validate(query(null, List.of(new PlanQuery.Limit(OIL, 1e6))), catalog))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void limit_values_are_checked_like_targets_but_from_zero() {
         InvalidPlanQueryException e = rejected(query(null, List.of(
                 new PlanQuery.Limit(OIL, -1.0),
                 new PlanQuery.Limit("Desc_Water_C", null),
                 new PlanQuery.Limit("Desc_Rubber_C", Double.NaN),
-                new PlanQuery.Limit("Desc_Plastic_C", 2e9))));
+                new PlanQuery.Limit("Desc_Plastic_C", 1_000_001.0))));
 
         assertThat(e.kind()).isEqualTo(Kind.INVALID_REQUEST);
         assertThat(e.errors()).containsExactly(
                 new FieldError("resourceLimits[0].ratePerMinute", "doit être ≥ 0, reçu -1.0"),
                 new FieldError("resourceLimits[1].ratePerMinute", "est obligatoire"),
                 new FieldError("resourceLimits[2].ratePerMinute", "doit être un nombre fini"),
-                new FieldError("resourceLimits[3].ratePerMinute", "supérieur au maximum de 1e9 /min, reçu 2.0E9"));
+                new FieldError("resourceLimits[3].ratePerMinute", "supérieur au maximum de 1e6 /min, reçu 1000001.0"));
     }
 
     @Test

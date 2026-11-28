@@ -117,6 +117,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-72 | `PlanResponse` reçoit `mode`, `scale` (λ) et `bottlenecks` à sa racine, toujours présents : `scale` = 1 et `bottlenecks` vide en FIXED atteint. Les goulots reprennent le `BottleneckDto` du 422 ; le `partialPlan` du 422 les porte aussi. |
 | D-73 | `Unbounded` (MAXIMISE) répond 422 `/problems/unbounded-plan`, « Production illimitée », avec `unboundedTargets` (items) et un `detail` qui conseille un plafond. Un 200 porte toujours un plan. En FIXED, `Unbounded` reste une anomalie qui répond 500 (D-22). |
 | D-74 | `GET /api/resources` : les sources libres plafonnables, dans l'ordre du catalogue, `[{item, mapMaximumPerMinute}]`, tirées de `CatalogSource.mapMaxima()`. `/api/items` reste inchangé. |
+| D-75 | Plafond saisi borné à 1e6 /min (au lieu de 1e9), pour le REST comme pour le MCP : près de 1e9, le bruit du solveur fait échouer sa vérification sur des plans valides (500). 1e6 reste dix fois au-dessus du plus grand maximum de la carte. Revue Dylan Dog de D-71, `RealGameLimitsTest`. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -174,7 +175,7 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Message de l'eau** : toute ressource brute qui n'est pas une source libre reçoit le message de l'eau, ce qui n'est juste qu'avec les données actuelles (D-09).
   - **MAXIMISE aux extrêmes** :
     - des proportions sur 15 ordres de grandeur donnent « Plan impossible » sans cause ;
-    - un plafond proche de 1e9 sur une ressource multipliée par les recettes peut donner `UNBOUNDED`, avec le conseil d'ajouter un plafond qui existe déjà.
+    - un plafond proche de 1e9 sur une ressource multipliée par les recettes pouvait donner `UNBOUNDED`, avec le conseil d'ajouter un plafond qui existe déjà ; les plafonds sont désormais bornés à 1e6 (D-75), mais le cas n'est pas réexaminé. Il vaut aussi pour le 422 `unbounded-plan` du REST (D-73).
   - **Plafonds partiels** : une ressource sans plafond saisi garde le maximum de toute la carte. Au palier 9, le Converter transforme d'autres minerais en minerai de fer, si bien que « 480 de fer et 240 de cuivre » donne 262 ordinateurs/min, limités par le pétrole brut. C'est conforme au jeu, mais surprenant ; la description de l'outil le dit.
   - **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException` ; une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.
 

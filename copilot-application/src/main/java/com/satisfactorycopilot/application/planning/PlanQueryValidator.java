@@ -37,6 +37,13 @@ final class PlanQueryValidator {
      */
     static final double MAX_TARGET = 1e9;
 
+    /**
+     * Plafond saisi maximal (D-75). Avec des plafonds proches de 1e9, le bruit du solveur (≈ 1e-7 sur des flux de 1e8
+     * à 1e9) fait échouer sa vérification sur des plans valides : un 500 (revue Dylan Dog de D-71). 1e6 reste dix fois
+     * au-dessus du plus grand maximum de la carte.
+     */
+    static final double MAX_LIMIT = 1e6;
+
     private PlanQueryValidator() {
     }
 
@@ -114,8 +121,8 @@ final class PlanQueryValidator {
             errors.add(new FieldError(field, "doit être un nombre fini"));
         } else if (rate < 0) {
             errors.add(new FieldError(field, "doit être ≥ 0, reçu " + rate));
-        } else if (rate > MAX_TARGET) {
-            errors.add(new FieldError(field, "supérieur au maximum de 1e9 /min, reçu " + rate));
+        } else if (rate > MAX_LIMIT) {
+            errors.add(new FieldError(field, "supérieur au maximum de 1e6 /min, reçu " + rate));
         }
     }
 

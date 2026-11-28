@@ -17,6 +17,7 @@ Exposer dans `POST /api/plans` ce que le serveur MCP offre déjà (D-59, D-60) :
 | `mode` | `String`, `FIXED` ou `MAXIMISE` | `FIXED` | autre valeur → 400 `mode` |
 | `resourceLimits` | `[{itemId, ratePerMinute}]` (`ResourceLimitDto`) | aucun plafond saisi | doublon, débit < 0 ou absent → 400 ; item inconnu ou qui n'est pas une source libre → 400 `unknown-reference` |
 
+- Revue Dylan Dog : un plafond est borné à 1e6 /min au lieu de 1e9 (D-75). Près de 1e9, le solveur échouait à sa propre vérification (500).
 - `mode` reste un `String` dans le DTO (avec `allowableValues` pour l'OpenAPI) : une valeur fausse reçoit ainsi le message français du validateur, pas le « valeur illisible » de Jackson.
 - En MAXIMISE, `targets[].ratePerMinute` porte une proportion ; la description OpenAPI le dit.
 - `PlanningService.toQuery` passe les deux champs à `PlanQuery`. Les chemins d'erreur restent ceux du contrat (`resourceLimits[0].ratePerMinute`).
