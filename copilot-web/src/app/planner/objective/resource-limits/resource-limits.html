@@ -1,0 +1,30 @@
+@let rows = limits();
+
+<mat-expansion-panel class="resources" [expanded]="open()" (expandedChange)="open.set($event)">
+  <mat-expansion-panel-header>
+    <mat-panel-title>{{ title() }}</mat-panel-title>
+  </mat-expansion-panel-header>
+  <p id="resources-hint" class="resources-hint">Vide : le maximum de la carte. 0 : je n’ai pas cette ressource.</p>
+  @for (resource of resources(); track resource.item.id; let index = $index) {
+    @let maximumId = 'limit-max-' + resource.item.id;
+    <mat-form-field class="limit-row" floatLabel="always">
+      <mat-label class="limit-name">{{ resource.item.name }}</mat-label>
+      <input
+        matInput
+        class="limit-input"
+        type="number"
+        inputmode="decimal"
+        [aria-describedby]="'resources-hint ' + maximumId"
+        [placeholder]="resource.mapMaximumPerMinute | frNumber"
+        [formField]="rows[index].rate"
+      />
+      <span matTextSuffix class="limit-unit">{{ resource.item.form | rateUnit }}</span>
+      @if (rows[index].rate().errors()[0]; as error) {
+        <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
+      }
+    </mat-form-field>
+    <span [id]="maximumId" class="limit-maximum cdk-visually-hidden">
+      Maximum de la carte : {{ resource.mapMaximumPerMinute | frNumber }} {{ resource.item.form | rateUnit }}
+    </span>
+  }
+</mat-expansion-panel>

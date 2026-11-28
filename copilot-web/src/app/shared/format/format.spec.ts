@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent, formatPower, formatRate, formatScale, planTitle, pluralLabel, rateUnit } from './format';
+import { formatNumber, formatPercent, formatPower, formatQuantity, formatRate, planTitle, pluralLabel, rateUnit } from './format';
 
 // Les espaces insécables de fr-FR (U+202F) sont normalisés pour la lisibilité des attentes.
 const NO_BREAK_SPACES = new RegExp(`[${String.fromCharCode(0xa0, 0x202f)}]`, 'g');
@@ -42,15 +42,24 @@ describe('formatage fr-FR', () => {
     expect(planTitle({ id: 'Desc_LiquidOil_C', name: 'Pétrole brut', form: 'LIQUID' }, 240)).toBe('240 m³/min Pétrole brut');
   });
 
+  it('titre un plan à très petit débit avec deux chiffres significatifs plutôt que 0 (D-82)', () => {
+    expect(planTitle({ id: 'Desc_IronPlate_C', name: 'Plaque', form: 'SOLID' }, 0.003412)).toBe('0,0034 Plaque /min');
+    expect(planTitle({ id: 'Desc_Water_C', name: 'Eau', form: 'LIQUID' }, 0.00071)).toBe('0,00071 m³/min Eau');
+  });
+
+  it('accorde le nom au débit affiché, pas au débit exact', () => {
+    expect(planTitle({ id: 'Desc_Computer_C', name: 'Ordinateur', form: 'SOLID' }, 1.996)).toBe('2 Ordinateur(s) /min');
+  });
+
+  it('écrit une quantité avec deux décimales, ou deux chiffres significatifs sous 0,01 sans être nulle', () => {
+    expect(formatQuantity(262.456)).toBe('262,46');
+    expect(formatQuantity(0.004567)).toBe('0,0046');
+    expect(formatQuantity(0)).toBe('0');
+  });
+
   it('donne l’unité d’un débit selon la forme de l’item', () => {
     expect(rateUnit('SOLID')).toBe('/min');
     expect(rateUnit('LIQUID')).toBe('m³/min');
     expect(rateUnit('GAS')).toBe('m³/min');
-  });
-
-  it('écrit λ avec deux décimales au plus, et deux chiffres significatifs sous 0,01', () => {
-    expect(formatScale(2.6249)).toBe('× 2,62');
-    expect(formatScale(3)).toBe('× 3');
-    expect(formatScale(0.000123)).toBe('× 0,00012');
   });
 });

@@ -14,7 +14,7 @@
     hideSingleSelectionIndicator="true"
     aria-label="Mode de calcul"
     [value]="state.mode()"
-    (change)="state.setMode($event.value)"
+    (change)="changeMode($event.value)"
   >
     <mat-button-toggle value="FIXED">Débit fixe</mat-button-toggle>
     <mat-button-toggle value="MAXIMISE">Maximiser</mat-button-toggle>
@@ -34,46 +34,19 @@
     }
   </mat-form-field>
 
-  <mat-form-field class="rate-field">
-    <mat-label>{{ maximise() ? 'Proportion' : 'Débit voulu' }}</mat-label>
-    <input matInput class="rate-input" type="number" inputmode="decimal" [formField]="objective.rate" />
-    @if (!maximise()) {
+  @if (!maximise()) {
+    <mat-form-field class="rate-field">
+      <mat-label>Débit voulu</mat-label>
+      <input matInput class="rate-input" type="number" inputmode="decimal" [formField]="objective.rate" />
       <span matTextSuffix class="rate-unit">{{ unit() }}</span>
-    }
-    @if (objective.rate().errors()[0]; as error) {
-      <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
-    }
-  </mat-form-field>
+      @if (objective.rate().errors()[0]; as error) {
+        <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
+      }
+    </mat-form-field>
+  }
 
   @if (resources().length > 0) {
-    <mat-expansion-panel
-      class="resources"
-      [expanded]="resourcesOpen()"
-      (expandedChange)="resourcesOpen.set($event)"
-    >
-      <mat-expansion-panel-header>
-        <mat-panel-title>{{ resourcesTitle() }}</mat-panel-title>
-      </mat-expansion-panel-header>
-      <p id="resources-hint" class="resources-hint">Vide : le maximum de la carte. 0 : je n’ai pas cette ressource.</p>
-      @for (resource of resources(); track resource.item.id; let index = $index) {
-        <mat-form-field class="limit-row" floatLabel="always">
-          <mat-label class="limit-name">{{ resource.item.name }}</mat-label>
-          <input
-            matInput
-            class="limit-input"
-            type="number"
-            inputmode="decimal"
-            aria-describedby="resources-hint"
-            [placeholder]="resource.mapMaximumPerMinute | frNumber"
-            [formField]="objective.limits[index].rate"
-          />
-          <span matTextSuffix class="limit-unit">{{ resource.item.form | rateUnit }}</span>
-          @if (objective.limits[index].rate().errors()[0]; as error) {
-            <mat-error>{{ error.message ?? 'Saisis un nombre.' }}</mat-error>
-          }
-        </mat-form-field>
-      }
-    </mat-expansion-panel>
+    <app-resource-limits [limits]="objective.limits" [resources]="resources()" [(open)]="resourcesOpen" />
   }
 
   <hr class="divider" />

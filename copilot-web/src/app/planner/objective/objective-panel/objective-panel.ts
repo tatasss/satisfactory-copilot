@@ -1,39 +1,37 @@
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal } from '@angular/core';
 import { FormField, applyEach, disabled, form, submit, validate } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatOption } from '@angular/material/core';
-import { MatExpansionPanel, MatExpansionPanelHeader, MatExpansionPanelTitle } from '@angular/material/expansion';
 import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 
 import type { PlanRequestDto, ResourceDto } from '../../../api/generated';
-import { FrNumberPipe, RateUnitPipe } from '../../../shared/format/format.pipes';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber, rateUnit } from '../../../shared/format/format';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
 import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField, limitRateField } from '../../field-paths';
-import { PlannerState } from '../../planner-state';
+import { type PlanMode, PlannerState } from '../../planner-state';
 import { AlternateRecipes } from '../alternate-recipes/alternate-recipes';
+import { type LimitRow, ResourceLimits } from '../resource-limits/resource-limits';
 
-/** Bornes du débit (ou de la proportion) d'un objectif, alignées sur le serveur (D-17). */
+/** Bornes du débit d'un objectif, alignées sur le serveur (D-17). */
 const MIN_RATE = 1e-6;
 const MAX_RATE = 1e9;
+/**
+ * Proportion envoyée en Maximiser (D-80) : avec un seul objectif, le plan ne dépend pas de la proportion, et λ vaut
+ * alors le débit maximal obtenu.
+ */
+const MAXIMISE_PROPORTION = 1;
 /** Borne haute d'un plafond saisi, alignée sur le serveur (D-75). */
 const MAX_LIMIT = 1e6;
-
-/** Plafond saisi pour une source de `GET /api/resources` ; NaN tant que le champ est vide (maximum de la carte). */
-interface LimitRow {
-  itemId: string;
-  rate: number;
-}
 
 interface Objective {
   /** Nom tapé ou choisi dans l'autocomplétion ; l'item est retrouvé par son nom. */
   itemName: string;
-  /** Débit voulu (Débit fixe) ou proportion (Maximiser) ; NaN tant que le champ est vide. */
+  /** Débit voulu en Débit fixe ; NaN tant que le champ est vide. Masqué et gardé en Maximiser (D-80). */
   rate: number;
   alternatesEnabled: boolean;
   alternateIds: string[];
@@ -56,7 +54,7 @@ const empty = (resources: ResourceDto[]): Objective => ({
 const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 }).format(MIN_RATE);
 
 /**
- * Panneau Objectif (D-32, D-34, D-76, D-77) : mode, item, débit ou proportion, recettes alternatives, plafonds des
+ * Panneau Objectif (D-32, D-34, D-76, D-77, D-80) : mode, item, débit (masqué en Maximiser), recettes alternatives, plafonds des
  * ressources, Réinitialiser et Calculer.
  */
 @Component({
@@ -64,16 +62,12 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
   imports: [
     AlternateRecipes,
     FormField,
-    FrNumberPipe,
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
     MatError,
-    MatExpansionPanel,
-    MatExpansionPanelHeader,
-    MatExpansionPanelTitle,
     MatFormField,
     MatIcon,
     MatInput,
@@ -81,13 +75,14 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
     MatOption,
     MatSuffix,
     ProblemBanner,
-    RateUnitPipe,
+    ResourceLimits,
   ],
   templateUrl: './objective-panel.html',
   styleUrl: './objective-panel.scss',
 })
 export class ObjectivePanel {
   protected readonly state = inject(PlannerState);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   private readonly items = computed(() => (this.state.items.hasValue() ? this.state.items.value() : []));
   protected readonly alternates = computed(() =>
@@ -133,12 +128,6 @@ export class ObjectivePanel {
     () => Object.entries(this.state.fieldErrors()).find(([field]) => field.startsWith(ALTERNATES_FIELD_PREFIX))?.[1],
   );
 
-  /** En-tête de « Mes ressources » : « Mes ressources · 2 plafonds » quand des plafonds sont saisis. */
-  protected readonly resourcesTitle = computed(() => {
-    const count = this.model().limits.filter(row => Number.isFinite(row.rate)).length;
-    return count === 0 ? 'Mes ressources' : `Mes ressources · ${count} plafond${count > 1 ? 's' : ''}`;
-  });
-
   /**
    * Section « Mes ressources » dépliée : repliée au départ, dépliée d'office à chaque réponse où le serveur refuse un
    * plafond, pour que son erreur soit visible ; l'utilisateur la replie ou la déplie librement ensuite. La source est
@@ -162,26 +151,18 @@ export class ObjectivePanel {
       return this.serverError(ITEM_FIELD, submitted => submitted?.targets[0]?.itemId === item.id);
     });
     validate(path.rate, ({ value }) => {
+      if (this.maximise()) {
+        return undefined;
+      }
       const rate = value();
-      const maximise = this.maximise();
       if (!Number.isFinite(rate)) {
-        return { kind: 'required', message: maximise ? 'Indique une proportion.' : 'Indique un débit.' };
+        return { kind: 'required', message: 'Indique un débit.' };
       }
       if (rate < MIN_RATE) {
-        return {
-          kind: 'min',
-          message: maximise
-            ? `La proportion doit être d’au moins ${MIN_RATE_TEXT}.`
-            : `Le débit doit être d’au moins ${MIN_RATE_TEXT} ${this.unit()}.`,
-        };
+        return { kind: 'min', message: `Le débit doit être d’au moins ${MIN_RATE_TEXT} ${this.unit()}.` };
       }
       if (rate > MAX_RATE) {
-        return {
-          kind: 'max',
-          message: maximise
-            ? `La proportion doit être d’au plus ${formatNumber(MAX_RATE)}.`
-            : `Le débit doit être d’au plus ${formatNumber(MAX_RATE)} ${this.unit()}.`,
-        };
+        return { kind: 'max', message: `Le débit doit être d’au plus ${formatNumber(MAX_RATE)} ${this.unit()}.` };
       }
       return this.serverError(RATE_FIELD, submitted => submitted?.targets[0]?.ratePerMinute === rate);
     });
@@ -207,6 +188,30 @@ export class ObjectivePanel {
 
   protected onSubmit(event: Event): void {
     event.preventDefault();
+    this.submitForm();
+  }
+
+  /**
+   * Change de mode (D-81) ; si un plan a déjà été demandé, recalcule depuis le formulaire, avec ce qui y a été modifié
+   * depuis. Un formulaire invalide montre ses erreurs, et le mode change sans calcul. Renvoie `true` si un calcul part.
+   */
+  changeMode(mode: PlanMode): boolean {
+    this.state.mode.set(mode);
+    if (!this.state.submitted()) {
+      return false;
+    }
+    this.submitForm();
+    return this.objective().valid();
+  }
+
+  /** Donne le focus au premier champ en erreur affiché ; `false` s'il n'y en a aucun. */
+  focusFirstInvalid(): boolean {
+    const field = this.host.nativeElement.querySelector<HTMLElement>('.mat-form-field-invalid input');
+    field?.focus();
+    return !!field;
+  }
+
+  private submitForm(): void {
     if (this.objective.limits().invalid()) {
       this.resourcesOpen.set(true);
     }
@@ -217,7 +222,7 @@ export class ObjectivePanel {
       }
       const { rate, alternatesEnabled, alternateIds, limits } = this.model();
       const request: PlanRequestDto = {
-        targets: [{ itemId: item.id, ratePerMinute: rate }],
+        targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
         resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
       };
       if (alternatesEnabled) {

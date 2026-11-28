@@ -181,58 +181,99 @@ describe('ObjectivePanel', () => {
     expect(state.displayedPlan()).toBeUndefined();
   });
 
-  describe('mode (D-76)', () => {
+  describe('mode (D-76, D-80, D-81)', () => {
     const toggle = (text: string) => loader.getHarness(MatButtonToggleHarness.with({ text }));
     const rateLabel = () => element.querySelector('.rate-field mat-label')?.textContent?.trim();
+    const clickMode = async (index: number) => {
+      element.querySelectorAll<HTMLButtonElement>('.mode-toggle button')[index].click();
+      await stable();
+    };
+    const fillItem = async (query: string, option: string) => {
+      const item = await itemInput();
+      await item.enterText(query);
+      await item.selectOption({ text: option });
+    };
 
     it('s’ouvre en débit fixe', async () => {
       expect(await (await toggle('Débit fixe')).isChecked()).toBe(true);
       expect(rateLabel()).toBe('Débit voulu');
     });
 
-    it('parle de proportion, sans unité, en mode Maximiser', async () => {
+    it('masque le débit en Maximiser et le retrouve en revenant en débit fixe', async () => {
       await fill('ordi', 'Ordinateur', '2');
       await (await toggle('Maximiser')).check();
 
       expect(state.mode()).toBe('MAXIMISE');
-      expect(rateLabel()).toBe('Proportion');
-      expect(element.querySelector('.rate-unit')).toBeNull();
+      expect(element.querySelector('.rate-field')).toBeNull();
+
+      await (await toggle('Débit fixe')).check();
       expect(await (await rateInput()).getValue()).toBe('2');
     });
 
-    it('envoie le mode Maximiser avec les proportions saisies', async () => {
+    it('envoie une proportion de 1 en Maximiser, sans demander de nombre', async () => {
       await (await toggle('Maximiser')).check();
-      await fill('ordi', 'Ordinateur', '2');
+      await fillItem('ordi', 'Ordinateur');
       await clickCalculate();
 
       const [request] = plans();
-      expect(request.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 2 }], mode: 'MAXIMISE' });
+      expect(request.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 1 }], mode: 'MAXIMISE' });
       request.flush(COMPUTER_PLAN);
     });
 
-    it('relance le calcul quand le mode change après un premier plan', async () => {
+    it('change de mode sans calculer ni signaler d’erreur tant qu’aucun plan n’a été demandé', async () => {
+      await clickMode(1);
+
+      expect(state.mode()).toBe('MAXIMISE');
+      expect(plans()).toEqual([]);
+      expect(element.querySelector('mat-error')).toBeNull();
+    });
+
+    it('recalcule depuis le formulaire, avec ses modifications, quand le mode change après un plan', async () => {
+      await fill('ordi', 'Ordinateur', '2');
+      await clickCalculate();
+      plans()[0].flush(COMPUTER_PLAN);
+      await stable();
+      await (await rateInput()).setValue('3');
+
+      await clickMode(1);
+      const [maximised] = plans();
+      expect(maximised.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 1 }], mode: 'MAXIMISE' });
+      maximised.flush(COMPUTER_PLAN);
+      await stable();
+
+      await clickMode(0);
+      const [fixed] = plans();
+      expect(fixed.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 3 }], mode: 'FIXED' });
+      fixed.flush(COMPUTER_PLAN);
+    });
+
+    it('ne recalcule pas quand on reclique sur le mode déjà choisi', async () => {
       await fill('ordi', 'Ordinateur', '2');
       await clickCalculate();
       plans()[0].flush(COMPUTER_PLAN);
       await stable();
 
-      element.querySelectorAll<HTMLButtonElement>('.mode-toggle button')[1].click();
-      await stable();
+      await clickMode(0);
 
-      const [request] = plans();
-      expect(request.request.body).toEqual({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 2 }], mode: 'MAXIMISE' });
-      request.flush(COMPUTER_PLAN);
+      expect(plans()).toEqual([]);
     });
 
-    it('explique une proportion manquante en mode Maximiser', async () => {
-      await (await toggle('Maximiser')).check();
+    it('change de mode sans calculer et montre les erreurs quand le formulaire est invalide', async () => {
+      await fill('ordi', 'Ordinateur', '2');
       await clickCalculate();
+      plans()[0].flush(COMPUTER_PLAN);
+      await stable();
+      await (await itemInput()).clear();
 
-      expect(element.textContent).toContain('Indique une proportion.');
+      await clickMode(1);
+
+      expect(state.mode()).toBe('MAXIMISE');
+      expect(plans()).toEqual([]);
+      expect(element.textContent).toContain('Choisis un item à produire.');
     });
   });
 
-  describe('Mes ressources (D-77)', () => {
+  describe('Mes ressources (D-77) dans le formulaire', () => {
     const NARROW_SPACE = String.fromCharCode(0x202f);
     const resources = () => loader.getHarness(MatExpansionPanelHarness.with({ selector: '.resources' }));
     const limitInputs = () => loader.getAllHarnesses(MatInputHarness.with({ selector: '.limit-input' }));
@@ -240,31 +281,6 @@ describe('ObjectivePanel', () => {
       await (await limitInputs())[index].setValue(value);
     };
     const header = async () => (await (await resources()).getTitle())?.replace(/\s+/g, ' ').trim();
-
-    it('est repliée par défaut, avec une ligne par ressource dans l’ordre reçu', async () => {
-      expect(await (await resources()).isExpanded()).toBe(false);
-      expect(await header()).toBe('Mes ressources');
-      const names = [...element.querySelectorAll('.limit-row .limit-name')].map(node => node.textContent?.trim());
-      expect(names).toEqual(['Minerai de cuivre', 'Pétrole brut']);
-    });
-
-    it('affiche en grisé le maximum de la carte et l’unité de chaque ressource', async () => {
-      const inputs = await limitInputs();
-
-      expect(await inputs[0].getPlaceholder()).toBe(`36${NARROW_SPACE}900`);
-      expect(await inputs[1].getPlaceholder()).toBe(`12${NARROW_SPACE}600`);
-      const units = [...element.querySelectorAll('.limit-row .limit-unit')].map(node => node.textContent?.trim());
-      expect(units).toEqual(['/min', 'm³/min']);
-    });
-
-    it('compte les plafonds saisis dans l’en-tête', async () => {
-      await (await resources()).expand();
-      await setLimit(0, '0');
-      expect(await header()).toBe('Mes ressources · 1 plafond');
-
-      await setLimit(1, '300');
-      expect(await header()).toBe('Mes ressources · 2 plafonds');
-    });
 
     it('n’envoie que les plafonds remplis', async () => {
       await (await resources()).expand();

@@ -45,19 +45,23 @@ export function pluralLabel(name: string, ratePerMinute: number, form: ItemForm)
   return form === 'SOLID' && ratePerMinute >= 2 ? `${name}(s)` : name;
 }
 
-/** Objectif du titre du plan (D-35) : « 5 Ordinateur(s) /min », « 240 m³/min Pétrole brut ». */
-export function planTitle(item: ItemDto, ratePerMinute: number): string {
-  return item.form === 'SOLID'
-    ? `${formatNumber(ratePerMinute)} ${pluralLabel(item.name, ratePerMinute, item.form)} /min`
-    : `${formatRate(ratePerMinute, item.form)} ${item.name}`;
-}
-
 const significant = new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 2 });
 
 /**
- * λ d'un plan maximisé (D-78) : « × 2,62 », deux décimales au plus ; sous 0,01, deux chiffres significatifs, pour ne
- * pas afficher « × 0 » pour un plan qui produit quelque chose.
+ * Quantité qui ne doit pas s'afficher 0 si elle ne l'est pas (D-82) : deux décimales au plus, comme
+ * {@link formatNumber} ; sous 0,01, deux chiffres significatifs (0,0034).
  */
-export function formatScale(scale: number): string {
-  return `× ${scale > 0 && scale < 0.01 ? significant.format(scale) : formatNumber(scale)}`;
+export function formatQuantity(value: number): string {
+  return value > 0 && value < 0.01 ? significant.format(value) : formatNumber(value);
+}
+
+/**
+ * Objectif du titre du plan (D-35) : « 5 Ordinateur(s) /min », « 240 m³/min Pétrole brut » ; un très petit débit
+ * garde deux chiffres significatifs (D-82). Le nom s'accorde au débit affiché : 1,996 s'écrit « 2 Ordinateur(s) ».
+ */
+export function planTitle(item: ItemDto, ratePerMinute: number): string {
+  const rate = formatQuantity(ratePerMinute);
+  return item.form === 'SOLID'
+    ? `${rate} ${pluralLabel(item.name, Math.round(ratePerMinute * 100) / 100, item.form)} /min`
+    : `${rate} ${rateUnit(item.form)} ${item.name}`;
 }
