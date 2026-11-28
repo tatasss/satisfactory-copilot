@@ -1,0 +1,94 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-small);
+  cursor: default;
+}
+
+:host(.raw) {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+// Après .raw : une ressource brute demandée comme objectif prend la couleur de l'objectif.
+:host(.objective) {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+:host(.byProduct) {
+  border: 1px dashed var(--mat-sys-tertiary);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+.title,
+.line,
+.text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--mat-sys-corner-full);
+  font: var(--mat-sys-label-small);
+}
+
+.rate {
+  font-family: var(--app-font-mono);
+}
+
+// Connecteurs invisibles mais dimensionnés (diagnostic FF1010 de Foblex), au milieu des bords d'entrée et de sortie.
+.connector {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+}
+
+:host(.horizontal) .connector {
+  top: calc(50% - 4px);
+
+  &.in {
+    left: -4px;
+  }
+
+  &.out {
+    right: -4px;
+  }
+}
+
+:host(.vertical) .connector {
+  left: calc(50% - 4px);
+
+  &.in {
+    top: -4px;
+  }
+
+  &.out {
+    bottom: -4px;
+  }
+}

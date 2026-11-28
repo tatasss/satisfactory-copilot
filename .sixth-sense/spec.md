@@ -1,206 +1,154 @@
-# Spec — Étape 5 : client Angular `copilot-web` (D-28 à D-37)
+# Spec — Étape 6 : vue Graphe du plan dans `copilot-web` (D-38 à D-48)
 
 - Statut : **validée le 2026-11-27** (points à confirmer : tous acceptés)
-- Une PR : `feat/web-front`, depuis `master` @ `ee80ec3` (PR #11 mergée).
-- Spec précédente : `.sixth-sense/specs/etape-4-app-rest.md`
+- Une PR : `feat/plan-graph`, depuis `master` @ `9bd70cc` (PR #12 mergée).
+- Spec précédente : `.sixth-sense/specs/etape-5-web-front.md`
 - Sources :
-  - `CONTEXT.md` et `docs/decisions.md`, section « Client Angular » : D-28 à D-37, issues du roundtable du 2026-11-27 ;
-  - la maquette, déplacée par cette PR de la racine vers `docs/design/maquette-v1.pdf` ;
-  - les bonnes pratiques Angular du MCP `angular-cli` (`get_best_practices`) et le skill `angular-developer` ;
-  - les versions relevées sur npm le 2026-11-27 : `@angular/core` et `@angular/material` **22.3.0**, `@hey-api/openapi-ts` **0.99.0**.
+  - `CONTEXT.md` et `docs/decisions.md`, section « Vue Graphe du plan » : D-38 à D-48, issues du roundtable du 2026-11-27 ;
+  - la maquette `docs/design/maquette-v1.pdf`, page 1 ;
+  - le contrat `copilot-app/openapi.json` (`PlanResponse`, D-19 à D-21) ;
+  - les versions relevées sur npm le 2026-11-27 : `@foblex/flow` **19.4.0**, `@dagrejs/dagre` **3.1.4**, `ngx-vflow` **2.7.0** (repli).
 
 ## Objectif
 
-Le premier écran du front, l'écran principal de la maquette, branché sur l'API de `copilot-app` : choisir un item, un débit et des alternatives, calculer le plan, lire les 4 cartes, l'alerte de sous-produit et le tableau. Le front ne fait **aucun calcul métier** : il affiche et formate ce que renvoie l'API (D-19).
-
-`copilot-web/` est un dossier à la racine du repo, **pas un module Maven**.
+Remplacer l'emplacement « Vue graphe à venir » par le graphe du plan de la maquette : nœuds placés automatiquement en couches, bascule horizontal / vertical, zoom (boutons, Ctrl + molette, pincement), déplacement par glisser du fond, ajustement automatique, mini-carte pour les gros plans, sous-produits en pointillés orange. Le graphe est en **lecture seule** et ne fait **aucun calcul métier** : il montre les nœuds et les liens de `POST /api/plans` (D-19).
 
 ## Hors périmètre
 
-- La vue graphe : le bouton Graphe affiche un emplacement vide « Vue graphe à venir ».
-- « Ressources limitées » : la ligne est affichée, désactivée, avec un badge « Bientôt ».
-- Authentification, déploiement, SSR, tests e2e, Prettier (D-37).
-- Le bouton « ? » de la barre du haut (D-35).
-- Les recherches du MAM (point ouvert, v2) : les items concernés répondent 422 `UNREACHABLE`, que le front affiche comme tel (D-36).
+- Modifier le contrat de l'API : le front se contente de `PlanResponse` tel quel.
+- Déplacer les nœuds à la main, créer ou supprimer des liens, sélectionner un nœud, export en image.
+- Mise en page ELK, routage orthogonal fin des liens (D-38).
+- Survol ou focus d'un nœud avec détail (entrées, sorties, puissance) : le Tableau reste la vue détaillée (D-45).
+- Plusieurs objectifs dans une même requête (l'API le permet, le formulaire non) : la mise en page les gère (D-39), mais rien n'est ajouté au formulaire.
 
-## Versions
+## Dépendances
 
-| Outil | Version | Remarque |
-|-------|---------|----------|
-| Angular, CLI, Material, CDK | 22.3.x | dernière stable, `ng new` sans version imposée |
-| `@hey-api/openapi-ts` | **0.99.0, épinglée sans `^`** | 0.x : une mineure peut casser l'API (D-29) |
-| `angular-eslint` | celle que pose `ng add` | |
-| Node | 24 (local : 24.22.1, CI : `24`) | npm 11 |
+| Paquet | Version | Rôle |
+|--------|---------|------|
+| `@foblex/flow` | 19.4.x | rendu, zoom, déplacement, ajustement, mini-carte (D-38) |
+| `@foblex/platform`, `@foblex/mediator`, `@foblex/2d`, `@foblex/utils` | versions demandées par le README de 19.4 | paquets compagnons de `@foblex/flow` |
+| `@dagrejs/dagre` | 3.1.x | mise en page en couches (D-46) |
 
-## Tranche W0 — Contrat OpenAPI dans `copilot-app` (D-28)
+- Installation à la main (`npm install`), **sans `ng add`** : pas de thème par défaut de Foblex dans `angular.json` (D-33 : jetons `--mat-sys-*` seulement). Seuls les styles structurels indispensables de Foblex sont importés, dans le `.scss` du composant du graphe.
+- Ces paquets ne sont importés que sous `planner/` : ils restent dans le bundle lazy (D-31). Le build ne doit pas dépasser les budgets d'`angular.json` ; si c'est le cas, on relève le budget du bundle initial seulement s'il est touché, ce qui serait un bug.
+- `@foblex/flow-dagre-layout` n'est **pas** installé (D-46).
 
-- Un test JUnit `OpenApiContractTest` de `copilot-app` démarre l'application sur la fixture (comme `CopilotApplicationTest`), lit `/v3/api-docs` et le compare à **`copilot-app/openapi.json`** (commité).
-  - JSON **normalisé** avant comparaison et écriture : clés d'objet triées, indentation de 2 espaces, fin de ligne `\n`. Le fichier ne bouge donc pas d'une exécution à l'autre.
-  - Écart → le test échoue avec un message en français qui donne la commande pour régénérer : `./mvnw -q -pl copilot-app test -Dtest=OpenApiContractTest -Dopenapi.write=true`.
-  - Avec `-Dopenapi.write=true`, le test écrit le fichier et passe.
-- Le serveur décrit dans le contrat (`servers`) ne doit pas dépendre du port aléatoire du test : le test le retire ou le fixe avant comparaison.
-- La maquette est déplacée vers `docs/design/maquette-v1.pdf` ; les références de `docs/decisions.md` et des specs archivées sont mises à jour.
+## Tranche G0 — Spike Foblex (garde-fou de D-38), à faire en premier
 
-**Critères** : `./mvnw -q verify` passe ; modifier un `@Schema` d'un DTO sans régénérer fait échouer `OpenApiContractTest`.
+Un composant `plan-graph` minimal, branché à la place de `graph-placeholder`, avec 3 nœuds et 2 liens en dur, vérifie sur Angular 22 zoneless, dans le navigateur :
 
-## Tranche W1 — Squelette, outillage, garde-fous
+1. le rendu de nœuds HTML (composants Angular) aux positions qu'on leur donne, sans `zone.js` ni erreur de console ;
+2. **la molette seule laisse défiler la page**, Ctrl + molette zoome autour du pointeur, le pincement zoome ; bornes de zoom 0,2 et 2 ;
+3. glisser le fond déplace le graphe ; **les nœuds ne se déplacent pas** et aucun lien ne peut être créé ;
+4. l'ajustement à l'écran, appelé par le code au premier affichage (après le rendu), et lecture de l'échelle obtenue (D-43) ;
+5. la mini-carte `f-minimap` ;
+6. un libellé HTML au milieu d'un lien, et un lien en pointillés stylé par CSS ;
+7. les liens suivent-ils les points de passage de dagre ou Foblex trace-t-il ses propres chemins entre les connecteurs (voir G1, points de passage).
 
-### Création
+Les sélecteurs et API de Foblex sont vérifiés dans `node_modules/@foblex/flow/AI.md` (guide fourni avec la version installée), pas devinés.
 
-- `ng new copilot-web` dans le dossier existant (qui contient déjà `CLAUDE.md`) : SCSS, routage, sans SSR, sans git, préfixe `app`. Zoneless et Vitest sont les défauts de la CLI 22.
-- `ng add @angular/material` : thème prêt à l'emploi **`cyan-orange`** (D-33), typographie Material, animations.
-- Polices : `Roboto` et `Roboto Mono` (Google Fonts), icônes **Material Symbols Outlined**.
-- `ng add angular-eslint`.
-- TypeScript `strict` et `strictTemplates`.
+**Résultat** consigné dans la PR, point par point. **Si un point bloquant échoue** (1 à 4), le spike est refait avec **ngx-vflow** 2.7 ; si ngx-vflow passe, on garde ngx-vflow, je mets à jour D-38 et je te préviens avant d'aller plus loin. La fonction de mise en page de G1 ne dépend d'aucune des deux bibliothèques. Un échec sur 5 à 7 n'est pas bloquant : il est contourné (par exemple, liens sans points de passage) et signalé.
 
-### Client généré (D-29)
+## Tranche G1 — Mise en page : fonction pure (D-39 à D-41, D-43, D-44, D-46)
 
-- `openapi-ts.config.ts` : `input: '../copilot-app/openapi.json'`, `output: 'src/app/api/generated'`, plugins `@hey-api/client-angular` et `@angular/common` (`httpRequests: true`, `httpResources: true`).
-- Scripts npm : `gen:api` ; `prebuild`, `pretest`, `prestart` et `prelint` lancent `gen:api`.
-- `src/app/api/generated/` est dans `.gitignore` et exclu du lint.
-- URL de base du client : **relative** (`''`). En dev, `proxy.conf.json` redirige `/api` vers `http://localhost:8080`, branché sur `ng serve` dans `angular.json`.
-
-### Garde-fous (à faire en premier, avant tout composant)
-
-1. **D-29** : le code généré compile avec Angular 22.3 (`ng build`), et un `httpResource` généré sur `GET /api/items` fonctionne dans un test avec `provideHttpClientTesting`. Sinon : repli sur `openapi-typescript` (types seuls) et un service fin écrit à la main ; je te préviens avant de continuer.
-2. **D-32** : `[formField]` des Signal Forms se lie à `mat-slide-toggle` et `mat-chip-listbox` (ou `mat-chip-option`). Sinon : ces deux contrôles sont pilotés par un signal et `(change)`, le reste du formulaire reste en Signal Forms.
-3. Le mécanisme d'**erreurs serveur** des Signal Forms (via `submit`) permet d'attacher une erreur de 400 à un champ. Sinon : `PlannerState` expose les erreurs par champ et le panneau les affiche sous le champ.
-
-Chaque garde-fou fait l'objet d'un commit séparé ; son résultat est consigné dans la PR.
-
-### CI (D-37)
-
-- `.github/workflows/web.yml` : déclenché sur `push` et `pull_request` vers `master` avec `paths: ['copilot-web/**', 'copilot-app/openapi.json', '.github/workflows/web.yml']`. `working-directory: copilot-web`, Node 24 avec cache npm (`cache-dependency-path: copilot-web/package-lock.json`). Étapes : `npm ci`, `npm run lint`, `npm test -- --watch=false`, `npm run build`.
-- `.github/workflows/maven.yml` : `paths-ignore: ['copilot-web/**']` sur `push` et `pull_request`.
-- Aucun des deux workflows n'est un check obligatoire (noté dans `copilot-web/CLAUDE.md`).
-
-### `copilot-web/CLAUDE.md`
-
-Mise à jour du socle existant (court) :
-- retirer « `OnPush` sur chaque composant » (défaut en v22, ne pas l'écrire) ; `@Service` au lieu de `@Injectable({providedIn: 'root'})` ; Signal Forms au lieu de « formulaires typés » ;
-- **un dossier par composant, trois fichiers `.ts` / `.html` / `.scss`**, jamais de template ni de style inline (choix du projet, contre le guide) ;
-- organisation des dossiers (D-31) et nommage sans suffixe `.component` ;
-- client généré : ne jamais l'éditer ni écrire un type d'API à la main ; régénérer avec `npm run gen:api` ; un changement de contrat se fait côté `copilot-app` (D-28) ;
-- couleurs : seulement les jetons `--mat-sys-*` (D-33) ;
-- commandes (`npm start`, `npm test`, `npm run lint`, `npm run build`) et le back-end à lancer pour le dev ;
-- l'avertissement sur les checks obligatoires (D-37).
-
-**Critères** : `npm ci && npm run lint && npm test -- --watch=false && npm run build` passe dans `copilot-web/` ; `npm start` sert une page vide stylée en sombre, `/api/items` passe par le proxy.
-
-## Tranche W2 — Accès à l'API et état (D-30, D-36)
-
-### Arborescence (D-31)
+### Arborescence (D-31, D-48)
 
 ```
-copilot-web/src/app/
-  app.ts|html|scss, app.config.ts, app.routes.ts   ← route '' → planner (lazy)
-  api/
-    generated/            ← non commité
-    api.config.ts         ← configuration du client généré (URL de base)
-    problem.ts            ← lecture d'un ProblemDetail depuis une HttpErrorResponse
-  shell/top-bar/
-  planner/
-    planner-page/
-    planner-state.ts
-    objective/objective-panel/, objective/alternate-recipes/
-    results/summary-cards/, results/byproduct-alerts/, results/plan-view/,
-    results/plan-table/, results/graph-placeholder/, results/plan-problem/
-  shared/
-    format/               ← fonctions et pipes purs de formatage
-    problem-banner/
+planner/results/plan-graph/
+  plan-layout.ts           fonction pure PlanResponse + orientation → PlanGraph
+  plan-layout.spec.ts
+  plan-graph/              composant Foblex (G2)
+  graph-node/              un nœud, @switch sur le type (G2)
+  graph-toolbar/           barre flottante (G2)
+  graph-legend/            légende (G2)
 ```
 
-### `problem.ts`
+`graph-placeholder/` est supprimé.
 
-Transforme une erreur HTTP en union typée, **avec les types générés** (aucun type d'API écrit à la main) :
-- `invalid-request` (400, `errors[]`) ; `unknown-reference` (400) ; `infeasible` (422, extensions `InfeasibleDto`) ; `unavailable` (500, erreur réseau, statut 0, corps illisible).
-- Le `detail` est affiché tel quel (déjà en français) ; pour `unavailable`, le texte est fixe : « Le serveur ne répond pas. »
+### Modèle produit (types locaux au graphe, dérivés des types générés)
 
-### `PlannerState` (`@Service`, D-30)
+- `Orientation = 'horizontal' | 'vertical'`.
+- `PlanGraph = { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number }`.
+- `GraphNode`, union discriminée par `kind` :
+  - `step` : `id`, `machineName`, `machineCount` (`machines.exact`), `recipeName`, `alternate`, `mainOutput` (`outputs[0]` : item et débit), `objective: boolean` ;
+  - `raw` : `id`, `item`, `ratePerMinute` ;
+  - `byProduct` : `id`, `item`, `ratePerMinute`, `sinkPointsPerMinute` ;
+  - et pour tous : `x`, `y` (coin haut gauche), `width`, `height`.
+- `GraphEdge` : `id` (stable, construit sur `from`, `to` et `item`), `from`, `to`, `label` (texte déjà formaté), `byProduct: boolean`, `points` (points de passage de dagre).
 
-- Lectures du catalogue par les `httpResource` générés : `items` et `alternateRecipes`, chargés au démarrage.
-- `submitted: Signal<PlanRequest | undefined>` : la dernière requête soumise ; `undefined` avant le premier calcul et après `reset()`.
-- `plan` : ressource dérivée de `submitted` (rien n'est envoyé tant qu'il vaut `undefined`). Un nouveau `calculate()` annule la requête en cours.
-- `calculate(request)`, `reset()`, `retry()`.
-- `computed` exposés : `displayedPlan` (la réponse 200, ou le `partialPlan` d'un 422), `scale` (λ du 422, sinon 1), `problem` (union de `problem.ts`), `isCalculating`, `planItemIds` (items des entrées et sorties des `steps`, pour D-34), `itemsCount`, `alternatesCount`.
-- Pendant un calcul, `displayedPlan` garde le plan précédent (affiché atténué par les résultats, D-36).
+### Règles
 
-### Formatage (`shared/format/`)
+1. **Nœuds** : un par élément de `steps`, `rawResources` et `byProducts`, avec son `id` du contrat. **Aucun nœud pour `targets`** (D-39).
+2. **Liens** : un par élément de `edges`, **sauf ceux dont `to` est un nœud `target:`** (D-39). Un lien dont `from` ou `to` ne correspond à aucun nœud est ignoré (le contrat garantit que ça n'arrive pas ; aucune exception levée dans le rendu).
+3. **Objectif** (D-39) : une étape est `objective` si un lien d'`edges` part d'elle vers un nœud `target:`.
+4. **Libellé d'un lien** (D-41) : `EdgeDto.item` est un identifiant seul ; le nom et la forme de l'item viennent d'un index construit sur les items dénormalisés de la réponse (`steps[].inputs/outputs`, `rawResources`, `byProducts`, `targets`). Le débit est formaté par `formatRate` (`shared/format/`, unité selon la forme). Le nom de l'item précède le débit (« Câble · 40 /min ») **seulement** s'il diffère du produit principal du nœud de départ (`outputs[0]` d'une étape, item d'une ressource brute) ; un lien vers un nœud `surplus:` ne porte que le débit, et `byProduct = true`.
+5. **Tailles fixes** par type de nœud, constantes nommées exportées, et reprises en variables CSS par `graph-node` pour qu'il n'y ait qu'une source : étape et ressource brute **200 × 72 px**, sous-produit **200 × 92 px** (une ligne de plus, D-40). Taille d'un libellé de lien : largeur estimée sur le nombre de caractères (police mono), hauteur 20 px.
+6. **dagre** : `Graph({ multigraph: true })` (deux liens entre les mêmes nœuds, un par item, sont possibles), `rankdir` `LR` en horizontal, `TB` en vertical, `nodesep` 32, `ranksep` 80, `edgesep` 16, libellés au centre (`labelpos: 'c'`). Les cycles (boucles de recyclage, eau) sont cassés par dagre lui-même. dagre donne des centres : conversion en coin haut gauche. `width` / `height` du graphe : ceux renvoyés par dagre.
+7. **Mini-carte** (D-43) : `showMinimap(fitScale: number): boolean`, vraie si `fitScale < MINIMAP_SCALE_THRESHOLD` (0,6).
+8. Fonction **déterministe** (même entrée, même sortie) et sans DOM.
 
-Fonctions pures et pipes purs, locale `fr-FR` enregistrée au démarrage :
-- `formatNumber` : au plus 2 décimales, sans zéros inutiles (`2,67`, `120`, `0,5`) ;
-- `formatRate(rate, form)` : `120 /min` (SOLID), `240 m³/min` (LIQUID, GAS) ;
-- `formatPower({min, max})` : `≈ 438 MW` si min = max, sinon `400 – 520 MW` ;
-- `formatPercent` : `88,9 %` ;
-- `pluralLabel(name, rate, form)` : `Ordinateur(s)` pour un SOLID de débit ≥ 2, nom inchangé sinon (D-35).
+**Critères** (`plan-layout.spec.ts`, sur la réponse d'exemple de 5 Ordinateurs déjà utilisée par les tests de `results`, complétée au besoin) : nœuds attendus, sans `target:` ; lien vers la cible retiré ; étape de l'objectif marquée ; libellé avec ou sans nom d'item ; m³/min pour un fluide ; lien vers un sous-produit en pointillés et sans nom ; deux liens entre deux mêmes nœuds conservés ; un cycle ne fait pas échouer la mise en page ; en horizontal, la ressource brute est à gauche de l'étape objectif, en vertical au-dessus ; aucun chevauchement de nœuds ; règle de la mini-carte autour de 0,6.
 
-**Critères** : tests Vitest de `problem.ts` (un cas par type, plus le statut 0 et un corps non JSON), de `PlannerState` avec `provideHttpClientTesting` (aucune requête avant `calculate` ; plan 200 ; 422 partiel → `displayedPlan` = `partialPlan` et `scale` ; 422 λ = 0 → pas de plan ; nouveau calcul qui annule le précédent ; `reset` ; `retry`) et du formatage (arrondis, unités, intervalle, pluriel).
+## Tranche G2 — Composants (D-40, D-42, D-44, D-48)
 
-## Tranche W3 — Barre du haut et panneau Objectif (D-32, D-34, D-35)
+### `plan-view` (existant)
 
-### Barre du haut
+- `@case ('graph')` affiche `app-plan-graph` avec `[plan]` et `[orientation]`.
+- **Graphe devient la vue par défaut** (la maquette montre Graphe coché ; Tableau l'était seulement parce que le graphe manquait).
+- L'orientation est un `signal<Orientation>('horizontal')` de `plan-view` (D-42) : il survit au passage par le Tableau et à un nouveau plan, pas au rechargement de la page.
 
-Icône Material Symbols `factory` en primaire, « Satisfactory Copilot », sous-titre « Planificateur d'usine ». À droite, un badge « Données du jeu · N items » (`items`) ; pendant le chargement « Données du jeu… » ; en erreur, badge en couleur d'erreur « Données du jeu indisponibles ».
+### `plan-graph`
 
-### Panneau Objectif
+- Entrées `plan` et `orientation` (`model()` pour que la barre la change) ; `computed` du `PlanGraph` (G1).
+- Rendu Foblex : un `graph-node` par nœud aux positions calculées, un lien par `GraphEdge` (avec son libellé au milieu), barre et mini-carte par-dessus. Connecteurs à droite / gauche en horizontal, en bas / en haut en vertical.
+- Hauteur de la zone : celle de la maquette sur grand écran (environ 480 px), 360 px sous 600 px ; jamais de défilement horizontal de la page.
+- Nœuds non déplaçables, aucune création de lien.
 
-Modèle Signal Forms : `{ item: Item | null, rate: number | null, alternatesEnabled: boolean, alternateIds: string[] }`. Défauts : `null`, `null`, `false`, `[]`.
+### `graph-node`
 
-- **Item à produire** : `mat-autocomplete` sur `items`, filtre côté client insensible à la casse et aux accents, sur le nom ; l'option affiche le nom. Requis.
-- **Débit voulu** : `matInput` numérique, suffixe `/min` ou `m³/min` selon la forme de l'item choisi (`/min` sans item). Requis, dans [10⁻⁶, 10⁹] (D-17), messages en français.
-- **Recettes alternatives** (D-34) : titre, sous-titre « N débloquables via les disques durs » (`alternatesCount`), `mat-slide-toggle`.
-  - Chips proposées : les alternatives dont `outputs[0].item.id` est l'item choisi ou appartient à `planItemIds` ; plus celles déjà cochées. Triées par nom.
-  - Un champ « Ajouter une alternative » (`mat-autocomplete` sur toutes les alternatives non proposées) ajoute la recette choisie aux chips, cochée.
-  - Switch désactivé : chips et champ visibles mais désactivés, la sélection est gardée.
-- **Ressources limitées** : ligne désactivée avec un badge « Bientôt ».
-- **Réinitialiser** (bouton texte) : formulaire aux défauts et `state.reset()`.
-- **Calculer le plan** (bouton plein, icône `arrow_forward`) : si le formulaire est invalide, marque les champs touchés et n'envoie rien ; sinon `state.calculate({targets: [{itemId, ratePerMinute}], alternateRecipeIds})`, avec `alternateRecipeIds` = la sélection si le switch est activé, sinon absent. Pendant le calcul, libellé « Calcul… », jamais désactivé (D-36).
-- **Erreurs 400 `invalid-request`** : `targets[0].itemId` → Item, `targets[0].ratePerMinute` → Débit, `alternateRecipeIds…` → sous les chips ; un champ non reconnu va dans le bandeau d'erreur.
-- **Catalogue indisponible** : bandeau d'erreur « Réessayer » en tête du panneau (D-36).
+`@switch` sur `kind`, trois fichiers séparés, jetons `--mat-sys-*` seulement, nombres en `var(--app-font-mono)`, texte trop long coupé par « … » (avec le texte complet en `title`) :
 
-**Critères** : tests de composants avec les harnesses Material : filtrage de l'autocomplétion (accents) ; suffixe d'unité selon la forme ; validation (requis, bornes) sans requête envoyée ; requête envoyée avec et sans alternatives selon le switch ; chips proposées avant et après un plan ; ajout d'une alternative par le champ ; Réinitialiser ; erreur de champ d'un 400 affichée sous le bon champ ; badge de la barre du haut dans ses trois états.
+| Type | Lignes | Couleurs |
+|------|--------|----------|
+| étape | « Constructeur ×2,67 » (`formatNumber`) ; recette + badge « alt » ; débit de `outputs[0]` | `surface-container-high`, bordure `outline-variant` |
+| étape objectif | idem | `primary-container` / `on-primary-container`, bordure `primary` (D-39) |
+| ressource brute | item ; « Ressource brute » ; débit | `secondary-container` / `on-secondary-container` |
+| sous-produit | « Sous-produit → AWESOME Sink » ; item ; débit ; « N points/min » | `tertiary-container` / `on-tertiary-container`, bordure en pointillés `tertiary` (D-40) |
 
-## Tranche W4 — Résultats (D-35, D-36)
+Les liens normaux sont en `outline`, les liens vers un sous-produit en pointillés `tertiary`, avec une flèche à l'arrivée.
 
-### Mise en page (`planner-page`)
+### `graph-toolbar` (D-42)
 
-- Large (≥ 960 px) : colonne gauche de 280 px (panneau Objectif, puis alertes de sous-produit), colonne droite (cartes, puis plan).
-- Étroit (< 960 px) : une seule colonne, **le panneau Objectif au-dessus des résultats**, alertes sous les cartes ; cartes en 2 × 2, en 1 colonne sous 600 px ; le tableau défile horizontalement dans son conteneur, jamais la page.
-- CSS Grid et media queries dans les `.scss`, sans `BreakpointObserver`.
+Barre flottante en haut à droite de la zone : `mat-icon-button` − / + / « Ajuster » (icônes `zoom_out`, `zoom_in`, `fit_screen`, `aria-label` et `matTooltip` en français), séparateur, `mat-button-toggle-group` « Orientation » avec deux icônes (horizontal / vertical, `aria-label`). Sorties : `zoomIn`, `zoomOut`, `fit` ; orientation en `model()`.
 
-### Avant le premier calcul
+### `graph-legend`
 
-Zone des résultats : un état vide « Choisis un item et un débit, puis calcule le plan. » ; ni cartes ni tableau.
+Sous la zone, comme la maquette : Ressource brute, Machine (nombre à pleine horloge), Objectif, Sous-produit → AWESOME Sink, avec les pastilles aux couleurs des nœuds.
 
-### Cartes, alertes, plan
+**Critères** (TestBed, harnesses Material) : Graphe affiché par défaut ; bascule vers le Tableau puis retour ; un nœud de chaque type avec son texte (×2,67, badge alt, points/min) et sa classe (objectif, sous-produit) ; la barre émet zoom avant, zoom arrière et ajuster ; changer l'orientation met à jour le `model` et survit au passage par le Tableau ; légende complète. Les positions réelles ne sont pas testées dans jsdom (G1 les couvre).
 
-- Cartes, alertes et tableau exactement comme D-35.
-- Titre : « Plan de production · 5 Ordinateur(s) /min », construit sur la requête **soumise**, pas sur le formulaire en cours.
-- Bascule `mat-button-toggle-group` Graphe / Tableau, **Tableau par défaut** (le graphe n'est pas fonctionnel) ; Graphe → `graph-placeholder`, « Vue graphe à venir ».
-- Tableau : `mat-table`, colonnes Machine, Recette (badge « alt » si `recipe.alternate`), Nombre, Horloge, Production, Puissance ; nombres alignés à droite en `Roboto Mono` ; ligne Total.
+## Tranche G3 — Interactions, cadrage, accessibilité (D-43, D-45, D-47)
 
-### Chargement et erreurs (D-36)
+- **Molette et pincement** (D-45) : comme validé par G0 ; zoom entre 0,2 et 2.
+- **Clavier** : la zone du graphe a `tabindex="0"` et un focus visible ; flèches = déplacement de 40 px, `+` / `=` et `−` = zoom, `0` = ajuster ; les touches n'agissent que si la zone a le focus et ne font pas défiler la page.
+- **`aria-label` de la zone** : « Graphe du plan, N étape(s). Le détail est dans la vue Tableau. » (N = `steps.length`) ; la mini-carte est `aria-hidden="true"` ; la barre est atteignable au clavier.
+- **Ajustement** (D-47) : après le rendu du premier affichage, à chaque nouveau `plan` (même référence relancée comprise), à chaque bascule d'orientation et au clic sur Ajuster. Chaque ajustement relit l'échelle obtenue et réévalue `showMinimap` (D-43). Le retour depuis le Tableau recrée le composant, donc repart d'un ajustement.
+- **Calcul en cours** (D-36, D-47) : le graphe reste affiché, atténué par `plan-view` comme aujourd'hui, sans changer de cadrage.
+- **Plan partiel** (422) : affiché comme un plan (D-36), rien de spécifique.
 
-- Calcul en cours : `mat-progress-bar` indéterminée en haut du panneau du plan, résultats précédents atténués (`opacity`) et `aria-busy`.
-- `plan-problem` : bandeau selon `problem` — `unknown-reference` (detail) ; `infeasible` `UNREACHABLE` (detail, objectifs inatteignables, sources manquantes) ; `infeasible` λ = 0 (detail, goulots : « Plafond d'extraction atteint : X », « X ne peut pas rester en surplus ») ; `infeasible` avec `partialPlan` (bandeau tertiaire « Objectif inatteignable : ce plan produit 63 % du débit demandé », detail, goulots, **puis le plan partiel affiché normalement**) ; `unavailable` (« Le serveur ne répond pas. » et « Réessayer » → `state.retry()`).
-- Bandeaux en `role="alert"`.
-
-### Accessibilité
-
-Libellés explicites sur chaque contrôle, navigation au clavier, focus visible, contrastes AA du thème, en-têtes de colonnes du tableau, `aria-live` sur les bandeaux.
-
-**Critères** : tests de composants : cartes sur une réponse d'exemple (valeurs et formats de D-35, intervalle de puissance) ; aucune alerte sans sous-produit, une par sous-produit sinon ; tableau dans l'ordre des `steps`, badge alt, total ; bascule Graphe/Tableau ; état vide ; chaque bandeau de `plan-problem` ; plan partiel affiché sous son bandeau ; barre de progression et plan atténué pendant un calcul.
+**Critères** : tests de composants : les touches au focus appellent zoom, déplacement et ajustement (l'API Foblex étant enveloppée dans une petite façade du composant, que le test observe) ; un nouveau `plan` et une bascule d'orientation déclenchent un ajustement ; `aria-label` avec le nombre d'étapes ; mini-carte présente ou absente selon l'échelle fournie par la façade.
 
 ## Fin de la fonctionnalité
 
-1. `./mvnw -q verify` et, dans `copilot-web/`, lint, tests et build passent.
-2. Vérification manuelle dans le navigateur avec le back-end lancé sur les vraies données (`SATISFACTORY_DOCS_DIR`) : un plan de 5 Ordinateurs, un objectif MAM (422 `UNREACHABLE`), un objectif plafonné (422 partiel), back-end arrêté, écran étroit. Captures dans la PR.
+1. Dans `copilot-web/` : lint, tests et build passent (en silencieux, erreurs seules). `./mvnw -q verify` n'est pas concerné (aucun fichier Java touché).
+2. Vérification manuelle dans le navigateur, back-end sur les vraies données (`SATISFACTORY_DOCS_DIR`) : 5 Ordinateurs (comparé à la maquette), un plan avec alternative (badge alt), un plan avec sous-produit, un gros plan (100 000 Ordinateurs/min : mini-carte, lisibilité), un plan avec boucle (eau ou recyclage), les deux orientations, Ctrl + molette et molette seule, clavier, écran étroit. Captures dans la PR.
 3. Dylan Dog **une seule fois**, sur toute la PR, puis code review et traitement des retours.
-4. PR `feat/web-front` : résumé de la spec, choix faits (D-28 à D-37 et résultats des garde-fous de W1), résultat de la review. Points ouverts nouveaux reportés dans `CONTEXT.md`.
+4. `copilot-web/CLAUDE.md` : une section « Vue Graphe » (Foblex sans thème par défaut, mise en page maison, tailles de nœud partagées avec le SCSS).
+5. PR `feat/plan-graph` : résumé de la spec, choix faits (D-38 à D-48, résultat du spike G0), résultat de la review. Les limites acceptées vont dans les points ouverts de `CONTEXT.md`.
 
 ## Points confirmés à la validation (2026-11-27)
 
-- **Tableau par défaut** sur la bascule (la maquette montre Graphe coché, mais le graphe est hors périmètre).
-- **Défauts du formulaire** : aucun item et débit vide (la maquette montre « Ordinateur, 5 », qui sont des valeurs d'exemple).
-- **Point de rupture** du responsive à 960 px.
-- **Une seule PR** pour W0 à W4 (W0 touche `copilot-app`), plutôt qu'une PR séparée pour le contrat.
+- **Graphe par défaut** sur la bascule Graphe / Tableau (maquette), au lieu du Tableau.
+- **Tailles fixes** des nœuds : 200 × 72 px (200 × 92 pour un sous-produit), texte coupé par « … ».
+- **Hauteur de la zone** du graphe : environ 480 px, 360 px sous 600 px de large.
+- **Repli ngx-vflow** décidé par moi si le spike échoue, avec un message avant de continuer, plutôt qu'un arrêt pour te demander.

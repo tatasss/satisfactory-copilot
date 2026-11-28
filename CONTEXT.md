@@ -74,6 +74,17 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-35 | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
 | D-36 | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |
 | D-37 | CI front séparée (déclenchée aussi par le contrat), `maven.yml` ignore le front, aucun check obligatoire ; Vitest + harnesses Material, pas d'e2e. |
+| D-38 | Vue Graphe avec Foblex Flow (`@foblex/flow`) et une mise en page dagre (révisée par D-46) ; ngx-vflow, Cytoscape.js et ELK écartés. |
+| D-39 | Objectif : pas de nœud `target:` dans le graphe ; l'étape qui l'alimente est surlignée « Objectif » (couleur primaire). |
+| D-40 | Sous-produit : nœud et lien en pointillés orange (`tertiary`), titre « Sous-produit → AWESOME Sink », item, débit et points/min. |
+| D-41 | Libellé de lien : le débit, précédé de l'item quand ce n'est pas le produit principal du nœud de départ ; place réservée par dagre. |
+| D-42 | Barre flottante en haut à droite du graphe : − / + / Ajuster et bascule horizontal / vertical (défaut horizontal, gardée pour la session, ajustement après bascule). |
+| D-43 | Mini-carte en bas à droite, affichée quand l'ajustement à l'écran descend sous l'échelle 0,6 ; décidée à chaque ajustement, pas à chaque zoom. |
+| D-44 | Nœud d'étape : « Machine ×exact », nom de la recette + badge « alt », débit de `outputs[0]` ; nœud de ressource brute comme la maquette. |
+| D-45 | Molette seule = défilement de la page ; Ctrl + molette et pincement = zoom (0,2 à 2) ; glisser du fond ; clavier sur la zone (flèches, +, −, 0) ; le Tableau est l'équivalent accessible. |
+| D-46 | Mise en page par une fonction pure maison `PlanResponse` + orientation → graphe positionné, avec `@dagrejs/dagre` et des tailles de nœud fixes ; `@foblex/flow-dagre-layout` écarté. |
+| D-47 | Cadrage : graphe atténué inchangé pendant un calcul ; mise en page et ajustement à chaque nouveau plan et à chaque retour depuis le Tableau. |
+| D-48 | Livraison : branche `feat/plan-graph`, dossier `planner/results/plan-graph/`, spike Foblex en tâche 1 avec repli ngx-vflow, légende mise à jour. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -88,6 +99,12 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Liste de chips longue** : après un plan, D-34 propose les alternatives de tous ses items (19 pour 100 000 Ordinateurs/min), ce qui repousse l'alerte de sous-produit loin sous le panneau Objectif. Piste : replier la liste au-delà de quelques chips.
   - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
   - **Polices chargées depuis Google Fonts** : hors ligne, les icônes Material Symbols s'affichent en texte (« arrow_forward ») et Roboto Mono manque. Piste : les paquets npm `@fontsource/*` et `material-symbols`.
+- **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
+  - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : passer à Foblex les points de passage déjà calculés par dagre (`<f-connection-waypoints [visibility]="false">`, suivi par les liens `segment`), ou ELK.
+  - **Pas de réajustement au redimensionnement de la fenêtre** (D-43, D-47) : après un passage en écran étroit, le bouton « Ajuster » recadre.
+  - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
+  - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
+  - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
   - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
   - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.

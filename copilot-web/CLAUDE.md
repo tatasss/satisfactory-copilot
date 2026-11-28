@@ -43,6 +43,13 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 - Thème prêt à l'emploi `@angular/material/prebuilt-themes/cyan-orange.css` (sombre), sans thème SCSS sur mesure.
 - Couleurs : **seulement les jetons `--mat-sys-*`**, jamais une couleur en dur. Nombres en `var(--app-font-mono)` (Roboto Mono).
 
+## Vue Graphe (D-38 à D-48)
+
+- Foblex Flow (`@foblex/flow`) pour le rendu, le zoom, le déplacement et la mini-carte, installé **sans `ng add`** : pas de thème Foblex dans `angular.json` (D-33). Ses chemins, marqueurs et sa mini-carte sont stylés dans `plan-graph.scss`, en encapsulation `None`, préfixé par `app-plan-graph`.
+- La mise en page est **maison** : `planner/results/plan-graph/plan-layout.ts`, fonction pure testée sans DOM, qui appelle `@dagrejs/dagre`. Les tailles de nœud (`NODE_WIDTH`, `NODE_HEIGHT`…) y sont des constantes : les garder alignées sur `graph-node.scss`.
+- Vérifier les API de Foblex dans `node_modules/@foblex/flow/AI.md` et `index.d.ts`, ne pas les deviner. `FMediator` vient de l'injecteur de `<f-flow>`, pas de celui du composant. Lire l'échelle avec `fitScale()` (pure) : `getScale()` renvoie l'ancienne échelle juste après `fitToScreen`.
+- Tests : `src/test-setup.ts` fournit un `ResizeObserver` inerte (absent de jsdom) ; les avertissements `FF1002` (hauteur nulle) dans les tests sont attendus. La géométrie se vérifie à la main dans le navigateur.
+
 ## Erreurs (D-36)
 
 ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les champs ; 400 `unknown-reference` → bandeau ; 422 → bandeau, et plan partiel affiché comme un plan s'il existe ; 500 ou réseau → « Le serveur ne répond pas. » et « Réessayer ». Le `detail` est déjà en français : on l'affiche tel quel.

@@ -1,0 +1,49 @@
+<div #zone class="zone" tabindex="0" role="application" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
+  @for (graph of graphs(); track graph) {
+    <f-flow fDraggable aria-hidden="true" (fFullRendered)="fit()">
+      <f-canvas fZoom [fZoomMinimum]="0.2" [fZoomMaximum]="2" [fDblClickTrigger]="never">
+        <ng-container ngProjectAs="[fConnections]">
+          @for (edge of graph.edges; track edge.id) {
+            <f-connection
+              [fConnectionId]="edge.id"
+              [fSourceId]="edge.from + ':out'"
+              [fTargetId]="edge.to + ':in'"
+              [fSelectionDisabled]="true"
+              [fReassignDisabled]="true"
+              fType="segment"
+              fBehavior="fixed"
+              [class.by-product]="edge.byProduct"
+            >
+              <f-connection-marker-arrow [type]="endMarker" />
+              <span fConnectionContent class="edge-label">{{ edge.label }}</span>
+            </f-connection>
+          }
+        </ng-container>
+        <ng-container ngProjectAs="[fNodes]">
+          @for (node of graph.nodes; track node.id) {
+            <app-graph-node
+              fNode
+              [fNodeId]="node.id"
+              [fNodePosition]="{ x: node.x, y: node.y }"
+              [fNodeDraggingDisabled]="true"
+              [fNodeSelectionDisabled]="true"
+              [node]="node"
+              [orientation]="orientation()"
+            />
+          }
+        </ng-container>
+      </f-canvas>
+      @if (minimap()) {
+        <f-minimap />
+      }
+    </f-flow>
+  }
+  <app-graph-toolbar
+    class="toolbar"
+    [(orientation)]="orientation"
+    (zoomOut)="zoomOut()"
+    (zoomIn)="zoomIn()"
+    (fit)="fit()"
+  />
+</div>
+<app-graph-legend />

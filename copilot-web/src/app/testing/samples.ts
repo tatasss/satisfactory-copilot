@@ -18,7 +18,7 @@ export const CIRCUIT_BOARD: ItemDto = { id: 'Desc_CircuitBoard_C', name: 'Circui
 
 export const ITEMS: ItemDto[] = [CIRCUIT_BOARD, COPPER_ORE, COMPUTER, CRUDE_OIL, PLASTIC, HEAVY_OIL];
 
-const step = (
+export const step = (
   recipeId: string,
   recipeName: string,
   machineName: string,
@@ -57,7 +57,14 @@ export const COMPUTER_PLAN: PlanResponse = {
       [{ item: CRUDE_OIL, ratePerMinute: 240 }],
       [{ item: PLASTIC, ratePerMinute: 160 }, { item: HEAVY_OIL, ratePerMinute: 80 }]),
   ],
-  edges: [],
+  edges: [
+    { from: 'source:Desc_LiquidOil_C', to: 'recipe:Recipe_Plastic_C', item: 'Desc_LiquidOil_C', ratePerMinute: 240 },
+    { from: 'recipe:Recipe_Plastic_C', to: 'recipe:Recipe_CircuitBoard_C', item: 'Desc_Plastic_C', ratePerMinute: 80 },
+    { from: 'recipe:Recipe_Plastic_C', to: 'recipe:Recipe_Computer_C', item: 'Desc_Plastic_C', ratePerMinute: 80 },
+    { from: 'recipe:Recipe_Plastic_C', to: 'surplus:Desc_HeavyOilResidue_C', item: 'Desc_HeavyOilResidue_C', ratePerMinute: 80 },
+    { from: 'recipe:Recipe_CircuitBoard_C', to: 'recipe:Recipe_Computer_C', item: 'Desc_CircuitBoard_C', ratePerMinute: 20 },
+    { from: 'recipe:Recipe_Computer_C', to: 'target:Desc_Computer_C', item: 'Desc_Computer_C', ratePerMinute: 5 },
+  ],
   summary: {
     machines: { exact: 24.6667, rounded: 26 },
     powerMW: { clocked: { min: 438, max: 438 }, atFullClock: { min: 445, max: 445 } },
