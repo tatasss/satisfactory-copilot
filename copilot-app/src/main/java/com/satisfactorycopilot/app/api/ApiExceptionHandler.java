@@ -3,7 +3,7 @@ package com.satisfactorycopilot.app.api;
 import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
 import com.satisfactorycopilot.app.planning.InfeasiblePlanException;
-import com.satisfactorycopilot.app.planning.InvalidPlanRequestException;
+import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -43,15 +43,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     /** Longueur maximale d'un chemin de champ renvoyé au client. */
     static final int MAX_FIELD = 100;
 
-    @ExceptionHandler(InvalidPlanRequestException.class)
-    ProblemDetail invalidRequest(InvalidPlanRequestException e) {
+    @ExceptionHandler(InvalidPlanQueryException.class)
+    ProblemDetail invalidRequest(InvalidPlanQueryException e) {
         return switch (e.kind()) {
             case INVALID_REQUEST -> withErrors(problem(HttpStatus.BAD_REQUEST, INVALID_REQUEST, "Requête invalide",
-                    "La requête enfreint une ou plusieurs règles."), e.errors());
+                    "La requête enfreint une ou plusieurs règles."), fieldErrors(e));
             case UNKNOWN_REFERENCE -> withErrors(problem(HttpStatus.BAD_REQUEST, UNKNOWN_REFERENCE,
                     "Référence inconnue", "La requête cite un item ou une recette que le catalogue ne connaît pas."),
-                    e.errors());
+                    fieldErrors(e));
         };
+    }
+
+    private static List<FieldErrorDto> fieldErrors(InvalidPlanQueryException e) {
+        return e.errors().stream().map(error -> new FieldErrorDto(error.field(), error.message())).toList();
     }
 
     @ExceptionHandler(InfeasiblePlanException.class)

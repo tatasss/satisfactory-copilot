@@ -1,0 +1,151 @@
+package com.satisfactorycopilot.application.catalog;
+
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
+import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Recipe;
+
+import java.text.Normalizer;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Lectures du catalogue partagées par les adaptateurs entrants (D-23, D-59, D-64) : listes triées par nom localisé
+ * ({@link NameOrder}) et recherche d'items par nom, dans les deux langues, ou par id.
+ */
+public final class CatalogQueries {
+
+    public static final int MIN_QUERY_LENGTH = 2;
+    public static final int MAX_LIMIT = 50;
+
+    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
+    private static final Pattern WORD_SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    private final CatalogSource source;
+    private final Map<ItemId, String> englishNames;
+
+    /**
+     * @param englishNames noms anglais des items, quand la langue du catalogue n'est pas l'anglais ; un item absent
+     *                     prend son nom localisé
+     */
+    public CatalogQueries(CatalogSource source, Map<ItemId, String> englishNames) {
+        this.source = source;
+        this.englishNames = Map.copyOf(englishNames);
+    }
+
+    /** Lectures sans noms anglais : celles du REST, qui ne cherche pas (D-23). */
+    public CatalogQueries(CatalogSource source) {
+        this(source, Map.of());
+    }
+
+    /**
+     * Un item trouvé.
+     *
+     * @param englishName son nom anglais (le nom localisé si inconnu)
+     * @param limitable   vrai pour une source libre, seule ressource qu'un plafond saisi peut borner (D-08b)
+     */
+    public record ItemMatch(Item item, String englishName, boolean limitable) {
+    }
+
+    /** Tous les items, ressources brutes comprises, triés par nom puis par id. */
+    public List<Item> items() {
+        return source.catalog().items().stream().sorted(byName()).toList();
+    }
+
+    /**
+     * Les recettes alternatives, triées par nom puis par id.
+     *
+     * @param productId {@code null} pour toutes, sinon seulement celles qui produisent cet item
+     * @throws InvalidCatalogQueryException si l'item est inconnu
+     */
+    public List<Recipe> alternateRecipes(String productId) {
+        GameCatalog catalog = source.catalog();
+        Stream<Recipe> alternates = catalog.recipes().stream().filter(Recipe::alternate);
+        if (productId != null) {
+            if (productId.isBlank() || catalog.item(ItemId.of(productId)).isEmpty()) {
+                throw new InvalidCatalogQueryException("itemId", "item inconnu : " + productId);
+            }
+            ItemId product = ItemId.of(productId);
+            alternates = alternates.filter(r -> r.productRates().stream().anyMatch(p -> p.item().equals(product)));
+        }
+        return alternates.sorted(NameOrder.of(source.locale(), Recipe::name, r -> r.id().value())).toList();
+    }
+
+    /**
+     * Cherche des items par nom localisé, nom anglais ou id, accents et casse ignorés. Les correspondances exactes
+     * viennent d'abord, puis celles en début de mot, puis le reste ; à égalité, par nom.
+     *
+     * @throws InvalidCatalogQueryException si la recherche fait moins de {@value #MIN_QUERY_LENGTH} caractères ou si
+     *                                      {@code limit} sort de [1, {@value #MAX_LIMIT}]
+     */
+    public List<ItemMatch> searchItems(String query, int limit) {
+        if (query == null) {
+            throw new InvalidCatalogQueryException("query", "est obligatoire");
+        }
+        String needle = normalize(query);
+        if (needle.length() < MIN_QUERY_LENGTH) {
+            throw new InvalidCatalogQueryException("query",
+                    "doit contenir au moins " + MIN_QUERY_LENGTH + " caractères, reçu « " + query.strip() + " »");
+        }
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new InvalidCatalogQueryException("limit",
+                    "doit être un entier entre 1 et " + MAX_LIMIT + ", reçu " + limit);
+        }
+        Set<ItemId> free = source.catalog().freeSources().stream().map(Item::id).collect(Collectors.toSet());
+        Comparator<Item> byName = byName();
+        return source.catalog().items().stream()
+                .map(item -> new Scored(item, rank(item, needle)))
+                .filter(scored -> scored.rank() < NO_MATCH)
+                .sorted(Comparator.comparingInt(Scored::rank).thenComparing(Scored::item, byName))
+                .limit(limit)
+                .map(scored -> new ItemMatch(scored.item(), englishName(scored.item()),
+                        free.contains(scored.item().id())))
+                .toList();
+    }
+
+    private static final int EXACT = 0;
+    private static final int WORD_START = 1;
+    private static final int SUBSTRING = 2;
+    private static final int NO_MATCH = 3;
+
+    private record Scored(Item item, int rank) {
+    }
+
+    private int rank(Item item, String needle) {
+        int best = NO_MATCH;
+        for (String text : List.of(item.name(), englishName(item), item.id().value())) {
+            String haystack = normalize(text);
+            if (haystack.equals(needle)) {
+                return EXACT;
+            }
+            if (Stream.of(WORD_SEPARATORS.split(haystack)).anyMatch(word -> word.startsWith(needle))
+                    || haystack.startsWith(needle)) {
+                best = Math.min(best, WORD_START);
+            } else if (haystack.contains(needle)) {
+                best = Math.min(best, SUBSTRING);
+            }
+        }
+        return best;
+    }
+
+    private String englishName(Item item) {
+        return Objects.requireNonNullElse(englishNames.get(item.id()), item.name());
+    }
+
+    /** Sans accents (NFD puis marques retirées), en minuscules, espaces de bord retirés. */
+    static String normalize(String text) {
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+        return DIACRITICS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT).strip();
+    }
+
+    private Comparator<Item> byName() {
+        return NameOrder.of(source.locale(), Item::name, item -> item.id().value());
+    }
+}

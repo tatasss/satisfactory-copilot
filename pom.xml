@@ -17,8 +17,12 @@
         <module>copilot-gamedata</module>
         <!-- Solveur : programmation linéaire (ojAlgo) sur le domaine ; ne dépend pas de l'adaptateur. -->
         <module>copilot-solver</module>
+        <!-- Cas d'usage partagés par les adaptateurs entrants, Java pur, sans Spring (D-58, D-64). -->
+        <module>copilot-application</module>
         <!-- Adaptateur entrant : API REST Spring Boot. Seul module qui dépend de Spring (D-26). -->
         <module>copilot-app</module>
+        <!-- Adaptateur entrant : serveur MCP en stdio, sans Spring (D-58). -->
+        <module>copilot-mcp</module>
     </modules>
 
     <properties>
@@ -57,6 +61,17 @@
                 <groupId>com.satisfactorycopilot</groupId>
                 <artifactId>copilot-solver</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-application</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-application</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
             </dependency>
             <dependency>
                 <groupId>org.ojalgo</groupId>

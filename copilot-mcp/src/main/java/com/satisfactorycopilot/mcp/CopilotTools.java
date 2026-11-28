@@ -1,0 +1,309 @@
+package com.satisfactorycopilot.mcp;
+
+import com.satisfactorycopilot.application.catalog.CatalogQueries;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.InvalidCatalogQueryException;
+import com.satisfactorycopilot.application.planning.FieldError;
+import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
+import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
+import com.satisfactorycopilot.application.planning.PlanQuery;
+import com.satisfactorycopilot.application.planning.PlanningUseCase;
+import com.satisfactorycopilot.application.planning.StepOrder;
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.ItemRate;
+import com.satisfactorycopilot.domain.Machine;
+import com.satisfactorycopilot.domain.PowerRange;
+import com.satisfactorycopilot.domain.Rate;
+import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.solver.Infeasible;
+import com.satisfactorycopilot.solver.Plan;
+import com.satisfactorycopilot.solver.PlanResult;
+import com.satisfactorycopilot.solver.RecipeUsage;
+import com.satisfactorycopilot.solver.Unbounded;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+/**
+ * Les trois outils MCP (D-59), sans dépendre du SDK : arguments JSON → cas d'usage → {@link ToolOutcome} (D-63).
+ * Une requête invalide, un plan sans rien de productible et une anomalie sont des erreurs ; un plan partiel et une
+ * maximisation non bornée sont des résultats.
+ */
+public final class CopilotTools {
+
+    static final int DEFAULT_SEARCH_LIMIT = 20;
+
+    private static final Logger LOG = LoggerFactory.getLogger(CopilotTools.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final CatalogSource source;
+    private final CatalogQueries queries;
+    private final PlanningUseCase planning;
+
+    public CopilotTools(CatalogSource source, CatalogQueries queries, PlanningUseCase planning) {
+        this.source = source;
+        this.queries = queries;
+        this.planning = planning;
+    }
+
+    // ---------------------------------------------------------------- search_items
+
+    public ToolOutcome searchItems(Map<String, Object> args) {
+        return guarded(() -> {
+            Arguments read = new Arguments();
+            read.rejectUnknown(args, Set.of("query", "limit"), "");
+            String query = read.string(args.get("query"), "query");
+            Integer limit = read.integer(args.get("limit"), "limit");
+            if (!read.errors().isEmpty()) {
+                return invalid("Requête invalide", read.errors());
+            }
+            List<Map<String, Object>> items = queries.searchItems(query, limit == null ? DEFAULT_SEARCH_LIMIT : limit)
+                    .stream()
+                    .map(match -> ordered(
+                            "id", match.item().id().value(),
+                            "name", match.item().name(),
+                            "englishName", match.englishName(),
+                            "form", match.item().form().name(),
+                            "rawResource", match.item().rawResource(),
+                            "limitable", match.limitable()))
+                    .toList();
+            return success(ordered("items", items));
+        });
+    }
+
+    // ---------------------------------------------------------------- list_alternate_recipes
+
+    public ToolOutcome listAlternateRecipes(Map<String, Object> args) {
+        return guarded(() -> {
+            Arguments read = new Arguments();
+            read.rejectUnknown(args, Set.of("itemId"), "");
+            String itemId = read.string(args.get("itemId"), "itemId");
+            if (!read.errors().isEmpty()) {
+                return invalid("Requête invalide", read.errors());
+            }
+            GameCatalog catalog = source.catalog();
+            List<Map<String, Object>> recipes = queries.alternateRecipes(itemId).stream()
+                    .map(recipe -> ordered(
+                            "id", recipe.id().value(),
+                            "name", recipe.name(),
+                            "machine", machine(catalog, recipe),
+                            "products", recipe.productRates().stream()
+                                    .map(rate -> item(catalog, rate.item())).toList()))
+                    .toList();
+            return success(ordered("recipes", recipes));
+        });
+    }
+
+    // ---------------------------------------------------------------- plan_production
+
+    public ToolOutcome planProduction(Map<String, Object> args) {
+        return guarded(() -> {
+            Arguments read = new Arguments();
+            PlanQuery query = readPlanQuery(args, read);
+            if (!read.errors().isEmpty()) {
+                return invalid("Requête invalide", read.errors());
+            }
+            PlanResult result = planning.plan(query);
+            String mode = query.mode() == null ? "FIXED" : query.mode();
+            GameCatalog catalog = source.catalog();
+            Map<ItemId, Rate> limits = limits(query);
+            return switch (result) {
+                case Plan plan -> success(plan(catalog, plan, "OPTIMAL", mode, limits, null));
+                case Infeasible infeasible when infeasible.partial().isPresent() -> success(plan(catalog,
+                        infeasible.partial().get(), "PARTIAL", mode, limits,
+                        InfeasibleExplanation.of(catalog, infeasible)));
+                // λ = 0 : aucun plan à montrer, l'IA doit changer sa demande (palier, alternatives, plafonds).
+                case Infeasible infeasible ->
+                        ToolOutcome.failure("Plan impossible : " + InfeasibleExplanation.of(catalog, infeasible));
+                case Unbounded unbounded -> success(ordered(
+                        "status", "UNBOUNDED",
+                        "mode", mode,
+                        "message", "Rien ne limite la production de " + names(catalog, unbounded.targets())
+                                + " : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme."));
+            };
+        });
+    }
+
+    private static PlanQuery readPlanQuery(Map<String, Object> args, Arguments read) {
+        read.rejectUnknown(args, Set.of("targets", "mode", "tier", "alternateRecipeIds", "resourceLimits"), "");
+        List<PlanQuery.Target> targets = rates(args.get("targets"), "targets", read, PlanQuery.Target::new);
+        List<PlanQuery.Limit> limits = rates(args.get("resourceLimits"), "resourceLimits", read, PlanQuery.Limit::new);
+        List<?> rawAlternates = read.list(args.get("alternateRecipeIds"), "alternateRecipeIds");
+        List<String> alternates = null;
+        if (rawAlternates != null) {
+            alternates = new ArrayList<>();
+            for (int i = 0; i < rawAlternates.size(); i++) {
+                alternates.add(read.string(rawAlternates.get(i), "alternateRecipeIds[" + i + "]"));
+            }
+        }
+        return new PlanQuery(targets, alternates, read.integer(args.get("tier"), "tier"),
+                read.string(args.get("mode"), "mode"), limits);
+    }
+
+    /** Liste d'objets {@code {itemId, ratePerMinute}} : les objectifs et les plafonds ont la même forme. */
+    private static <T> List<T> rates(Object value, String path, Arguments read,
+                                     java.util.function.BiFunction<String, Double, T> factory) {
+        List<?> raw = read.list(value, path);
+        if (raw == null) {
+            return null;
+        }
+        List<T> entries = new ArrayList<>();
+        for (int i = 0; i < raw.size(); i++) {
+            String entryPath = path + "[" + i + "]";
+            Map<String, Object> entry = read.object(raw.get(i), entryPath);
+            if (entry == null) {
+                entries.add(null);
+                continue;
+            }
+            read.rejectUnknown(entry, Set.of("itemId", "ratePerMinute"), entryPath + ".");
+            entries.add(factory.apply(read.string(entry.get("itemId"), entryPath + ".itemId"),
+                    read.number(entry.get("ratePerMinute"), entryPath + ".ratePerMinute")));
+        }
+        return entries;
+    }
+
+    /** Plafond en vigueur pour chaque source libre : celui saisi, sinon le maximum de la carte (D-08b). */
+    private Map<ItemId, Rate> limits(PlanQuery query) {
+        Map<ItemId, Rate> limits = new LinkedHashMap<>(source.mapMaxima());
+        if (query.resourceLimits() != null) {
+            query.resourceLimits().forEach(l -> limits.put(ItemId.of(l.itemId()), Rate.perMinute(l.ratePerMinute())));
+        }
+        return limits;
+    }
+
+    private static Map<String, Object> plan(GameCatalog catalog, Plan plan, String status, String mode,
+                                            Map<ItemId, Rate> limits, String message) {
+        Map<String, Object> out = ordered("status", status, "mode", mode, "scale", plan.scale());
+        if (message != null) {
+            out.put("message", message);
+        }
+        out.put("targets", plan.targets().entrySet().stream()
+                .map(e -> rate(catalog, e.getKey(), e.getValue().perMinute())).toList());
+        out.put("bottlenecks", plan.bottlenecks().stream()
+                .map(b -> {
+                    Map<String, Object> bottleneck = ordered("kind", b.kind().name());
+                    bottleneck.putAll(item(catalog, b.item()));
+                    return bottleneck;
+                }).toList());
+
+        Map<RecipeId, RecipeUsage> usages = plan.recipes().stream()
+                .collect(Collectors.toMap(u -> u.recipe().id(), Function.identity()));
+        List<RecipeId> order = StepOrder.of(plan.recipes().stream().map(u -> u.recipe().id()).toList(),
+                plan.graph().edges());
+        out.put("steps", order.stream().map(id -> step(catalog, usages.get(id))).toList());
+
+        // L'eau synthétique est une étape (sa recette), pas une ressource brute : elle n'est pas dans extraction.
+        out.put("rawResources", plan.extraction().entrySet().stream()
+                .filter(e -> e.getValue().perMinute() > 0)
+                .map(e -> {
+                    Map<String, Object> resource = rate(catalog, e.getKey(), e.getValue().perMinute());
+                    Rate limit = limits.get(e.getKey());
+                    resource.put("limitPerMinute", limit == null ? null : limit.perMinute());
+                    return resource;
+                }).toList());
+        out.put("byproducts", plan.surplus().values().stream()
+                .map(s -> {
+                    Map<String, Object> byproduct = rate(catalog, s.item(), s.rate().perMinute());
+                    byproduct.put("sinkPointsPerMinute", s.sinkPointsPerMinute());
+                    return byproduct;
+                }).toList());
+
+        long atProposal = plan.recipes().stream().mapToLong(RecipeUsage::roundedMachines).sum();
+        out.put("summary", ordered(
+                "powerMW", power(plan.power().clocked()),
+                "machines", plan.machines(),
+                "machinesAtProposal", atProposal,
+                "sinkPointsPerMinute", plan.sinkPointsPerMinute()));
+        return out;
+    }
+
+    private static Map<String, Object> step(GameCatalog catalog, RecipeUsage usage) {
+        Recipe recipe = usage.recipe();
+        return ordered(
+                "recipe", ordered("id", recipe.id().value(), "name", recipe.name(), "alternate", recipe.alternate()),
+                "machine", machine(catalog, recipe),
+                "machines", usage.machines(),
+                "proposal", ordered("count", usage.roundedMachines(), "clockPercent", usage.clockPercent()),
+                "inputs", rates(catalog, recipe.ingredientRates(), usage.machines()),
+                "outputs", rates(catalog, recipe.productRates(), usage.machines()));
+    }
+
+    /** Débits bruts d'une étape : débit d'une machine à 100 % × nombre exact de machines (D-20). */
+    private static List<Map<String, Object>> rates(GameCatalog catalog, List<ItemRate> perMachine, double machines) {
+        return perMachine.stream().map(r -> rate(catalog, r.item(), r.rate().perMinute() * machines)).toList();
+    }
+
+    private static Map<String, Object> rate(GameCatalog catalog, ItemId id, double perMinute) {
+        Map<String, Object> rate = item(catalog, id);
+        rate.put("ratePerMinute", perMinute);
+        return rate;
+    }
+
+    private static Map<String, Object> item(GameCatalog catalog, ItemId id) {
+        // Le catalogue est cohérent et le plan n'utilise que ses items : orElseThrow ne peut échouer que sur un bug.
+        return ordered("id", id.value(), "name", catalog.item(id).orElseThrow().name());
+    }
+
+    private static Map<String, Object> machine(GameCatalog catalog, Recipe recipe) {
+        Machine machine = catalog.machine(recipe.machine()).orElseThrow();
+        return ordered("id", machine.id().value(), "name", machine.name());
+    }
+
+    private static Map<String, Object> power(PowerRange range) {
+        return ordered("min", range.minMW(), "max", range.maxMW());
+    }
+
+    private static String names(GameCatalog catalog, List<ItemId> ids) {
+        return ids.stream().map(id -> catalog.item(id).orElseThrow().name()).collect(Collectors.joining(", "));
+    }
+
+    // ---------------------------------------------------------------- outils communs
+
+    /** Toute exception est rendue à l'IA : les erreurs de la demande en clair, les autres sans détail (D-63). */
+    private static ToolOutcome guarded(Supplier<ToolOutcome> tool) {
+        try {
+            return tool.get();
+        } catch (InvalidPlanQueryException e) {
+            return invalid(switch (e.kind()) {
+                case INVALID_REQUEST -> "Requête invalide";
+                case UNKNOWN_REFERENCE -> "Référence inconnue";
+            }, e.errors());
+        } catch (InvalidCatalogQueryException e) {
+            return ToolOutcome.failure("Requête invalide :\n- " + e.getMessage());
+        } catch (RuntimeException e) {
+            // D-61 : la trace part sur stderr, jamais sur stdout.
+            LOG.error("Erreur interne pendant un appel d'outil", e);
+            return ToolOutcome.failure("Erreur interne du serveur.");
+        }
+    }
+
+    private static ToolOutcome invalid(String title, List<FieldError> errors) {
+        return ToolOutcome.failure(title + " :\n" + errors.stream()
+                .map(error -> "- " + error.field() + " : " + error.message())
+                .collect(Collectors.joining("\n")));
+    }
+
+    private static ToolOutcome success(Map<String, Object> structured) {
+        return ToolOutcome.success(structured, JSON.writeValueAsString(structured));
+    }
+
+    /** Objet JSON aux clés dans l'ordre donné, valeurs {@code null} permises. */
+    private static Map<String, Object> ordered(Object... keysAndValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            map.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return map;
+    }
+}

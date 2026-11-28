@@ -24,6 +24,9 @@ COPY .mvn/ .mvn/
 COPY copilot-domain/ copilot-domain/
 COPY copilot-gamedata/ copilot-gamedata/
 COPY copilot-solver/ copilot-solver/
+COPY copilot-application/ copilot-application/
+# Le réacteur Maven lit le POM de chaque module ; le serveur MCP n'est pas dans l'image (D-65), son POM suffit.
+COPY copilot-mcp/pom.xml copilot-mcp/pom.xml
 COPY copilot-app/ copilot-app/
 # Tests compilés (copilot-app dépend du test-jar de copilot-gamedata) mais pas lancés (maven.yml, D-56).
 RUN --mount=type=cache,target=/root/.m2 \

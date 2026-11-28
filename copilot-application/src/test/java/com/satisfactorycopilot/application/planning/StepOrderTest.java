@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.app.planning;
+package com.satisfactorycopilot.application.planning;
 
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;

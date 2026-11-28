@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.app.api;
+package com.satisfactorycopilot.application.catalog;
 
 import org.junit.jupiter.api.Test;
 

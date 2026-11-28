@@ -1,13 +1,11 @@
-package com.satisfactorycopilot.app.planning;
-
-import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
+package com.satisfactorycopilot.application.planning;
 
 import java.util.List;
 
-/** La requête de plan enfreint une règle (D-17) ; traduite en 400 par la couche HTTP (D-22). */
-public class InvalidPlanRequestException extends RuntimeException {
+/** La demande de plan enfreint une règle (D-17) ; chaque adaptateur la traduit (400 pour le REST, D-22). */
+public class InvalidPlanQueryException extends RuntimeException {
 
-    /** Les deux familles de 400 du contrat. */
+    /** Les deux familles d'erreurs de la demande. */
     public enum Kind {
         /** Forme ou valeur interdite : liste vide, doublon, débit hors bornes, palier hors [0, 9]… */
         INVALID_REQUEST,
@@ -16,9 +14,9 @@ public class InvalidPlanRequestException extends RuntimeException {
     }
 
     private final Kind kind;
-    private final transient List<FieldErrorDto> errors;
+    private final transient List<FieldError> errors;
 
-    public InvalidPlanRequestException(Kind kind, List<FieldErrorDto> errors) {
+    public InvalidPlanQueryException(Kind kind, List<FieldError> errors) {
         super(kind + " " + errors);
         this.kind = kind;
         this.errors = List.copyOf(errors);
@@ -28,7 +26,7 @@ public class InvalidPlanRequestException extends RuntimeException {
         return kind;
     }
 
-    public List<FieldErrorDto> errors() {
+    public List<FieldError> errors() {
         return errors;
     }
 }

@@ -1,6 +1,6 @@
 package com.satisfactorycopilot.app;
 
-import com.satisfactorycopilot.app.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.app.catalog.GameDataProperties;
 import com.satisfactorycopilot.app.catalog.StartupCatalogSource;
 

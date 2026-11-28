@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.satisfactorycopilot</groupId>
+        <artifactId>satisfactory-copilot</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>copilot-application</artifactId>
+    <name>Satisfactory Copilot :: Application</name>
+    <description>Cas d'usage partagés par les adaptateurs entrants (REST, MCP), en Java pur, sans Spring (D-58, D-64).</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-solver</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-gamedata</artifactId>
+        </dependency>
+        <!-- Fixture docs-sample.*.json (D-26). -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-gamedata</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- FixtureCatalog est publiée en test-jar pour les tests de copilot-mcp (une seule copie). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

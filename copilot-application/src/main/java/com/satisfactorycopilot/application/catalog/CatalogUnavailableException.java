@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.app.catalog;
+package com.satisfactorycopilot.application.catalog;
 
 /**
  * Les données du jeu ne peuvent pas être chargées au démarrage (D-24). Porte, en français, la description du
