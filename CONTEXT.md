@@ -2,7 +2,7 @@
 
 Langage du domaine, index des décisions et points ouverts. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-57 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-65 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -31,6 +31,12 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 - **Poids de rareté** : coût attribué à une unité extraite d'une ressource brute. L'eau a un poids proche de 0.
 - **Plafond** : débit maximal d'extraction d'une ressource brute.
 - **λ (facteur d'échelle)** : fraction (ou multiple, en mode maximiser) de l'objectif effectivement atteinte (D-13, D-14).
+
+### Serveur MCP (`copilot-application`, `copilot-mcp`, en conception)
+- **Cas d'usage** : orchestration sans Spring partagée par les adaptateurs entrants (`PlanningUseCase`, `CatalogQueries` dans `copilot-application`, D-64).
+- **PlanQuery** : demande de plan neutre vis-à-vis du protocole (cibles, mode, palier, alternatives, plafonds), traduite en `PlanRequest` du solveur.
+- **Plafond saisi** (`resourceLimits`) : débit maximal d'une source libre fourni par l'appelant, à la place du maximum de la carte (D-08b, D-59).
+- **Outil MCP** : opération que l'IA appelle (`search_items`, `list_alternate_recipes`, `plan_production`, D-59), via le transport stdio (D-61).
 
 ## Décisions (index)
 
@@ -94,6 +100,14 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. Ajusté par D-57 : services `back`/`front`, ports `COPILOT_FRONT_PORT`/`COPILOT_BACK_PORT`. |
 | D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. Ajusté par D-57 : bake depuis le compose, fumée sur tout le compose. |
 | D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
+| D-58 | Serveur MCP : module `copilot-mcp` sans Spring, second adaptateur entrant ; cas d'usage extrait de `copilot-app` vers `copilot-application` (Java pur), partagé par REST et MCP. |
+| D-59 | Outils MCP : `search_items`, `list_alternate_recipes`, `plan_production` (modes FIXED / MAXIMISE, `resourceLimits` saisis dans les deux modes, D-08b). |
+| D-60 | MAXIMISE et `resourceLimits` dans le MCP seulement ; REST et front inchangés, à étendre dans une fonctionnalité dédiée. |
+| D-61 | Transport MCP stdio seulement, logs sur stderr ; HTTP en piste v2 avec le déploiement serveur. |
+| D-62 | SDK MCP Java officiel (Jackson 3), spike en tâche 1 (pas de Jackson 2 ni de Spring en transitif), repli JSON-RPC écrit à la main. |
+| D-63 | Réponses MCP : JSON compact (`structuredContent` + texte), statuts OPTIMAL / PARTIAL / UNBOUNDED, `isError` pour requête invalide, inatteignable et anomalie. |
+| D-64 | `copilot-application` : port `CatalogSource`, `DocsDirectoryCatalogSource`, `PlanningUseCase` (`PlanQuery` → `PlanResult` du solveur), validation, `StepOrder`, `CatalogQueries` ; mappers et Spring restent dans `copilot-app`. |
+| D-65 | Livraison MCP : jar shade, `.mcp.json` commité (`${SATISFACTORY_DOCS_DIR}`), pas d'image Docker en v1, tests stdio de bout en bout dans `maven.yml`, branche `feat/mcp-server`. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -135,6 +149,8 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Routes d'Angular** : un dernier segment contenant un point (`/plans/v1.2`) répond 404 (règle des fichiers de `nginx.conf`) ; un dossier du build demandé avec `/` final répondrait 403. Aucun cas aujourd'hui (routes `''` et `**`, build sans sous-dossier).
   - **Ordre de démarrage** : `depends_on: service_healthy` ne joue qu'au démarrage du projet (Docker Desktop, `docker compose up` ou `start`) ; démarrer le front seul dans Docker Desktop ne relance pas le back.
   - **Pistes v2** : image autonome contenant les données, poussée sur un registre privé seulement (D-49) ; publication sur GHCR ; scan de vulnérabilités (Trivy) ; endpoints `info` / `metrics` à protéger (D-53) ; HTTPS, reverse proxy et authentification sur le serveur.
+
+- **MAXIMISE et plafonds saisis absents du REST et du front (D-60, 2026-11-28 ; fonctionnalité à venir)** : le serveur MCP les expose, pas `POST /api/plans`. À étendre dans une fonctionnalité dédiée, avec un roundtable et l'adaptation du front (une nouvelle forme d'erreur pour `Unbounded`, aujourd'hui un 500 en mode fixe, D-22).
 
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.

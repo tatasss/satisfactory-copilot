@@ -1,71 +1,155 @@
-# Spec — Étape 8 : deux conteneurs back / front pilotables depuis Docker Desktop (D-57)
+# Spec — Étape 9 : serveur MCP, second adaptateur entrant (D-58 à D-65)
 
-- Statut : **validée le 2026-11-28** (points à confirmer : tous acceptés, ports tranchés)
-- Une PR : `feat/docker-split`, depuis `master` @ merge de la PR #14.
-- Spec précédente : `.sixth-sense/specs/etape-7-docker.md`
-- Révise D-52 (une seule image), et ajuste D-55 (compose) et D-56 (CI).
+- Statut : **validée le 2026-11-28** (points à confirmer : tous acceptés)
+- Une PR : `feat/mcp-server`, depuis `master` @ merge de la PR #16.
+- Spec précédente : `.sixth-sense/specs/etape-8-docker-split.md`
 
 ## Objectif
 
-Dans Docker Desktop, le projet `satisfactory-copilot` montre **deux conteneurs**, `back` (l'API) et `front` (le client). Chacun se démarre et s'arrête séparément. Démarrer le projet lance d'abord le back, puis le front **une fois le back sain**. L'appli est servie par le front sur `http://localhost:8090`, sans CORS, car le front relaie `/api` vers le back. Le back est aussi publié, sur `http://localhost:8091`, pour appeler l'API et Swagger en direct. Les deux ports sont réglables dans `.env`, et leurs valeurs par défaut évitent les ports du dev (8080 et 4200).
+Une IA (Claude Code, Claude Desktop) peut se servir du solveur à travers trois outils MCP. Elle retrouve un item à partir de son nom, consulte les recettes alternatives, puis calcule un plan. Ce plan peut être :
+- en **débit fixe** (« 10 ordinateurs/min ») ;
+- en **maximisation** (« combien au plus avec mes ressources ? ») ;
+- **sous plafonds saisis** (« j'ai 480 minerais de fer/min »).
+
+Le serveur est un jar lancé par le client en stdio. C'est un **second adaptateur entrant**, à côté du REST. Ni le domaine, ni le solveur, ni `copilot-gamedata`, ni les deux nouveaux modules ne dépendent de Spring.
 
 ## Hors périmètre
 
-- Mode dev dans Docker (code monté, rechargement à chaud) : le dev reste `ng serve` + `spring-boot:run`.
-- Publication des images, HTTPS, authentification (inchangé, pistes v2).
-- Le lanceur Windows `scripts/dev.ps1` de la branche `feat/dev-launcher` : abandonné, branche supprimée en local (jamais poussée).
+- MAXIMISE et plafonds saisis dans le REST et le front : une fonctionnalité dédiée viendra plus tard (D-60, point ouvert). `POST /api/plans`, le contrat OpenAPI et `copilot-web` ne changent pas.
+- Transport HTTP, image Docker `mcp`, authentification : pistes v2 (D-61, D-65).
+- Recherches du MAM : point ouvert v2, inchangé. MCP resources et prompts (D-59).
 
-## Décision D-57
+## Modules
 
-**Deux images construites par un seul `Dockerfile` multi-cibles, deux services dans le compose.**
+```
+copilot-domain ◄── copilot-solver ◄──┐
+       ▲                             │
+copilot-gamedata ◄───────── copilot-application ◄── copilot-app (Spring, REST)
+                                     ▲
+                                     └───────────── copilot-mcp (stdio, sans Spring)
+```
 
-| | `back` | `front` |
+- **`copilot-application`** (nouveau, Java pur) : il dépend de `domain`, `solver` et `gamedata`. La règle enforcer `pas-de-spring` s'y applique.
+- **`copilot-mcp`** (nouveau) : il dépend de `copilot-application`, du SDK MCP Java (`io.modelcontextprotocol.sdk:mcp`) et de `slf4j-simple`. `pas-de-spring` et `un-seul-jackson` s'y appliquent.
+- **`copilot-app`** : il dépend de `copilot-application` au lieu de porter la logique lui-même.
+
+## Partie 1 : extraction de `copilot-application` (refactor sans changement de comportement)
+
+**Preuve attendue** : `PlanControllerTest`, `PlanErrorsTest`, `CatalogReadControllersTest`, `InternalErrorTest`, `OpenApiContractTest`, `ProxiedCorsTest`, `ActuatorTest` et `CopilotApplicationTest` passent **sans aucune modification**. Le contrat `openapi.json` reste identique, octet pour octet.
+
+| Classe dans `copilot-application` | Origine | Rôle |
 |---|---|---|
-| Cible du Dockerfile | `back` : JRE 25 Alpine, jar en couches, UID 10001 (comme aujourd'hui, **sans** le front) | `front` : `nginxinc/nginx-unprivileged:1.31-alpine3.24` (UID 101, port 8080) + le build Angular |
-| Image | `satisfactory-copilot-back:local` | `satisfactory-copilot-front:local` |
-| Port publié | `${COPILOT_BIND:-127.0.0.1}:${COPILOT_BACK_PORT:-8091}:8080` (API et Swagger en direct) | `${COPILOT_BIND:-127.0.0.1}:${COPILOT_FRONT_PORT:-8090}:8080` |
-| Santé | `/actuator/health` (inchangé) | `wget` sur `/` |
-| Démarrage | — | `depends_on: back: condition: service_healthy` |
-| Mémoire | `mem_limit: 512m` (D-51) | `mem_limit: 64m` (à mesurer) |
-| Données du jeu | volume en lecture seule (D-49, inchangé) | aucune |
+| `catalog.CatalogSource` | déplacée de `app.catalog` | port inchangé (catalogue, maxima, langue) |
+| `catalog.DocsDirectoryCatalogSource` | logique de `StartupCatalogSource` | construit depuis `(Path docsDir, String locale, Map maxima)`. Mêmes vérifications et mêmes messages français. Les noms de propriété dans les messages (`copilot.game-data.docs-dir`) deviennent des paramètres : le REST passe ses propriétés, le MCP ses variables d'environnement. |
+| `catalog.CatalogUnavailableException` | déplacée | inchangée (message et action) |
+| `catalog.CatalogQueries` | logique des deux contrôleurs, plus la recherche | liste des items, liste des alternatives (tri `NameOrder`), `searchItems`, alternatives d'un item |
+| `catalog.NameOrder` | déplacée de `app.api` | inchangée |
+| `planning.PlanQuery` | nouvelle | `targets: List<TargetQuery(itemId, ratePerMinute)>`, `mode` (`FIXED` par défaut), `tier` (nullable, défaut 9), `alternateRecipeIds`, `resourceLimits: List<LimitQuery(itemId, ratePerMinute)>`. Ce sont des types bruts (String, Double), pour que la validation dise ce qui manque. |
+| `planning.PlanQueryValidator` | `PlanRequestValidator` | mêmes règles et mêmes chemins (`targets[0].ratePerMinute`), plus `mode` et `resourceLimits` (voir plus bas) |
+| `planning.FieldError`, `InvalidPlanQueryException` | `FieldErrorDto`, `InvalidPlanRequestException` | liste champ → message. Le REST les traduit en `FieldErrorDto` et en 400. |
+| `planning.PlanningUseCase` | `PlanningService` | `PlanResult plan(PlanQuery)` : il valide, construit la `PlanRequest` (palier, alternatives une à une, exclusions, `withMode`, `withCap` par plafond), appelle le solveur et **renvoie le `PlanResult` tel quel**. |
+| `planning.StepOrder` | déplacée | inchangée (D-21) |
+| `planning.InfeasibleExplanation` | `PlanMapper.detail` et `unreachableDetail` | texte français d'un `Infeasible`, partagé par le 422 et le MCP. **Ajustement de D-64**, qui laissait ce texte dans `PlanMapper` : le MCP en a besoin mot pour mot (D-63). |
 
-**Rôle de nginx (`docker/nginx/nginx.conf`, nouveau ; déplacé hors de `copilot-web/` à la revue Opus) :**
-- **Fichiers du client** : `try_files $uri $uri/ /index.html` (fallback SPA), `Cache-Control: no-cache`. Un fichier statique absent (`/assets/absent.js`) répond 404.
-- **Relais vers le back** : `/api/`, `/v3/api-docs`, `/swagger-ui/` et `/swagger-ui.html` partent vers `http://back:8080`, avec `X-Forwarded-Proto`, `X-Forwarded-Host` et `X-Forwarded-Port`. `/actuator` n'est **pas** relayé : il reste interne.
-- **Back redémarré** : le relais passe par le résolveur DNS de Docker (`resolver 127.0.0.11`, `proxy_pass` sur une variable). Ainsi, nginx retrouve le back même si celui-ci est recréé avec une autre IP.
-- **Back arrêté** : le relais renvoie 502 et le client affiche son bandeau « Le serveur ne répond pas » (D-36). Le front, lui, reste sain.
-- **Compression** gzip pour JS, CSS et JSON : elle répond à la piste « compression » des points ouverts.
+**Ce qui reste dans `copilot-app` :**
+- `GameDataProperties` et `GameDataFailureAnalyzer`.
+- `StartupCatalogSource`, réduit à une délégation vers `DocsDirectoryCatalogSource`.
+- `PlanningService`, réduit à DTO → `PlanQuery` → `PlanningUseCase` → `PlanMapper`. Le `switch` sur `Plan` / `Infeasible` / `Unbounded` reste ici, et `Unbounded` donne toujours une `IllegalStateException` (500), le REST ne pouvant envoyer que `FIXED`.
+- `PlanMapper` (sortie inchangée), les contrôleurs, `ApiExceptionHandler`, les DTO et l'OpenAPI.
 
-**Conséquences dans `copilot-app` :**
-- `SpaFallbackConfig` et `SpaFallbackTest` sont **supprimés**, avec les ressources `spa-test/`. nginx fait désormais le fallback et l'en-tête de cache, et le back ne sert plus de fichiers statiques. Le mécanisme de D-52 n'a donc plus d'usage.
-- Le reste est inchangé : `ProxiedCorsTest` (le back reçoit les `X-Forwarded-*` de nginx, liste CORS vide), `ActuatorTest`, et les messages « pas lisible ».
+**Les tests unitaires** de `StepOrderTest`, `NameOrderTest`, `InfeasibleMappingTest` (partie texte) et `StartupCatalogSourceTest` (partie vérifications) passent dans `copilot-application`. Ils sont déplacés, et ne changent que par leurs imports. Les règles de validation sont testées dans `copilot-application` (`PlanQueryValidatorTest`). `PlanningServiceTest` devient `PlanningUseCaseTest`. `RealGameAlternatesTest` passe aussi dans `copilot-application`.
 
-**Image `back` :** elle perd la couche du front et la variable `SPRING_WEB_RESOURCES_STATIC_LOCATIONS`. Les autres `ENV` (D-55) sont inchangés.
+### Nouvelles règles de validation (utilisées seulement par le MCP aujourd'hui)
 
-## CI (`docker.yml`)
+- `mode` : `FIXED` ou `MAXIMISE`, sinon l'erreur `mode` « doit valoir FIXED ou MAXIMISE ».
+- `resourceLimits[i].itemId` :
+  - obligatoire et connu ;
+  - doit être une **source libre** : sinon « n'est pas une ressource brute plafonnable ». Pour l'eau, le message est « l'eau n'a pas de plafond : son extracteur est une recette (D-09) » ;
+  - pas de doublon.
+- `resourceLimits[i].ratePerMinute` : obligatoire, fini, dans **[0, 1e9]**. **0 est permis** : il veut dire « je n'ai pas cette ressource ». Au-delà de 1e9, on bute sur le garde-fou de débit du solveur.
+- En `MAXIMISE`, les cibles sont des proportions, avec les mêmes bornes [1e-6, 1e9].
 
-- Le build passe par **le compose lui-même** (`docker compose build`, cache `type=gha` par `bake` ou `build-push-action` par cible). Le test de fumée lance `docker compose up -d --wait` avec `SATISFACTORY_DOCS_DIR` pointé sur la fixture. On vérifie donc aussi `depends_on` et les healthchecks.
-- Vérifications sur le front (`COPILOT_FRONT_PORT`), et sur le back pour sa santé et son port publié :
-  - `/` et `/xyz` contiennent `<app-root`, avec `Cache-Control: no-cache` ;
-  - `/api/items` répond 200 en JSON, et `/api/inconnu` 404 en problem+json ;
-  - le preflight CORS d'une autre origine répond 403 ;
-  - `/actuator/health` répond 404, car il n'est pas relayé ;
-  - les UID valent 10001 pour le back et 101 pour le front ;
-  - `/actuator/health` répond UP en direct sur le port du back, et les deux ports suivent les variables (la CI utilise d'autres valeurs que les défauts).
-- Tailles des deux images dans le résumé du job.
+## Partie 2 : module `copilot-mcp`
+
+### Démarrage
+
+- `McpMain.main` lit `SATISFACTORY_DOCS_DIR` (obligatoire) et `COPILOT_GAME_DATA_LOCALE` (défaut `fr`), puis construit `DocsDirectoryCatalogSource`. **En cas d'échec**, il écrit le message et l'action en français sur **stderr** et sort avec le code 1, avant toute ouverture du protocole.
+- Il démarre `McpServer.sync(StdioServerTransportProvider)`, nommé `satisfactory-copilot`, avec la version du projet et les trois outils. Le spike confirmera les noms exacts de l'API.
+- **Logs** : `slf4j-simple` configuré sur `System.err`, au niveau `info`. Aucun `System.out` dans le module, ce que vérifient un test et un `grep` dans la CI.
+- **Second catalogue pour la recherche (point 2 à confirmer)** : si la langue n'est pas `en-US`, les noms anglais sont lus une fois de plus avec `DocsCatalogLoader.load(en-US.json)`, et seule une `Map<ItemId, String>` est gardée. Le surcoût de démarrage et de mémoire sera mesuré.
+
+### Outils
+
+Les noms des paramètres sont ceux du DTO REST (D-64). Chaque description est en anglais, langue mieux suivie par les modèles, et dit l'unité, les bornes et le sens du mode (**point 1 à confirmer**).
+
+**`search_items`**
+- **Entrée** : `query` (texte, 2 caractères au moins après nettoyage), `limit` (1..50, défaut 20).
+- **Recherche** : accents et casse ignorés (NFD, sans diacritiques). La requête est cherchée comme sous-chaîne du nom localisé, du nom anglais et de l'id.
+- **Tri des résultats** : correspondance exacte, puis début de mot, puis sous-chaîne. À égalité, `NameOrder`.
+- **Sortie** : `items[] {id, name, englishName, form, rawResource, limitable}`, où `limitable` vaut vrai pour une source libre (utilisable dans `resourceLimits`). Une recherche sans résultat est un résultat vide, pas une erreur.
+
+**`list_alternate_recipes`**
+- **Entrée** : `itemId` optionnel. Il doit être connu, sinon `isError`.
+- **Sortie** : `recipes[] {id, name, machine {id, name}, products[] {id, name}}`, triés par `NameOrder`. Avec un `itemId`, ne restent que les alternatives qui le produisent.
+
+**`plan_production`**
+- **Entrée** : `targets[] {itemId, ratePerMinute}`, `mode?`, `tier?`, `alternateRecipeIds?`, `resourceLimits[] {itemId, ratePerMinute}?`. L'`inputSchema` décrit les types et les bornes, mais la validation reste celle de `PlanQueryValidator`.
+- **Sortie** (D-63), en `structuredContent`, avec un `outputSchema` et le même JSON en texte :
+  - `status` : `OPTIMAL` ou `PARTIAL` ;
+  - `mode` ;
+  - `scale` ;
+  - `targets[] {id, name, ratePerMinute}` : le débit atteint, soit `scale` × la demande ;
+  - `bottlenecks[] {kind, id, name}` ;
+  - `steps[]` : `recipe {id, name, alternate}`, `machine {id, name}`, `machines`, `proposal {count, clockPercent}`, `inputs[]` et `outputs[] {id, name, ratePerMinute}`, dans l'ordre `StepOrder` ;
+  - `rawResources[] {id, name, ratePerMinute, limitPerMinute}` ;
+  - `byproducts[] {id, name, ratePerMinute, sinkPointsPerMinute}` ;
+  - `summary {powerMW {min, max}, machines, sinkPointsPerMinute}`.
+- **Résultats du solveur** :
+
+| Résultat du solveur | Réponse de l'outil |
+|---|---|
+| `Plan` | `status: OPTIMAL` et `scale` du plan (1 en `FIXED`, le multiple en `MAXIMISE`) |
+| `Infeasible` `LP_INFEASIBLE`, λ > 0 | `status: PARTIAL`, avec le plan partiel, `scale` = λ, `bottlenecks` et `message` (`InfeasibleExplanation`) |
+| `Unbounded` | `status: UNBOUNDED` sans plan, avec un message français : rien ne limite la production, il faut ajouter un plafond |
+| `Infeasible` λ = 0 (`UNREACHABLE` ou rien de productible) | `isError: true` avec `InfeasibleExplanation` |
+| `InvalidPlanQueryException` | `isError: true`, avec « Requête invalide » et une ligne par `champ : message` |
+| Toute autre exception | `isError: true` avec « Erreur interne du serveur », la trace partant sur stderr |
+
+### Livraison
+
+- `maven-shade-plugin` produit `copilot-mcp/target/copilot-mcp.jar`, avec un `Main-Class` et la fusion des fichiers `META-INF/services`. Le fichier `map-maxima.json` est inclus.
+- `.mcp.json` est commité avec l'entrée `angular-cli` existante, plus `satisfactory-copilot` : `{"command": "java", "args": ["-jar", "copilot-mcp/target/copilot-mcp.jar"], "env": {"SATISFACTORY_DOCS_DIR": "${SATISFACTORY_DOCS_DIR}"}}`.
+- Documentation : un `copilot-mcp/CLAUDE.md`, la table des modules du `CLAUDE.md` racine, et dans le README une section « Utiliser le solveur depuis une IA » (Claude Code et Claude Desktop, Java 25 sur le PATH, repli sur le chemin absolu de `java`).
+
+## Tests
+
+- **`copilot-application`** : validation (règles actuelles et nouvelles), `PlanningUseCase` sur la fixture (fixe, MAXIMISE, plafond qui donne un plan partiel, plafond à 0, plafond sur l'eau refusé), `CatalogQueries.searchItems` (accents, casse, nom anglais, id, ordre, limite).
+- **`copilot-mcp`, unitaires** : traduction `PlanResult` → JSON de l'outil pour chaque ligne du tableau ci-dessus, et schémas des outils.
+- **`copilot-mcp`, bout en bout** (`McpStdioEndToEndTest`) : on lance `McpMain` en **sous-processus** (`java -cp` + `java.class.path` du test), avec la fixture copiée en `en-US.json` / `fr.json`, puis on lui parle en JSON-RPC sur ses flux. Le test vérifie :
+  - `initialize`, puis `tools/list` (trois outils et leurs schémas) ;
+  - un `tools/call` réussi par outil, un `tools/call` invalide et un `PARTIAL` ;
+  - **chaque ligne de stdout est un message JSON-RPC valide** (D-61) ;
+  - sans `SATISFACTORY_DOCS_DIR`, le code de sortie est 1, stderr est en français et stdout est vide.
+- **CI** : `maven.yml` lance déjà `./mvnw verify`, qui couvre les nouveaux modules. On ajoute seulement une étape qui vérifie que `copilot-mcp.jar` est produit.
 
 ## Tâches
 
-1. **TDD sur `copilot-app`** : suppression de `SpaFallbackConfig` et de ses tests ; `./mvnw -q verify` vert.
-2. **`Dockerfile`** : cibles `back` et `front` ; `docker/nginx/nginx.conf` ; `.dockerignore` inchangé.
-3. **`compose.yaml`** : services `back` et `front`. `COPILOT_PORT` devient `COPILOT_FRONT_PORT` (défaut 8090), et `COPILOT_BACK_PORT` (défaut 8091) est ajouté. Mise à jour de `.env.example`, du `.env` local et de la section Docker de `CLAUDE.md`.
-4. **CI** : `docker.yml` comme ci-dessus.
-5. **Vérification à la main dans Docker Desktop** : démarrer le projet (le back puis le front), arrêter et redémarrer le back seul (le client affiche le bandeau, puis revient), arrêter le front seul.
-6. **Décisions et doc** : D-57 dans `docs/decisions.md` et `CONTEXT.md` ; D-52 marquée « Révisée par D-57 » ; mise à jour des points ouverts ; Dylan Dog sur le diff ; PR.
+1. **Spike SDK (D-62)** : module `copilot-mcp` minimal avec un outil `ping`. Vérifier :
+   - `dependency:tree`, sans Jackson 2 ni `org.springframework*` ;
+   - les deux règles enforcer au vert ;
+   - le jar shade lancé depuis Claude Code par `.mcp.json`.
 
-## Points confirmés à la validation (2026-11-28)
+   Noter la version retenue et les noms exacts de l'API. **Si le spike échoue**, je reviens vers toi avant de basculer sur le repli JSON-RPC.
+2. **TDD : extraction de `copilot-application`**, classe par classe, avec `./mvnw -q verify` vert et les tests REST inchangés à chaque étape.
+3. **TDD : nouvelles règles** (`mode`, `resourceLimits`) et `PlanningUseCase` en MAXIMISE et sous plafonds.
+4. **TDD : `CatalogQueries.searchItems`**, puis mesure du second chargement anglais.
+5. **TDD : les trois outils MCP** et la traduction des résultats.
+6. **Bout en bout** stdio, livraison (shade, `.mcp.json`) et essai réel depuis Claude Code sur les vraies données : « combien d'ordinateurs avec 480 de fer et 240 de cuivre ? ».
+7. **Docs et revue** : `CLAUDE.md` (racine et modules), README, points ouverts, Dylan Dog une fois sur le diff complet, PR.
 
-1. **Ports (tranché le 2026-11-28)** : front et back réglables, `COPILOT_FRONT_PORT` (8090) et `COPILOT_BACK_PORT` (8091), liés à `COPILOT_BIND` (127.0.0.1). Swagger est joignable des deux côtés. Les ports internes restent 8080 dans les deux conteneurs.
-2. **Suppression de `SpaFallbackConfig`.** Variante : le garder pour pouvoir revenir à une seule image. Je ne la recommande pas : ce serait du code mort en production.
-3. **Un seul `Dockerfile` multi-cibles**, plutôt que deux fichiers : l'étape de build Angular et le contexte restent partagés.
-4. **Sur `restart: unless-stopped`** : un conteneur que tu arrêtes dans Docker Desktop reste arrêté. Au redémarrage de Docker Desktop, il ne revient que s'il tournait au moment de l'arrêt.
+## Points à confirmer à la validation
+
+1. **Descriptions des outils en anglais**, alors que les noms et les messages restent en français. Les modèles suivent mieux des descriptions anglaises, mais cela fait exception à la règle « textes en français » du CLAUDE.md. Variante : tout en français.
+2. **Recherche dans les deux langues** : il faut un second chargement de `en-US.json` au démarrage, car `Item` ne porte qu'un nom localisé. Le coût est estimé à moins d'une seconde, à mesurer. Variante : chercher seulement dans la langue configurée et par id.
+3. **Ajustement de D-64** : le texte français d'un `Infeasible` passe aussi dans `copilot-application` (`InfeasibleExplanation`), pour que le MCP et le 422 disent la même chose.
+4. **Plafond à 0 permis** (« je n'ai pas cette ressource »), comme l'accepte déjà le solveur.
