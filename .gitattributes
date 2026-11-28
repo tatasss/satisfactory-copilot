@@ -2,3 +2,7 @@ mvnw text eol=lf
 *.cmd text eol=crlf
 # Contrat OpenAPI (D-28) : comparé octet à octet par OpenApiContractTest, toujours en LF.
 copilot-app/openapi.json text eol=lf
+# Fichiers Docker (D-50) : lus sous Linux, toujours en LF.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+compose.yaml text eol=lf

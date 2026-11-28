@@ -13,14 +13,17 @@ import org.springframework.boot.test.context.runner.ContextConsumer;
 import org.springframework.core.io.support.SpringFactoriesLoader;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class StartupCatalogSourceTest {
 
@@ -73,6 +76,57 @@ class StartupCatalogSourceTest {
     void unset_docs_dir_fails_startup_like_an_empty_one() {
         runner.run(failsWith(analysis ->
                 assertThat(analysis.getDescription()).contains("copilot.game-data.docs-dir").contains("vide")));
+    }
+
+    @Test
+    void an_unreadable_docs_dir_fails_startup_saying_so_instead_of_missing_files() throws IOException {
+        // Dans l'image, l'application tourne sous l'UID 10001 (D-55) : un dossier copié en 700 sur le serveur existe
+        // mais ne se lit pas, et « introuvable » y enverrait chercher une faute de chemin.
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "droits POSIX requis");
+        FixtureDocs.copyTo(dir);
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeTrue(!Files.isReadable(dir), "lancé en root : les droits ne s'appliquent pas");
+
+            runner.withPropertyValues(GameDataProperties.DOCS_DIR + "=" + dir).run(failsWith(analysis -> {
+                assertThat(analysis.getDescription()).contains(dir.toAbsolutePath().toString())
+                        .contains("n'est pas lisible").doesNotContain("introuvable");
+                assertThat(analysis.getAction()).contains("lecture");
+            }));
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    void a_docs_dir_readable_but_not_traversable_fails_startup_saying_so() throws IOException {
+        // Cas classique d'un « chmod -R a+r » sans X : le dossier se liste, mais ses fichiers ne s'ouvrent pas.
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "droits POSIX requis");
+        FixtureDocs.copyTo(dir);
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r--r--r--"));
+        try {
+            assumeTrue(!Files.isExecutable(dir), "lancé en root : les droits ne s'appliquent pas");
+
+            runner.withPropertyValues(GameDataProperties.DOCS_DIR + "=" + dir).run(failsWith(analysis ->
+                    assertThat(analysis.getDescription()).contains("n'est pas lisible").doesNotContain("introuvable")));
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    void an_unreadable_game_file_fails_startup_saying_so_instead_of_missing() throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "droits POSIX requis");
+        FixtureDocs.copyTo(dir);
+        Path structure = dir.resolve(FixtureDocs.STRUCTURE);
+        Files.setPosixFilePermissions(structure, PosixFilePermissions.fromString("---------"));
+        assumeTrue(!Files.isReadable(structure), "lancé en root : les droits ne s'appliquent pas");
+
+        runner.withPropertyValues(GameDataProperties.DOCS_DIR + "=" + dir).run(failsWith(analysis -> {
+            assertThat(analysis.getDescription()).contains(structure.toAbsolutePath().toString())
+                    .contains("n'est pas lisible").doesNotContain("introuvable");
+            assertThat(analysis.getAction()).contains("lecture");
+        }));
     }
 
     @Test

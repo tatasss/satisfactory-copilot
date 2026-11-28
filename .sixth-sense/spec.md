@@ -1,154 +1,167 @@
-# Spec — Étape 6 : vue Graphe du plan dans `copilot-web` (D-38 à D-48)
+# Spec — Étape 7 : conteneurisation (D-49 à D-56)
 
-- Statut : **validée le 2026-11-27** (points à confirmer : tous acceptés)
-- Une PR : `feat/plan-graph`, depuis `master` @ `9bd70cc` (PR #12 mergée).
-- Spec précédente : `.sixth-sense/specs/etape-5-web-front.md`
-- Sources :
-  - `CONTEXT.md` et `docs/decisions.md`, section « Vue Graphe du plan » : D-38 à D-48, issues du roundtable du 2026-11-27 ;
-  - la maquette `docs/design/maquette-v1.pdf`, page 1 ;
-  - le contrat `copilot-app/openapi.json` (`PlanResponse`, D-19 à D-21) ;
-  - les versions relevées sur npm le 2026-11-27 : `@foblex/flow` **19.4.0**, `@dagrejs/dagre` **3.1.4**, `ngx-vflow` **2.7.0** (repli).
+- Statut : **validée le 2026-11-28** (points à confirmer : tous acceptés)
+- Une PR : `feat/docker`, depuis `master` @ `origin/master` du 2026-11-28 (PR #13 mergée).
+- Spec précédente : `.sixth-sense/specs/etape-6-plan-graph.md`
+- Sources : `CONTEXT.md` et `docs/decisions.md`, section « Conteneurisation » : D-49 à D-56, issues du roundtable du 2026-11-28.
 
 ## Objectif
 
-Remplacer l'emplacement « Vue graphe à venir » par le graphe du plan de la maquette : nœuds placés automatiquement en couches, bascule horizontal / vertical, zoom (boutons, Ctrl + molette, pincement), déplacement par glisser du fond, ajustement automatique, mini-carte pour les gros plans, sous-produits en pointillés orange. Le graphe est en **lecture seule** et ne fait **aucun calcul métier** : il montre les nœuds et les liens de `POST /api/plans` (D-19).
+Une seule image Docker où `copilot-app` sert l'API **et** le front Angular buildé, sans CORS en production, lancée en local par `docker compose up --build`, et prête à être déployée telle quelle sur un serveur. Les données du jeu ne sont jamais dans l'image : elles sont montées en lecture seule (D-49). La CI construit l'image et la fait tourner sur la fixture à chaque PR (D-56).
 
 ## Hors périmètre
 
-- Modifier le contrat de l'API : le front se contente de `PlanResponse` tel quel.
-- Déplacer les nœuds à la main, créer ou supprimer des liens, sélectionner un nœud, export en image.
-- Mise en page ELK, routage orthogonal fin des liens (D-38).
-- Survol ou focus d'un nœud avec détail (entrées, sorties, puissance) : le Tableau reste la vue détaillée (D-45).
-- Plusieurs objectifs dans une même requête (l'API le permet, le formulaire non) : la mise en page les gère (D-39), mais rien n'est ajouté au formulaire.
+- Publication sur un registre (GHCR ou autre), scan de vulnérabilités (Trivy).
+- Déploiement serveur : HTTPS, reverse proxy, authentification, choix de l'hébergeur.
+- Image autonome contenant les données du jeu (piste v2 de D-49, registre privé seulement).
+- Endpoints Actuator autres que `health` (`info`, `metrics`, `prometheus`).
+- Optimisation du démarrage : cache AOT, JRE jlink, image native (D-50, D-51).
+- Tout changement du contrat de l'API ou du front Angular : le front utilise déjà une URL de base relative (`api.config.ts`, `baseUrl: ''`).
 
-## Dépendances
+## Faits relevés (2026-11-28)
 
-| Paquet | Version | Rôle |
-|--------|---------|------|
-| `@foblex/flow` | 19.4.x | rendu, zoom, déplacement, ajustement, mini-carte (D-38) |
-| `@foblex/platform`, `@foblex/mediator`, `@foblex/2d`, `@foblex/utils` | versions demandées par le README de 19.4 | paquets compagnons de `@foblex/flow` |
-| `@dagrejs/dagre` | 3.1.x | mise en page en couches (D-46) |
+- `en-US.json` et `fr.json` pèsent 10,6 Mo chacun ; ils ne sont pas dans le dépôt.
+- Le jar actuel pèse 28,9 Mo et démarre en **1,5 à 1,7 s** avec les vraies données (JDK 25, Windows, deux mesures).
+- La fixture `copilot-gamedata/src/test/resources/docs-sample.{en-US,fr}.json` existe.
+- `npm run build` lance `prebuild` → `gen:api`, qui lit `../copilot-app/openapi.json` : l'étape Node a besoin de ce fichier.
+- `mvnw` est en LF (`.gitattributes`), et sa fonction `trim` absorbe le CRLF de `maven-wrapper.properties`. On le lance par `sh mvnw`, sans compter sur le bit exécutable.
+- `ApiExceptionHandler` étend `ResponseEntityExceptionHandler` : une URL `/api/...` inconnue répond aujourd'hui 404 en ProblemDetail, et doit le rester.
 
-- Installation à la main (`npm install`), **sans `ng add`** : pas de thème par défaut de Foblex dans `angular.json` (D-33 : jetons `--mat-sys-*` seulement). Seuls les styles structurels indispensables de Foblex sont importés, dans le `.scss` du composant du graphe.
-- Ces paquets ne sont importés que sous `planner/` : ils restent dans le bundle lazy (D-31). Le build ne doit pas dépasser les budgets d'`angular.json` ; si c'est le cas, on relève le budget du bundle initial seulement s'il est touché, ce qui serait un bug.
-- `@foblex/flow-dagre-layout` n'est **pas** installé (D-46).
+## Tranche C1 — `copilot-app` (TDD ; D-52, D-53, D-54)
 
-## Tranche G0 — Spike Foblex (garde-fou de D-38), à faire en premier
+### Actuator (D-53)
 
-Un composant `plan-graph` minimal, branché à la place de `graph-placeholder`, avec 3 nœuds et 2 liens en dur, vérifie sur Angular 22 zoneless, dans le navigateur :
+- Dépendance `spring-boot-starter-actuator` (version gérée par le BOM de Spring Boot 4.2.0).
+- `application.yml` :
+  ```yaml
+  management:
+    endpoints.web.exposure.include: health
+    endpoint.health:
+      show-details: never
+      probes.enabled: true
+  ```
+- Tests (`@SpringBootTest` sur la fixture, comme les tests existants) :
+  - `GET /actuator/health` → 200, corps `{"status":"UP"}` sans `components` ni `details` ;
+  - `GET /actuator/health/liveness` et `/readiness` → 200 ;
+  - `GET /actuator/env`, `/actuator/info` et `/actuator/beans` → 404.
+- Le contrat `openapi.json` (D-28) ne doit pas changer : springdoc n'expose pas Actuator par défaut. `OpenApiContractTest` le vérifie déjà.
 
-1. le rendu de nœuds HTML (composants Angular) aux positions qu'on leur donne, sans `zone.js` ni erreur de console ;
-2. **la molette seule laisse défiler la page**, Ctrl + molette zoome autour du pointeur, le pincement zoome ; bornes de zoom 0,2 et 2 ;
-3. glisser le fond déplace le graphe ; **les nœuds ne se déplacent pas** et aucun lien ne peut être créé ;
-4. l'ajustement à l'écran, appelé par le code au premier affichage (après le rendu), et lecture de l'échelle obtenue (D-43) ;
-5. la mini-carte `f-minimap` ;
-6. un libellé HTML au milieu d'un lien, et un lien en pointillés stylé par CSS ;
-7. les liens suivent-ils les points de passage de dagre ou Foblex trace-t-il ses propres chemins entre les connecteurs (voir G1, points de passage).
+### Fallback SPA (D-52)
 
-Les sélecteurs et API de Foblex sont vérifiés dans `node_modules/@foblex/flow/AI.md` (guide fourni avec la version installée), pas devinés.
+- Un contrôleur `SpaFallbackController` dans un nouveau paquet `com.satisfactorycopilot.app.web` répond aux GET dont le chemin :
+  - n'a **pas d'extension** dans son dernier segment (pas de `.`) ;
+  - ne commence **pas** par `/api`, `/actuator`, `/v3/api-docs`, `/swagger-ui` ni `/swagger-ui.html`.
 
-**Résultat** consigné dans la PR, point par point. **Si un point bloquant échoue** (1 à 4), le spike est refait avec **ngx-vflow** 2.7 ; si ngx-vflow passe, on garde ngx-vflow, je mets à jour D-38 et je te préviens avant d'aller plus loin. La fonction de mise en page de G1 ne dépend d'aucune des deux bibliothèques. Un échec sur 5 à 7 n'est pas bloquant : il est contourné (par exemple, liens sans points de passage) et signalé.
+  Il fait un `forward:/index.html`, servi par les ressources statiques.
+- Le mécanisme exact (motifs `PathPattern` avec exclusion par expression régulière, ou un `PathResourceResolver` personnalisé) est choisi pendant le TDD. Le comportement ci-dessous est la référence.
+- Les ressources statiques viennent de `spring.web.resources.static-locations`. Le défaut de Spring Boot reste en dev ; l'image fixe `file:/app/static/`.
+- Tests, avec `static-locations=classpath:/spa-test/` contenant un `index.html` et un `app.js` de test :
 
-## Tranche G1 — Mise en page : fonction pure (D-39 à D-41, D-43, D-44, D-46)
+| Requête | Attendu |
+|---|---|
+| `GET /` | 200, contenu d'`index.html` |
+| `GET /xyz`, `GET /a/b/c` | 200, contenu d'`index.html` |
+| `GET /app.js` | 200, contenu d'`app.js` |
+| `GET /absent.js` | 404 |
+| `GET /api/inconnu` | 404 ProblemDetail (inchangé) |
+| `GET /api/items` | 200 JSON (inchangé) |
+| `GET /actuator/health` | 200 JSON (pas `index.html`) |
+| `GET /v3/api-docs`, `GET /swagger-ui/index.html` | servis par springdoc (pas `index.html`) |
+| `POST /xyz` | pas `index.html` (405 ou 404) |
 
-### Arborescence (D-31, D-48)
+- Sans `index.html` (en dev, sans front buildé), `GET /xyz` répond 404, ce qui ne change rien au dev.
 
-```
-planner/results/plan-graph/
-  plan-layout.ts           fonction pure PlanResponse + orientation → PlanGraph
-  plan-layout.spec.ts
-  plan-graph/              composant Foblex (G2)
-  graph-node/              un nœud, @switch sur le type (G2)
-  graph-toolbar/           barre flottante (G2)
-  graph-legend/            légende (G2)
-```
+### CORS derrière un proxy (D-54)
 
-`graph-placeholder/` est supprimé.
+- Aucun changement de `CorsConfig`. On vérifie que `COPILOT_CORS_ALLOWED_ORIGINS=` (chaîne vide) donne bien une **liste vide** et ne démarre pas en erreur. Sinon, on ajuste la liaison (par exemple en filtrant les valeurs vides) et on écrit le test qui le montre.
+- `server.forward-headers-strategy` n'est **pas** mis dans `application.yml` : seule l'image le fixe (D-55), parce que le dev n'a pas de proxy et qu'accepter les `X-Forwarded-*` sans proxy permet à un client de mentir sur son schéma et son hôte.
+- Tests avec la liste vide et `server.forward-headers-strategy=native` :
+  - `POST /api/plans` avec `Origin: https://copilot.example.com`, `Host: app:8080`, `X-Forwarded-Proto: https` et `X-Forwarded-Host: copilot.example.com` → pas 403 (le plan est calculé) ;
+  - le même POST **sans** les `X-Forwarded-*` → 403, ce qui montre que le premier test vérifie bien quelque chose ;
+  - `POST /api/plans` avec `Origin: https://ailleurs.example` et les `X-Forwarded-*` de `copilot.example.com` → 403.
+- Si `native` ne s'applique pas dans `MockMvc`, qui ne passe pas par Tomcat, ces tests passent par `@SpringBootTest(webEnvironment = RANDOM_PORT)` avec un vrai client HTTP.
 
-### Modèle produit (types locaux au graphe, dérivés des types générés)
+## Tranche C2 — `Dockerfile` et `.dockerignore` (D-50, D-51, D-52, D-55)
 
-- `Orientation = 'horizontal' | 'vertical'`.
-- `PlanGraph = { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number }`.
-- `GraphNode`, union discriminée par `kind` :
-  - `step` : `id`, `machineName`, `machineCount` (`machines.exact`), `recipeName`, `alternate`, `mainOutput` (`outputs[0]` : item et débit), `objective: boolean` ;
-  - `raw` : `id`, `item`, `ratePerMinute` ;
-  - `byProduct` : `id`, `item`, `ratePerMinute`, `sinkPointsPerMinute` ;
-  - et pour tous : `x`, `y` (coin haut gauche), `width`, `height`.
-- `GraphEdge` : `id` (stable, construit sur `from`, `to` et `item`), `from`, `to`, `label` (texte déjà formaté), `byProduct: boolean`, `points` (points de passage de dagre).
+Les deux fichiers sont à la racine. Le Dockerfile est en trois étapes, avec des images en version mineure épinglée, relevée au moment de l'écrire. BuildKit est utilisé pour les montages de cache.
 
-### Règles
+1. **`web`** (`node:24-alpine`) :
+   - copie de `copilot-web/package.json` et `package-lock.json`, puis `npm ci` avec un cache npm monté (`--mount=type=cache`) ;
+   - copie de `copilot-app/openapi.json` puis de `copilot-web/` ;
+   - `npm run build`, qui génère le client puis construit → `copilot-web/dist/copilot-web/browser/`.
+2. **`app`** (`eclipse-temurin:25-jdk-alpine`) :
+   - copie de `mvnw`, `.mvn/`, du `pom.xml` racine et des quatre modules Java (pas `copilot-web`) ;
+   - `sh mvnw -q -B -pl copilot-app -am package -DskipTests`, avec `~/.m2` monté en cache ;
+   - `java -Djarmode=tools -jar copilot-app/target/copilot-app-*.jar extract --layers --launcher --destination /extracted`.
+3. **finale** (`eclipse-temurin:25-jre-alpine`) :
+   - `addgroup -S -g 10001 app && adduser -S -u 10001 -G app app` ;
+   - `WORKDIR /app` ;
+   - un `COPY --from=app` par couche, de la plus stable à la plus changeante : `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application` ;
+   - `COPY --from=web .../browser/ /app/static/` ;
+   - `ENV` :
+     - `SATISFACTORY_DOCS_DIR=/data/docs`,
+     - `COPILOT_CORS_ALLOWED_ORIGINS=`,
+     - `SERVER_FORWARD_HEADERS_STRATEGY=native`,
+     - `SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:/app/static/`,
+     - `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` ;
+   - `USER 10001`, `EXPOSE 8080` ;
+   - `HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 CMD wget -qO- http://localhost:8080/actuator/health || exit 1` ;
+   - `ENTRYPOINT ["java", "-jar", "/app/copilot-app.jar"]` (nom du lanceur produit par `extract --launcher`, à vérifier).
+- `.dockerignore` : `.git`, `**/node_modules`, `**/target`, `**/dist`, `**/.angular`, `.env*`, `**/application-dev.yml`, `.claude`, `.sixth-sense`, `.idea`, `*.iml`, `docs`.
+- **Mesures**, consignées dans la PR et dans D-50 / D-51 :
+  - la taille de l'image, avec la taille de chaque couche (`docker history`) ;
+  - le temps de démarrage dans le conteneur, avec les vraies données montées ;
+  - la mémoire occupée, avec les vraies données (`docker stats` après un plan calculé), pour fixer `mem_limit` à cette valeur avec une marge d'environ 50 %, arrondie.
+- Vérification à la main, sur ta machine : `docker build .`, puis un lancement sur les vraies données (front, plan calculé, graphe affiché).
 
-1. **Nœuds** : un par élément de `steps`, `rawResources` et `byProducts`, avec son `id` du contrat. **Aucun nœud pour `targets`** (D-39).
-2. **Liens** : un par élément de `edges`, **sauf ceux dont `to` est un nœud `target:`** (D-39). Un lien dont `from` ou `to` ne correspond à aucun nœud est ignoré (le contrat garantit que ça n'arrive pas ; aucune exception levée dans le rendu).
-3. **Objectif** (D-39) : une étape est `objective` si un lien d'`edges` part d'elle vers un nœud `target:`.
-4. **Libellé d'un lien** (D-41) : `EdgeDto.item` est un identifiant seul ; le nom et la forme de l'item viennent d'un index construit sur les items dénormalisés de la réponse (`steps[].inputs/outputs`, `rawResources`, `byProducts`, `targets`). Le débit est formaté par `formatRate` (`shared/format/`, unité selon la forme). Le nom de l'item précède le débit (« Câble · 40 /min ») **seulement** s'il diffère du produit principal du nœud de départ (`outputs[0]` d'une étape, item d'une ressource brute) ; un lien vers un nœud `surplus:` ne porte que le débit, et `byProduct = true`.
-5. **Tailles fixes** par type de nœud, constantes nommées exportées, et reprises en variables CSS par `graph-node` pour qu'il n'y ait qu'une source : étape et ressource brute **200 × 72 px**, sous-produit **200 × 92 px** (une ligne de plus, D-40). Taille d'un libellé de lien : largeur estimée sur le nombre de caractères (police mono), hauteur 20 px.
-6. **dagre** : `Graph({ multigraph: true })` (deux liens entre les mêmes nœuds, un par item, sont possibles), `rankdir` `LR` en horizontal, `TB` en vertical, `nodesep` 32, `ranksep` 80, `edgesep` 16, libellés au centre (`labelpos: 'c'`). Les cycles (boucles de recyclage, eau) sont cassés par dagre lui-même. dagre donne des centres : conversion en coin haut gauche. `width` / `height` du graphe : ceux renvoyés par dagre.
-7. **Mini-carte** (D-43) : `showMinimap(fitScale: number): boolean`, vraie si `fitScale < MINIMAP_SCALE_THRESHOLD` (0,6).
-8. Fonction **déterministe** (même entrée, même sortie) et sans DOM.
+## Tranche C3 — `compose.yaml`, `.env.example`, documentation (D-55)
 
-**Critères** (`plan-layout.spec.ts`, sur la réponse d'exemple de 5 Ordinateurs déjà utilisée par les tests de `results`, complétée au besoin) : nœuds attendus, sans `target:` ; lien vers la cible retiré ; étape de l'objectif marquée ; libellé avec ou sans nom d'item ; m³/min pour un fluide ; lien vers un sous-produit en pointillés et sans nom ; deux liens entre deux mêmes nœuds conservés ; un cycle ne fait pas échouer la mise en page ; en horizontal, la ressource brute est à gauche de l'étape objectif, en vertical au-dessus ; aucun chevauchement de nœuds ; règle de la mini-carte autour de 0,6.
+- `compose.yaml` à la racine, comme dans D-55, avec `mem_limit` issue de la mesure de C2.
+- `.env.example` commité, avec les commentaires en français :
+  - `SATISFACTORY_DOCS_DIR` (obligatoire, chemin de l'hôte) ;
+  - `COPILOT_GAME_DATA_LOCALE` (`fr` par défaut) ;
+  - `SPRINGDOC_SWAGGER_UI_ENABLED` / `SPRINGDOC_API_DOCS_ENABLED` (commentés, pour couper Swagger).
+- `.gitignore` : ajouter `.env`. Ta ligne `application-dev.yml`, déjà présente dans le dossier de travail, est commitée avec.
+- `CLAUDE.md` racine, section « Java backend » ou nouvelle section « Docker » : `docker compose up --build`, la variable obligatoire, l'URL `http://localhost:8080`. Il n'y a pas de README dans le dépôt ; on n'en crée pas.
+- Vérification : sans `SATISFACTORY_DOCS_DIR`, `docker compose up` échoue avec le message de `:?`. Avec la variable, l'application répond sur `http://localhost:8080`.
 
-## Tranche G2 — Composants (D-40, D-42, D-44, D-48)
+## Tranche C4 — CI `.github/workflows/docker.yml` (D-56)
 
-### `plan-view` (existant)
+- Déclencheurs : `pull_request` et `push` sur `master`, sans `paths`. Permissions `contents: read`.
+- Étapes :
+  1. `actions/checkout@v4` ;
+  2. `docker/setup-buildx-action` ;
+  3. `docker/build-push-action` : `push: false`, `load: true`, `tags: satisfactory-copilot:ci`, `cache-from/to: type=gha,mode=max` ;
+  4. le test de fumée en bash :
+     - copier la fixture dans `$RUNNER_TEMP/docs/` sous les noms `en-US.json` et `fr.json` ;
+     - lancer `docker run -d` avec ce dossier monté en `/data/docs:ro`, sur le port 8080 ;
+     - attendre l'état `healthy` (`docker inspect --format '{{.State.Health.Status}}'`) pendant 90 s au plus ; en cas d'échec, afficher `docker logs` ;
+     - vérifier que `curl -fsS /` et `/xyz` contiennent `<app-root` ;
+     - vérifier que `/api/items` répond 200 avec du JSON ;
+     - vérifier que `docker exec … id -u` donne `10001` ;
+  5. la taille de l'image (`docker image inspect --format '{{.Size}}'`, en Mo) dans `$GITHUB_STEP_SUMMARY`.
+- `maven.yml` et `web.yml` ne changent pas. Le check obligatoire reste un réglage de protection de branche, que tu fais toi-même.
 
-- `@case ('graph')` affiche `app-plan-graph` avec `[plan]` et `[orientation]`.
-- **Graphe devient la vue par défaut** (la maquette montre Graphe coché ; Tableau l'était seulement parce que le graphe manquait).
-- L'orientation est un `signal<Orientation>('horizontal')` de `plan-view` (D-42) : il survit au passage par le Tableau et à un nouveau plan, pas au rechargement de la page.
+## Tranche C5 — Fin de la fonctionnalité
 
-### `plan-graph`
+- Points ouverts de `CONTEXT.md` : les limites acceptées et les pistes v2.
+  - Pistes v2 : image autonome privée, publication sur GHCR, Trivy, `info` / `metrics`, jlink, HTTPS et authentification sur le serveur.
+  - Limites acceptées : par exemple l'architecture amd64 seule en CI, et la confiance faite aux `X-Forwarded-*` dès que l'image est exposée sans proxy.
+- D-50 et D-51 complétés avec les mesures.
+- Dylan Dog une seule fois, sur tout le diff. Corrections, puis la PR : la spec, les choix faits, les mesures et le résultat de la revue. Tu merges.
 
-- Entrées `plan` et `orientation` (`model()` pour que la barre la change) ; `computed` du `PlanGraph` (G1).
-- Rendu Foblex : un `graph-node` par nœud aux positions calculées, un lien par `GraphEdge` (avec son libellé au milieu), barre et mini-carte par-dessus. Connecteurs à droite / gauche en horizontal, en bas / en haut en vertical.
-- Hauteur de la zone : celle de la maquette sur grand écran (environ 480 px), 360 px sous 600 px ; jamais de défilement horizontal de la page.
-- Nœuds non déplaçables, aucune création de lien.
+## Ordre et commits
 
-### `graph-node`
+1. Décisions D-49 à D-56 et cette spec (déjà écrites, un commit).
+2. C1, en TDD, un commit par sous-partie si c'est utile.
+3. C2.
+4. C3.
+5. C4. Le test de fumée tourne pour de vrai sur la PR.
+6. C5.
 
-`@switch` sur `kind`, trois fichiers séparés, jetons `--mat-sys-*` seulement, nombres en `var(--app-font-mono)`, texte trop long coupé par « … » (avec le texte complet en `title`) :
+## Points confirmés à la validation (2026-11-28)
 
-| Type | Lignes | Couleurs |
-|------|--------|----------|
-| étape | « Constructeur ×2,67 » (`formatNumber`) ; recette + badge « alt » ; débit de `outputs[0]` | `surface-container-high`, bordure `outline-variant` |
-| étape objectif | idem | `primary-container` / `on-primary-container`, bordure `primary` (D-39) |
-| ressource brute | item ; « Ressource brute » ; débit | `secondary-container` / `on-secondary-container` |
-| sous-produit | « Sous-produit → AWESOME Sink » ; item ; débit ; « N points/min » | `tertiary-container` / `on-tertiary-container`, bordure en pointillés `tertiary` (D-40) |
-
-Les liens normaux sont en `outline`, les liens vers un sous-produit en pointillés `tertiary`, avec une flèche à l'arrivée.
-
-### `graph-toolbar` (D-42)
-
-Barre flottante en haut à droite de la zone : `mat-icon-button` − / + / « Ajuster » (icônes `zoom_out`, `zoom_in`, `fit_screen`, `aria-label` et `matTooltip` en français), séparateur, `mat-button-toggle-group` « Orientation » avec deux icônes (horizontal / vertical, `aria-label`). Sorties : `zoomIn`, `zoomOut`, `fit` ; orientation en `model()`.
-
-### `graph-legend`
-
-Sous la zone, comme la maquette : Ressource brute, Machine (nombre à pleine horloge), Objectif, Sous-produit → AWESOME Sink, avec les pastilles aux couleurs des nœuds.
-
-**Critères** (TestBed, harnesses Material) : Graphe affiché par défaut ; bascule vers le Tableau puis retour ; un nœud de chaque type avec son texte (×2,67, badge alt, points/min) et sa classe (objectif, sous-produit) ; la barre émet zoom avant, zoom arrière et ajuster ; changer l'orientation met à jour le `model` et survit au passage par le Tableau ; légende complète. Les positions réelles ne sont pas testées dans jsdom (G1 les couvre).
-
-## Tranche G3 — Interactions, cadrage, accessibilité (D-43, D-45, D-47)
-
-- **Molette et pincement** (D-45) : comme validé par G0 ; zoom entre 0,2 et 2.
-- **Clavier** : la zone du graphe a `tabindex="0"` et un focus visible ; flèches = déplacement de 40 px, `+` / `=` et `−` = zoom, `0` = ajuster ; les touches n'agissent que si la zone a le focus et ne font pas défiler la page.
-- **`aria-label` de la zone** : « Graphe du plan, N étape(s). Le détail est dans la vue Tableau. » (N = `steps.length`) ; la mini-carte est `aria-hidden="true"` ; la barre est atteignable au clavier.
-- **Ajustement** (D-47) : après le rendu du premier affichage, à chaque nouveau `plan` (même référence relancée comprise), à chaque bascule d'orientation et au clic sur Ajuster. Chaque ajustement relit l'échelle obtenue et réévalue `showMinimap` (D-43). Le retour depuis le Tableau recrée le composant, donc repart d'un ajustement.
-- **Calcul en cours** (D-36, D-47) : le graphe reste affiché, atténué par `plan-view` comme aujourd'hui, sans changer de cadrage.
-- **Plan partiel** (422) : affiché comme un plan (D-36), rien de spécifique.
-
-**Critères** : tests de composants : les touches au focus appellent zoom, déplacement et ajustement (l'API Foblex étant enveloppée dans une petite façade du composant, que le test observe) ; un nouveau `plan` et une bascule d'orientation déclenchent un ajustement ; `aria-label` avec le nombre d'étapes ; mini-carte présente ou absente selon l'échelle fournie par la façade.
-
-## Fin de la fonctionnalité
-
-1. Dans `copilot-web/` : lint, tests et build passent (en silencieux, erreurs seules). `./mvnw -q verify` n'est pas concerné (aucun fichier Java touché).
-2. Vérification manuelle dans le navigateur, back-end sur les vraies données (`SATISFACTORY_DOCS_DIR`) : 5 Ordinateurs (comparé à la maquette), un plan avec alternative (badge alt), un plan avec sous-produit, un gros plan (100 000 Ordinateurs/min : mini-carte, lisibilité), un plan avec boucle (eau ou recyclage), les deux orientations, Ctrl + molette et molette seule, clavier, écran étroit. Captures dans la PR.
-3. Dylan Dog **une seule fois**, sur toute la PR, puis code review et traitement des retours.
-4. `copilot-web/CLAUDE.md` : une section « Vue Graphe » (Foblex sans thème par défaut, mise en page maison, tailles de nœud partagées avec le SCSS).
-5. PR `feat/plan-graph` : résumé de la spec, choix faits (D-38 à D-48, résultat du spike G0), résultat de la review. Les limites acceptées vont dans les points ouverts de `CONTEXT.md`.
-
-## Points confirmés à la validation (2026-11-27)
-
-- **Graphe par défaut** sur la bascule Graphe / Tableau (maquette), au lieu du Tableau.
-- **Tailles fixes** des nœuds : 200 × 72 px (200 × 92 pour un sous-produit), texte coupé par « … ».
-- **Hauteur de la zone** du graphe : environ 480 px, 360 px sous 600 px de large.
-- **Repli ngx-vflow** décidé par moi si le spike échoue, avec un message avant de continuer, plutôt qu'un arrêt pour te demander.
+1. **`server.forward-headers-strategy` fixé seulement dans l'image**, pas dans `application.yml`. Sans proxy devant le conteneur, un client peut envoyer de faux `X-Forwarded-*`. Les conséquences sont faibles ici : pas d'authentification, et la seule chose touchée est la décision CORS. On l'accepte et on le note en point ouvert.
+2. **`docs/` exclu du contexte Docker** : la maquette PDF et les décisions n'ont rien à faire dans l'image.
+3. **Pas de README créé**, la documentation de lancement va dans `CLAUDE.md`. Variante : créer un `README.md` court, plus naturel pour un dépôt qui publiera une image.
+4. **amd64 seulement** en CI. Un serveur ARM (Raspberry Pi, Ampere) demanderait `platforms: linux/amd64,linux/arm64` avec QEMU, ce qui rallonge le build. Ça reste une piste.

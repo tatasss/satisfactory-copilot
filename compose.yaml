@@ -1,0 +1,29 @@
+# Satisfactory Copilot en local, en une commande (D-55) : docker compose up --build
+# puis http://localhost:8080 (ou COPILOT_PORT). Variables : voir .env.example.
+services:
+  copilot:
+    build: .
+    image: satisfactory-copilot:local
+    ports:
+      # Lié à 127.0.0.1 par défaut : sans authentification, l'API et Swagger ne sont pas exposés au réseau local
+      # (sous Linux, un port publié par Docker contourne UFW et firewalld). Sur un serveur, COPILOT_BIND explicite.
+      - "${COPILOT_BIND:-127.0.0.1}:${COPILOT_PORT:-8080}:8080"
+    volumes:
+      # D-49 : les données du jeu sont montées en lecture seule, jamais copiées dans l'image. Syntaxe longue pour
+      # qu'un chemin mal saisi fasse échouer le lancement au lieu de créer un dossier vide sur l'hôte.
+      - type: bind
+        source: ${SATISFACTORY_DOCS_DIR:?Définir SATISFACTORY_DOCS_DIR (dossier CommunityResources/Docs du jeu, voir .env.example)}
+        target: /data/docs
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      SATISFACTORY_DOCS_DIR: /data/docs
+      COPILOT_GAME_DATA_LOCALE: ${COPILOT_GAME_DATA_LOCALE:-fr}
+      # D-54 : Swagger UI et /v3/api-docs actifs par défaut, coupables depuis .env.
+      SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
+      SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
+    # Mesuré le 2026-11-28 (D-51) : tas utile sous 144 Mo, mémoire hors tas d'environ 150 Mo sous charge ; avec
+    # MaxRAMPercentage=50 (image), 512 Mo laissent 256 Mo de tas au plus et 256 Mo pour le reste.
+    mem_limit: 512m
+    restart: unless-stopped
