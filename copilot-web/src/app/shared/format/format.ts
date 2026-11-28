@@ -57,11 +57,11 @@ export function formatQuantity(value: number): string {
 
 /**
  * Objectif du titre du plan (D-35) : « 5 Ordinateur(s) /min », « 240 m³/min Pétrole brut » ; un très petit débit
- * garde deux chiffres significatifs (D-82).
+ * garde deux chiffres significatifs (D-82). Le nom s'accorde au débit affiché : 1,996 s'écrit « 2 Ordinateur(s) ».
  */
 export function planTitle(item: ItemDto, ratePerMinute: number): string {
   const rate = formatQuantity(ratePerMinute);
   return item.form === 'SOLID'
-    ? `${rate} ${pluralLabel(item.name, ratePerMinute, item.form)} /min`
+    ? `${rate} ${pluralLabel(item.name, Math.round(ratePerMinute * 100) / 100, item.form)} /min`
     : `${rate} ${rateUnit(item.form)} ${item.name}`;
 }

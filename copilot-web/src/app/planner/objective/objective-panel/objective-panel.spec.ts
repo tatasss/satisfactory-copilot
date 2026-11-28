@@ -247,6 +247,17 @@ describe('ObjectivePanel', () => {
       fixed.flush(COMPUTER_PLAN);
     });
 
+    it('ne recalcule pas quand on reclique sur le mode déjà choisi', async () => {
+      await fill('ordi', 'Ordinateur', '2');
+      await clickCalculate();
+      plans()[0].flush(COMPUTER_PLAN);
+      await stable();
+
+      await clickMode(0);
+
+      expect(plans()).toEqual([]);
+    });
+
     it('change de mode sans calculer et montre les erreurs quand le formulaire est invalide', async () => {
       await fill('ordi', 'Ordinateur', '2');
       await clickCalculate();

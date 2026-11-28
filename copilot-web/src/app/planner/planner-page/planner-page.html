@@ -31,7 +31,9 @@
         <p>Calcul du plan…</p>
       </div>
     } @else if (!problem) {
-      <p class="empty-state">Choisis un item et un débit, puis calcule le plan.</p>
+      <p class="empty-state">
+        {{ state.mode() === 'MAXIMISE' ? 'Choisis un item, puis calcule le plan.' : 'Choisis un item et un débit, puis calcule le plan.' }}
+      </p>
     }
   </div>
 </div>

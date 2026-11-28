@@ -101,6 +101,32 @@ describe('PlannerPage', () => {
     expect(document.activeElement?.closest('mat-button-toggle')?.getAttribute('value')).toBe('FIXED');
   });
 
+  it('donne le focus au débit manquant quand « Passer en débit fixe » ne peut pas calculer', async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    await (await loader.getHarness(MatButtonToggleHarness.with({ text: 'Maximiser' }))).check();
+    const item = await loader.getHarness(MatAutocompleteHarness.with({ selector: '.item-input' }));
+    await item.enterText('ordi');
+    await item.selectOption({ text: 'Ordinateur' });
+    element.querySelector<HTMLButtonElement>('button.calculate')!.click();
+    await settle();
+    http.expectOne('/api/plans').flush(UNBOUNDED, { status: 422, statusText: 'Erreur' });
+    await settle();
+
+    element.querySelector<HTMLButtonElement>('button.switch-to-fixed')!.click();
+    await settle();
+
+    http.expectNone('/api/plans');
+    expect(state.mode()).toBe('FIXED');
+    expect(document.activeElement?.classList).toContain('rate-input');
+  });
+
+  it('n’invite pas à saisir un débit en mode Maximiser', async () => {
+    state.mode.set('MAXIMISE');
+    await settle();
+
+    expect(element.querySelector('.empty-state')?.textContent).toContain('Choisis un item, puis calcule le plan.');
+  });
+
   it('montre une barre de progression pendant le premier calcul', async () => {
     state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] });
     await settle();

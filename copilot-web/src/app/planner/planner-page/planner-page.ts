@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, viewChild } from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import { planTitle } from '../../shared/format/format';
@@ -23,15 +23,26 @@ export class PlannerPage {
   protected readonly state = inject(PlannerState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly objective = viewChild.required(ObjectivePanel);
+  private readonly injector = inject(Injector);
 
   /**
-   * « Passer en débit fixe » (D-79) : recalcule depuis le formulaire comme la bascule de mode (D-81) ; le bandeau qui
-   * porte le bouton disparaît avec la réponse, et le focus passe au bouton « Débit fixe » de la bascule pour ne pas
-   * retomber sur la page (WCAG 2.4.3).
+   * « Passer en débit fixe » (D-79) : recalcule depuis le formulaire comme la bascule de mode (D-81). Si le calcul
+   * part, le bandeau qui porte le bouton disparaît avec la réponse et le focus passe au bouton « Débit fixe » de la
+   * bascule, pour ne pas retomber sur la page (WCAG 2.4.3). Sinon, le bandeau reste et le focus va au premier champ en
+   * erreur, le plus souvent le débit qui n'avait jamais été saisi. Le champ du débit n'existe qu'après le rendu.
    */
   protected switchToFixed(): void {
-    this.objective().changeMode('FIXED');
-    this.host.nativeElement.querySelector<HTMLElement>('.mode-toggle mat-button-toggle[value="FIXED"] button')?.focus();
+    const calculating = this.objective().changeMode('FIXED');
+    afterNextRender(
+      () => {
+        if (calculating || !this.objective().focusFirstInvalid()) {
+          this.host.nativeElement
+            .querySelector<HTMLElement>('.mode-toggle mat-button-toggle[value="FIXED"] button')
+            ?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   /**

@@ -47,6 +47,10 @@ describe('formatage fr-FR', () => {
     expect(planTitle({ id: 'Desc_Water_C', name: 'Eau', form: 'LIQUID' }, 0.00071)).toBe('0,00071 m³/min Eau');
   });
 
+  it('accorde le nom au débit affiché, pas au débit exact', () => {
+    expect(planTitle({ id: 'Desc_Computer_C', name: 'Ordinateur', form: 'SOLID' }, 1.996)).toBe('2 Ordinateur(s) /min');
+  });
+
   it('écrit une quantité avec deux décimales, ou deux chiffres significatifs sous 0,01 sans être nulle', () => {
     expect(formatQuantity(262.456)).toBe('262,46');
     expect(formatQuantity(0.004567)).toBe('0,0046');

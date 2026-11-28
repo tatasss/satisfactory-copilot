@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal } from '@angular/core';
 import { FormField, applyEach, disabled, form, submit, validate } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
@@ -82,6 +82,7 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
 })
 export class ObjectivePanel {
   protected readonly state = inject(PlannerState);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   private readonly items = computed(() => (this.state.items.hasValue() ? this.state.items.value() : []));
   protected readonly alternates = computed(() =>
@@ -192,13 +193,22 @@ export class ObjectivePanel {
 
   /**
    * Change de mode (D-81) ; si un plan a déjà été demandé, recalcule depuis le formulaire, avec ce qui y a été modifié
-   * depuis. Un formulaire invalide montre ses erreurs, et le mode change sans calcul.
+   * depuis. Un formulaire invalide montre ses erreurs, et le mode change sans calcul. Renvoie `true` si un calcul part.
    */
-  changeMode(mode: PlanMode): void {
+  changeMode(mode: PlanMode): boolean {
     this.state.mode.set(mode);
-    if (this.state.submitted()) {
-      this.submitForm();
+    if (!this.state.submitted()) {
+      return false;
     }
+    this.submitForm();
+    return this.objective().valid();
+  }
+
+  /** Donne le focus au premier champ en erreur affiché ; `false` s'il n'y en a aucun. */
+  focusFirstInvalid(): boolean {
+    const field = this.host.nativeElement.querySelector<HTMLElement>('.mat-form-field-invalid input');
+    field?.focus();
+    return !!field;
   }
 
   private submitForm(): void {
