@@ -2,7 +2,7 @@ package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
-import com.satisfactorycopilot.application.catalog.NameOrder;
+import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,9 +33,6 @@ public class ItemController {
                     schema = @Schema(implementation = ProblemSchemas.InternalErrorProblem.class)))
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<ItemDto> items() {
-        return catalogSource.catalog().items().stream()
-                .map(ItemDto::of)
-                .sorted(NameOrder.of(catalogSource.locale(), ItemDto::name, ItemDto::id))
-                .toList();
+        return new CatalogQueries(catalogSource).items().stream().map(ItemDto::of).toList();
     }
 }

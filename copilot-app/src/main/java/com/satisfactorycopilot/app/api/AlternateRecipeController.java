@@ -5,7 +5,7 @@ import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.app.api.dto.ItemRateDto;
 import com.satisfactorycopilot.app.api.dto.MachineRefDto;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
-import com.satisfactorycopilot.application.catalog.NameOrder;
+import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Recipe;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,10 +39,8 @@ public class AlternateRecipeController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<AlternateRecipeDto> alternateRecipes() {
         GameCatalog catalog = catalogSource.catalog();
-        return catalog.recipes().stream()
-                .filter(Recipe::alternate)
+        return new CatalogQueries(catalogSource).alternateRecipes(null).stream()
                 .map(recipe -> toDto(catalog, recipe))
-                .sorted(NameOrder.of(catalogSource.locale(), AlternateRecipeDto::name, AlternateRecipeDto::id))
                 .toList();
     }
 
