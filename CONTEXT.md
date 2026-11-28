@@ -152,6 +152,21 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **MAXIMISE et plafonds saisis absents du REST et du front (D-60, 2026-11-28 ; fonctionnalité à venir)** : le serveur MCP les expose, pas `POST /api/plans`. À étendre dans une fonctionnalité dédiée, avec un roundtable et l'adaptation du front (une nouvelle forme d'erreur pour `Unbounded`, aujourd'hui un 500 en mode fixe, D-22).
 
+- **Serveur MCP (`feat/mcp-server`, revue Dylan Dog du 2026-11-28 ; limites acceptées en v1)** :
+  - **Exception inattendue au démarrage** : `McpMain` ne traduit que `CatalogUnavailableException`. Une `UncheckedIOException` du chargeur ou de `MapMaxima.load()` sort en trace anglaise sur stderr (code 1, stdout vide).
+  - **stdin fermé juste après les requêtes** (usage scripté) : le serveur s'arrête à la fin de stdin et peut perdre des réponses encore en cours. Un vrai client MCP garde stdin ouvert.
+  - **Langue sensible à la casse** : `COPILOT_GAME_DATA_LOCALE=en-us` cherche `en-us.json`, absent sur un système de fichiers sensible à la casse. Le message d'erreur reste juste.
+  - **Recherche** :
+    - les lettres sans décomposition Unicode (ß, ł, ø, œ) ne sont pas repliées ;
+    - la longueur minimale compte des unités UTF-16 (un emoji passe pour 2 caractères) ;
+    - une recherche faite seulement de séparateurs (« -- ») répond une liste vide.
+  - **Message de l'eau** : toute ressource brute qui n'est pas une source libre reçoit le message de l'eau, ce qui n'est juste qu'avec les données actuelles (D-09).
+  - **MAXIMISE aux extrêmes** :
+    - des proportions sur 15 ordres de grandeur donnent « Plan impossible » sans cause ;
+    - un plafond proche de 1e9 sur une ressource multipliée par les recettes peut donner `UNBOUNDED`, avec le conseil d'ajouter un plafond qui existe déjà.
+  - **Plafonds partiels** : une ressource sans plafond saisi garde le maximum de toute la carte. Au palier 9, le Converter transforme d'autres minerais en minerai de fer, si bien que « 480 de fer et 240 de cuivre » donne 262 ordinateurs/min, limités par le pétrole brut. C'est conforme au jeu, mais surprenant ; la description de l'outil le dit.
+  - **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException` ; une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.
+
 Questions de conception à trancher (relevées en revue, 2026-11-22 ; **reportées en v2**, décision du 2026-11-22 : la v1 est un MVP) :
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.
 - **Plancher de précision du figement (T6)** : ε minimal (1e-6) est de l'ordre de l'arrondi du presolve d'ojAlgo. Si d'autres ruptures apparaissent, relever ε minimal (1e-5) ou donner à la marge un plancher égal à la tolérance du solveur, plutôt qu'ajouter des reprises.

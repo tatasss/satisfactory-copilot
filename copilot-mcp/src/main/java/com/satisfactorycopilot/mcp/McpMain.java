@@ -85,6 +85,10 @@ public final class McpMain {
         McpSyncServer server = McpServer.sync(new StdioServerTransportProvider(json, signalEnd(in, closed), out))
                 .serverInfo("satisfactory-copilot", VERSION)
                 .capabilities(ServerCapabilities.builder().tools(false).build())
+                // Les schémas d'entrée décrivent les outils au modèle ; la validation est celle de CopilotTools et de
+                // PlanQueryValidator, dont les messages français nomment chaque champ (D-63). Celle du SDK passerait
+                // avant, avec ses propres messages (revue Dylan Dog).
+                .validateToolInputs(false)
                 .tools(ToolDefinitions.all(tools, json))
                 .build();
         LoggerFactory.getLogger(McpMain.class).info("Serveur MCP prêt");

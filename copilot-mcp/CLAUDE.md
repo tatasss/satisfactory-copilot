@@ -22,7 +22,7 @@ SATISFACTORY_DOCS_DIR=... java -jar copilot-mcp/target/copilot-mcp.jar   # parle
   - `maven.yml` fails on any `System.out.` in `src/main`, and `McpStdioEndToEndTest` checks that every stdout line is JSON-RPC.
 - **Tools** (`ToolDefinitions`, English descriptions; `CopilotTools`, SDK-free and unit-tested): `search_items(query, limit?)`, `list_alternate_recipes(itemId?)` and `plan_production(targets, mode?, tier?, alternateRecipeIds?, resourceLimits?)`. The parameter names are those of the REST DTO (D-64).
   - All tools are annotated read-only and idempotent.
-  - The SDK validates the arguments against `inputSchema` before calling the tool, so a wrong type comes back as the SDK's own error. `Arguments` repeats the type checks and rejects unknown arguments for clients that skip that validation.
+  - The SDK's own input validation is turned off (`validateToolInputs(false)`). The `inputSchema`s only describe the tools to the model. `Arguments` (types, unknown arguments) and `PlanQueryValidator` / `CatalogQueries` (rules) validate the arguments, and every error names its field in French (`McpStdioEndToEndTest` checks `tier: 10` and a string rate).
 - **Results** (D-63): JSON in `structuredContent` (each tool declares an `outputSchema`) and the same JSON as text. `plan_production` returns:
   - `status` (`OPTIMAL` / `PARTIAL` / `UNBOUNDED`), `mode` and `scale`, plus `message` for `PARTIAL` and `UNBOUNDED`;
   - `targets` (reached rates), `bottlenecks`;

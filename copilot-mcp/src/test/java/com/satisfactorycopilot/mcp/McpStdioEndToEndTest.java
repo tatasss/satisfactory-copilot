@@ -139,6 +139,22 @@ class McpStdioEndToEndTest {
     }
 
     @Test
+    void out_of_schema_arguments_get_the_french_field_errors_not_the_sdk_ones() throws Exception {
+        startServer();
+
+        JsonNode outOfRange = call("plan_production", Map.of(
+                "targets", List.of(Map.of("itemId", "Desc_HeavyOilResidue_C", "ratePerMinute", 20)), "tier", 10));
+        JsonNode wrongType = call("plan_production", Map.of(
+                "targets", List.of(Map.of("itemId", "Desc_HeavyOilResidue_C", "ratePerMinute", "vingt"))));
+
+        assertThat(outOfRange.path("isError").asBoolean()).isTrue();
+        assertThat(outOfRange.path("content").get(0).path("text").asString())
+                .isEqualTo("Requête invalide :\n- tier : doit être un entier entre 0 et 9, reçu 10");
+        assertThat(wrongType.path("content").get(0).path("text").asString())
+                .isEqualTo("Requête invalide :\n- targets[0].ratePerMinute : doit être un nombre");
+    }
+
+    @Test
     void the_server_stops_when_the_client_closes_stdin() throws Exception {
         startServer();
 
