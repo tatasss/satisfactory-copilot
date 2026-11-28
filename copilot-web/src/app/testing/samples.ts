@@ -40,6 +40,9 @@ export const step = (
 });
 
 export const COMPUTER_PLAN: PlanResponse = {
+  mode: 'FIXED',
+  scale: 1,
+  bottlenecks: [],
   targets: [{ id: 'target:Desc_Computer_C', item: COMPUTER, ratePerMinute: 5 }],
   rawResources: [
     { id: 'source:Desc_OreCopper_C', item: COPPER_ORE, ratePerMinute: 120 },

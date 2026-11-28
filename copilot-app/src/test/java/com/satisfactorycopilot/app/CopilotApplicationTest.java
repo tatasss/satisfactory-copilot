@@ -89,6 +89,7 @@ class CopilotApplicationTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("/api/plans").contains("/api/items").contains("/api/alternate-recipes")
+                .contains("/api/resources").contains("/problems/unbounded-plan")
                 .contains("outputs[0]").contains("m³/min").contains("recipe:").contains("/problems/infeasible-plan");
     }
 
@@ -99,13 +100,17 @@ class CopilotApplicationTest {
         JsonNode responses = spec.get("paths").get("/api/plans").get("post").get("responses");
 
         assertThat(ref(responses, "400")).isEqualTo("#/components/schemas/InvalidRequestProblem");
-        assertThat(ref(responses, "422")).isEqualTo("#/components/schemas/InfeasibleProblem");
+        assertThat(responses.get("422").get("content").get("application/problem+json").get("schema").get("oneOf"))
+                .extracting(alternative -> alternative.get("$ref").asString())
+                .containsExactly("#/components/schemas/InfeasibleProblem", "#/components/schemas/UnboundedProblem");
         assertThat(ref(responses, "500")).isEqualTo("#/components/schemas/InternalErrorProblem");
         assertThat(schemas.get("InvalidRequestProblem").get("properties").has("errors")).isTrue();
         assertThat(schemas.get("InfeasibleProblem").get("properties").propertyNames())
                 .contains("type", "title", "status", "detail", "instance", "reason", "scale", "bottlenecks",
                         "unreachableTargets", "missingSources", "partialPlan")
                 .doesNotContain("properties");
+        assertThat(schemas.get("UnboundedProblem").get("properties").propertyNames())
+                .contains("type", "title", "status", "detail", "instance", "unboundedTargets");
         assertThat(ref(spec.get("paths").get("/api/items").get("get").get("responses"), "500"))
                 .isEqualTo("#/components/schemas/InternalErrorProblem");
     }

@@ -5,12 +5,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /**
- * Corps de {@code POST /api/plans} (D-17). Mode, critères, plafonds et politiques de surplus gardent les défauts du
- * solveur en v1.
+ * Corps de {@code POST /api/plans} (D-17, D-71). Critères et politiques de surplus gardent les défauts du solveur.
  *
- * @param targets            objectifs, non vide, sans item en double
+ * @param targets            objectifs, non vide, sans item en double : débits en mode {@code FIXED}, proportions en
+ *                           {@code MAXIMISE}
  * @param alternateRecipeIds recettes alternatives choisies une à une ; absent = aucune
  * @param tier               palier de progression dans [0, 9] ; absent = 9
+ * @param mode               {@code FIXED} ou {@code MAXIMISE} ; absent = {@code FIXED}. Un texte, pas une énumération,
+ *                           pour qu'une valeur fausse reçoive le message français du validateur
+ * @param resourceLimits     plafonds saisis, dans les deux modes ; absent = le maximum de la carte pour chaque source
  */
 @Schema(description = "Une propriété inconnue est rejetée (400)")
 public record PlanRequestDto(
@@ -19,8 +22,20 @@ public record PlanRequestDto(
         @Schema(description = "Recettes alternatives choisies ; absent = aucune")
         List<String> alternateRecipeIds,
         @Schema(description = "Palier de progression, de 0 à 9 ; absent = 9", minimum = "0", maximum = "9")
-        Integer tier) {
+        Integer tier,
+        @Schema(description = "FIXED : les objectifs sont des débits à atteindre. MAXIMISE : ce sont des proportions,"
+                + " et le plan est le plus grand multiple (scale) que les plafonds permettent ; absent = FIXED",
+                allowableValues = {"FIXED", "MAXIMISE"})
+        String mode,
+        @Schema(description = "Plafonds d'extraction des sources libres (GET /api/resources), dans les deux modes ;"
+                + " une source sans plafond garde le maximum de la carte")
+        List<ResourceLimitDto> resourceLimits) {
 
     /** Palier par défaut : toute la progression du jeu (D-17). */
     public static final int DEFAULT_TIER = 9;
+
+    /** Requête en mode fixe, sans plafond : celle d'avant D-71. */
+    public PlanRequestDto(List<TargetDto> targets, List<String> alternateRecipeIds, Integer tier) {
+        this(targets, alternateRecipeIds, tier, null, null);
+    }
 }

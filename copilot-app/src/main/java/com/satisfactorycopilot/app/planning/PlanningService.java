@@ -9,6 +9,7 @@ import com.satisfactorycopilot.application.planning.PlanningUseCase;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.Plan;
+import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
@@ -34,15 +35,20 @@ public class PlanningService {
      *
      * @throws InvalidPlanQueryException si la requête enfreint une règle de D-17
      * @throws InfeasiblePlanException   si les objectifs ne sont pas atteignables
+     * @throws UnboundedPlanException    si, en mode maximiser, rien ne borne la production
      */
     public PlanResponse plan(PlanRequestDto dto) {
         GameCatalog catalog = catalogSource.catalog();
-        PlanResult result = useCase.plan(toQuery(dto));
+        PlanQuery query = toQuery(dto);
+        PlanResult result = useCase.plan(query);
+        // La requête est validée : le mode vaut FIXED, MAXIMISE ou null.
+        PlanMode mode = query.mode() == null ? PlanMode.FIXED : PlanMode.valueOf(query.mode());
         return switch (result) {
-            case Plan plan -> PlanMapper.toResponse(catalog, plan);
+            case Plan plan -> PlanMapper.toResponse(catalog, plan, mode.name());
             case Infeasible infeasible -> throw new InfeasiblePlanException(
-                    PlanMapper.toInfeasible(catalog, infeasible), infeasible.message());
-            // Impossible en mode fixe : une anomalie du solveur, jamais une réponse métier (D-22).
+                    PlanMapper.toInfeasible(catalog, infeasible, mode.name()), infeasible.message());
+            case Unbounded unbounded when mode == PlanMode.MAXIMISE -> throw PlanMapper.toUnbounded(catalog, unbounded);
+            // Impossible en mode fixe : une anomalie du solveur, jamais une réponse métier (D-22, D-73).
             case Unbounded unbounded -> throw new IllegalStateException("unbounded plan in fixed mode: " + unbounded);
         };
     }
@@ -57,6 +63,9 @@ public class PlanningService {
         List<PlanQuery.Target> targets = dto.targets() == null ? null : dto.targets().stream()
                 .map(t -> t == null ? null : new PlanQuery.Target(t.itemId(), t.ratePerMinute()))
                 .toList();
-        return new PlanQuery(targets, dto.alternateRecipeIds(), dto.tier());
+        List<PlanQuery.Limit> limits = dto.resourceLimits() == null ? null : dto.resourceLimits().stream()
+                .map(l -> l == null ? null : new PlanQuery.Limit(l.itemId(), l.ratePerMinute()))
+                .toList();
+        return new PlanQuery(targets, dto.alternateRecipeIds(), dto.tier(), dto.mode(), limits);
     }
 }

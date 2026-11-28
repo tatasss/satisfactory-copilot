@@ -5,6 +5,7 @@ import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.application.catalog.InvalidCatalogQueryException;
 import com.satisfactorycopilot.application.planning.FieldError;
 import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
+import com.satisfactorycopilot.application.planning.UnboundedExplanation;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import com.satisfactorycopilot.application.planning.PlanQuery;
 import com.satisfactorycopilot.application.planning.PlanningUseCase;
@@ -129,8 +130,7 @@ public final class CopilotTools {
                 case Unbounded unbounded -> success(ordered(
                         "status", "UNBOUNDED",
                         "mode", mode,
-                        "message", "Rien ne limite la production de " + names(catalog, unbounded.targets())
-                                + " : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme."));
+                        "message", UnboundedExplanation.of(catalog, unbounded)));
             };
         });
     }
@@ -262,10 +262,6 @@ public final class CopilotTools {
 
     private static Map<String, Object> power(PowerRange range) {
         return ordered("min", range.minMW(), "max", range.maxMW());
-    }
-
-    private static String names(GameCatalog catalog, List<ItemId> ids) {
-        return ids.stream().map(id -> catalog.item(id).orElseThrow().name()).collect(Collectors.joining(", "));
     }
 
     // ---------------------------------------------------------------- outils communs

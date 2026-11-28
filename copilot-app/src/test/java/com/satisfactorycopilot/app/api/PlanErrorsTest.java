@@ -20,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /** Erreurs de {@code POST /api/plans} en ProblemDetail (D-22), avec le vrai service et le vrai solveur. */
 @WebMvcTest(PlanController.class)
@@ -75,7 +76,18 @@ class PlanErrorsTest {
             palier négatif              | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "tier": -1}            | invalid-request   | tier                     | entre 0 et 9
             palier trop haut            | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "tier": 10}            | invalid-request   | tier                     | entre 0 et 9
             palier décimal              | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "tier": 9.5}           | invalid-request   | tier                     | type
-            propriété inconnue          | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mode": "MAXIMISE"}    | invalid-request   | mode                     | inconnue
+            propriété inconnue          | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "criteria": []}        | invalid-request   | criteria                 | inconnue
+            mode inconnu                | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mode": "MAX"}         | invalid-request   | mode                     | FIXED ou MAXIMISE
+            mode pas un texte           | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mode": []}            | invalid-request   | mode                     | type
+            plafond nul                 | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [null]} | invalid-request | resourceLimits[0]        | ne doit pas être nul
+            plafond sans item           | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"ratePerMinute": 1}]} | invalid-request | resourceLimits[0].itemId | obligatoire
+            plafond sans débit          | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_LiquidOil_C"}]} | invalid-request | resourceLimits[0].ratePerMinute | obligatoire
+            plafond négatif             | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": -1}]} | invalid-request | resourceLimits[0].ratePerMinute | ≥ 0
+            plafond au-delà du maximum  | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": 2e6}]} | invalid-request | resourceLimits[0].ratePerMinute | maximum de 1e6 /min
+            plafond en double           | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": 1}, {"itemId": "Desc_LiquidOil_C", "ratePerMinute": 2}]} | invalid-request | resourceLimits[1].itemId | en double
+            propriété inconnue en plafond | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": 1, "max": 2}]} | invalid-request | resourceLimits[0].max | inconnue
+            plafond sur un item inconnu | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_Nope_C", "ratePerMinute": 1}]} | unknown-reference | resourceLimits[0].itemId | Desc_Nope_C
+            plafond sur un produit      | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "resourceLimits": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}]} | unknown-reference | resourceLimits[0].itemId | plafonnable
             propriété inconnue imbriquée | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1, "cap": 3}]}             | invalid-request   | targets[0].cap           | inconnue
             item inconnu                | {"targets": [{"itemId": "Desc_Nope_C", "ratePerMinute": 1}]}                           | unknown-reference | targets[0].itemId        | Desc_Nope_C
             alternative inconnue        | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": ["Recipe_Nope_C"]} | unknown-reference | alternateRecipeIds[0] | Recipe_Nope_C
@@ -234,5 +246,60 @@ class PlanErrorsTest {
                 """);
         assertThat(json(result).get("detail").asString())
                 .isEqualTo("Objectif inatteignable : aucune recette ne produit Caoutchouc.");
+    }
+
+    @Test
+    void a_fixed_target_above_its_limit_gives_the_partial_plan_with_its_own_scale() throws Exception {
+        // 30 m³/min de pétrole ne donnent que 10 des 20 m³/min de résidus voulus : λ = 0,5.
+        MvcTestResult result = post("{\"targets\": [" + target(HOR, "20") + "], \"resourceLimits\": ["
+                + target("\"Desc_LiquidOil_C\"", "30") + "]}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson().isLenientlyEqualTo("""
+                {
+                  "type": "/problems/infeasible-plan",
+                  "bottlenecks": [{"kind": "CAP", "item": {"id": "Desc_LiquidOil_C"}}],
+                  "partialPlan": {
+                    "mode": "FIXED",
+                    "bottlenecks": [{"kind": "CAP", "item": {"id": "Desc_LiquidOil_C"}}]
+                  }
+                }
+                """);
+        JsonNode problem = json(result);
+        double scale = problem.get("scale").asDouble();
+        assertThat(scale).isCloseTo(0.5, within(1e-3));
+        assertThat(problem.get("partialPlan").get("scale").asDouble()).isEqualTo(scale);
+        assertThat(problem.get("partialPlan").get("targets").get(0).get("ratePerMinute").asDouble())
+                .isCloseTo(10.0, within(1e-3));
+    }
+
+    @Test
+    void a_zero_limit_on_the_only_source_gives_no_partial_plan() throws Exception {
+        JsonNode problem = json(post("{\"targets\": [" + target(HOR, "20") + "], \"resourceLimits\": ["
+                + target("\"Desc_LiquidOil_C\"", "0") + "]}"));
+
+        assertThat(problem.get("type").asString()).isEqualTo("/problems/infeasible-plan");
+        assertThat(problem.get("scale").asDouble()).isZero();
+        assertThat(problem.get("partialPlan").isNull()).isTrue();
+    }
+
+    @Test
+    void maximise_with_nothing_limiting_the_target_is_an_unbounded_plan() throws Exception {
+        // L'eau sort d'une recette sans ingrédient (D-09) : aucun plafond ne borne λ.
+        MvcTestResult result = post("{\"targets\": [" + target("\"Desc_Water_C\"", "1")
+                + "], \"mode\": \"MAXIMISE\"}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson().isLenientlyEqualTo("""
+                        {
+                          "type": "/problems/unbounded-plan",
+                          "title": "Production illimitée",
+                          "status": 422,
+                          "unboundedTargets": [{"id": "Desc_Water_C", "name": "Eau", "form": "LIQUID"}]
+                        }
+                        """);
+        JsonNode problem = json(result);
+        assertThat(problem.get("detail").asString()).contains("Eau").contains("mode FIXED")
+                .doesNotContain("ajouter dans resourceLimits");
     }
 }

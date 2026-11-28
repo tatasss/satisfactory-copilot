@@ -33,7 +33,7 @@ public class OpenApiConfig {
      * Schémas des corps de requête : leurs champs obligatoires sont ceux de leurs {@code @Schema}, les autres restent
      * facultatifs (D-17).
      */
-    static final Set<String> REQUEST_SCHEMAS = Set.of("PlanRequestDto", "TargetDto");
+    static final Set<String> REQUEST_SCHEMAS = Set.of("PlanRequestDto", "TargetDto", "ResourceLimitDto");
 
     /**
      * Toute propriété d'un schéma de réponse est toujours présente dans le JSON (D-28) : on la déclare obligatoire,

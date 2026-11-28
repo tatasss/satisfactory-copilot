@@ -3,6 +3,7 @@ package com.satisfactorycopilot.application.catalog;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 
 import java.text.Normalizer;
@@ -52,6 +53,22 @@ public final class CatalogQueries {
      * @param limitable   vrai pour une source libre, seule ressource qu'un plafond saisi peut borner (D-08b)
      */
     public record ItemMatch(Item item, String englishName, boolean limitable) {
+    }
+
+    /**
+     * Une source libre, seule ressource qu'un plafond saisi peut borner (D-08b, D-74).
+     *
+     * @param mapMaximum débit maximal sur toute la carte, plafond par défaut
+     */
+    public record Resource(Item item, Rate mapMaximum) {
+    }
+
+    /** Les sources libres, dans l'ordre du catalogue, avec le maximum de la carte (D-74). */
+    public List<Resource> resources() {
+        Map<ItemId, Rate> maxima = source.mapMaxima();
+        return source.catalog().freeSources().stream()
+                .map(item -> new Resource(item, maxima.get(item.id())))
+                .toList();
     }
 
     /** Tous les items, ressources brutes comprises, triés par nom puis par id. */

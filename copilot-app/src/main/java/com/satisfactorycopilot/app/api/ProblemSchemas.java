@@ -1,7 +1,7 @@
 package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
-import com.satisfactorycopilot.app.api.dto.InfeasibleDto.BottleneckDto;
+import com.satisfactorycopilot.app.api.dto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.app.api.dto.PlanResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -32,7 +32,7 @@ final class ProblemSchemas {
 
     @Schema(name = "InfeasibleProblem", description = "422 : type /problems/infeasible-plan")
     record InfeasibleProblem(
-            @Schema(example = "/problems/infeasible-plan") String type,
+            @Schema(allowableValues = "/problems/infeasible-plan") String type,
             @Schema(example = "Plan impossible") String title,
             @Schema(example = "422") int status,
             @Schema(description = "Explication en français", example = "Objectif atteignable à 63 %.") String detail,
@@ -47,6 +47,17 @@ final class ProblemSchemas {
             @Schema(description = "Items sans source dont ils dépendent (UNREACHABLE)") List<ItemDto> missingSources,
             @Schema(description = "Plan à λ × objectifs, au schéma de la réponse 200 ; null si λ = 0", nullable = true)
             PlanResponse partialPlan) {
+    }
+
+    @Schema(name = "UnboundedProblem", description = "422 : type /problems/unbounded-plan, en mode MAXIMISE seulement")
+    record UnboundedProblem(
+            @Schema(allowableValues = "/problems/unbounded-plan") String type,
+            @Schema(example = "Production illimitée") String title,
+            @Schema(example = "422") int status,
+            @Schema(description = "Explication en français, avec le conseil du mode FIXED") String detail,
+            @Schema(example = "/api/plans") String instance,
+            @Schema(description = "Objectifs que rien ne limite : ils ne consomment aucune ressource plafonnable")
+            List<ItemDto> unboundedTargets) {
     }
 
     @Schema(name = "InternalErrorProblem", description = "500 : type /problems/internal-error, sans détail interne")

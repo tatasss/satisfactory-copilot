@@ -133,12 +133,13 @@ class CopilotToolsTest {
     }
 
     @Test
-    void an_unbounded_maximisation_says_what_to_add() {
+    void an_unbounded_maximisation_advises_a_fixed_rate() {
         ToolOutcome outcome = tools.planProduction(Map.of("targets", List.of(target("Desc_Water_C", 1)),
                 "mode", "MAXIMISE"));
 
         assertThat(outcome.error()).isFalse();
-        assertThat(outcome.structured()).containsEntry("status", "UNBOUNDED").containsKey("message");
+        assertThat(outcome.structured()).containsEntry("status", "UNBOUNDED");
+        assertThat((String) outcome.structured().get("message")).contains("Eau").contains("mode FIXED");
     }
 
     @Test

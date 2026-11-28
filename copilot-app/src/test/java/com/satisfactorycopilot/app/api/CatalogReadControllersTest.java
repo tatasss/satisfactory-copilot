@@ -13,7 +13,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@WebMvcTest({ItemController.class, AlternateRecipeController.class})
+@WebMvcTest({ItemController.class, AlternateRecipeController.class, ResourceController.class})
 @Import(CatalogReadControllersTest.Fixture.class)
 class CatalogReadControllersTest {
 
@@ -57,6 +57,19 @@ class CatalogReadControllersTest {
                           "outputs": [
                             {"item": {"id": "Desc_Plastic_C", "name": "Plastique", "form": "SOLID"}, "ratePerMinute": 60.0}
                           ]
+                        }]
+                        """);
+    }
+
+    @Test
+    void resources_list_the_free_sources_with_their_map_maximum() {
+        // Seule source libre de la fixture : le pétrole brut. L'eau sort de sa recette (D-09), le reste est produit.
+        assertThat(mvc.get().uri("/api/resources")).hasStatusOk()
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        [{
+                          "item": {"id": "Desc_LiquidOil_C", "name": "Pétrole brut", "form": "LIQUID"},
+                          "mapMaximumPerMinute": 12600.0
                         }]
                         """);
     }
