@@ -1,0 +1,103 @@
+package com.satisfactorycopilot.application.planning;
+
+import com.satisfactorycopilot.application.FixtureCatalog;
+import com.satisfactorycopilot.application.planning.InvalidPlanQueryException.Kind;
+import com.satisfactorycopilot.domain.GameCatalog;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+class PlanQueryValidatorTest {
+
+    private static final String OIL = "Desc_LiquidOil_C";
+    private final GameCatalog catalog = FixtureCatalog.catalogSource().catalog();
+
+    private static PlanQuery query(String mode, List<PlanQuery.Limit> limits) {
+        return new PlanQuery(List.of(new PlanQuery.Target("Desc_Plastic_C", 10.0)), null, null, mode, limits);
+    }
+
+    private InvalidPlanQueryException rejected(PlanQuery query) {
+        return catchThrowableOfType(InvalidPlanQueryException.class,
+                () -> PlanQueryValidator.validate(query, catalog));
+    }
+
+    @Test
+    void mode_and_limits_are_optional() {
+        assertThatCode(() -> PlanQueryValidator.validate(query(null, null), catalog)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void both_modes_are_accepted() {
+        assertThatCode(() -> PlanQueryValidator.validate(query("FIXED", null), catalog)).doesNotThrowAnyException();
+        assertThatCode(() -> PlanQueryValidator.validate(query("MAXIMISE", null), catalog)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void an_unknown_mode_is_an_invalid_request() {
+        InvalidPlanQueryException e = rejected(query("MAXIMUM", null));
+
+        assertThat(e.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(e.errors()).containsExactly(new FieldError("mode", "doit valoir FIXED ou MAXIMISE, reçu MAXIMUM"));
+    }
+
+    @Test
+    void a_zero_limit_means_the_player_has_none_of_that_resource() {
+        assertThatCode(() -> PlanQueryValidator.validate(query(null, List.of(new PlanQuery.Limit(OIL, 0.0))), catalog))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void limit_values_are_checked_like_targets_but_from_zero() {
+        InvalidPlanQueryException e = rejected(query(null, List.of(
+                new PlanQuery.Limit(OIL, -1.0),
+                new PlanQuery.Limit("Desc_Water_C", null),
+                new PlanQuery.Limit("Desc_Rubber_C", Double.NaN),
+                new PlanQuery.Limit("Desc_Plastic_C", 2e9))));
+
+        assertThat(e.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(e.errors()).containsExactly(
+                new FieldError("resourceLimits[0].ratePerMinute", "doit être ≥ 0, reçu -1.0"),
+                new FieldError("resourceLimits[1].ratePerMinute", "est obligatoire"),
+                new FieldError("resourceLimits[2].ratePerMinute", "doit être un nombre fini"),
+                new FieldError("resourceLimits[3].ratePerMinute", "supérieur au maximum de 1e9 /min, reçu 2.0E9"));
+    }
+
+    @Test
+    void a_limit_needs_an_item_and_only_one_per_item() {
+        InvalidPlanQueryException e = rejected(query(null, List.of(
+                new PlanQuery.Limit(" ", 10.0), new PlanQuery.Limit(OIL, 10.0), new PlanQuery.Limit(OIL, 20.0))));
+
+        assertThat(e.errors()).containsExactly(
+                new FieldError("resourceLimits[0].itemId", "est obligatoire"),
+                new FieldError("resourceLimits[2].itemId", "plafond en double : " + OIL));
+    }
+
+    @Test
+    void a_null_limit_entry_is_rejected() {
+        List<PlanQuery.Limit> limits = new java.util.ArrayList<>();
+        limits.add(null);
+
+        assertThat(rejected(query(null, limits)).errors())
+                .containsExactly(new FieldError("resourceLimits[0]", "ne doit pas être nul"));
+    }
+
+    @Test
+    void limits_only_apply_to_raw_resources_extracted_from_the_map() {
+        InvalidPlanQueryException e = rejected(query(null, List.of(
+                new PlanQuery.Limit("Desc_Inconnu_C", 10.0),
+                new PlanQuery.Limit("Desc_Water_C", 10.0),
+                new PlanQuery.Limit("Desc_Plastic_C", 10.0))));
+
+        assertThat(e.kind()).isEqualTo(Kind.UNKNOWN_REFERENCE);
+        assertThat(e.errors()).containsExactly(
+                new FieldError("resourceLimits[0].itemId", "item inconnu : Desc_Inconnu_C"),
+                new FieldError("resourceLimits[1].itemId",
+                        "l'eau n'a pas de plafond : son extracteur est une recette (D-09)"),
+                new FieldError("resourceLimits[2].itemId",
+                        "Desc_Plastic_C n'est pas une ressource brute plafonnable"));
+    }
+}

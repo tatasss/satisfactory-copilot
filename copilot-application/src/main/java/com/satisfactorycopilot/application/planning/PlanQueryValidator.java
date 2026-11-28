@@ -2,16 +2,20 @@ package com.satisfactorycopilot.application.planning;
 
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException.Kind;
 import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Règles d'une demande de plan (D-17, D-22). Le cas d'usage valide en amont tout ce que {@link PlanRequest} rejetterait :
@@ -40,6 +44,8 @@ final class PlanQueryValidator {
         List<FieldError> invalid = new ArrayList<>();
         checkTargets(request.targets(), invalid);
         checkAlternates(request.alternateRecipeIds(), invalid);
+        checkMode(request.mode(), invalid);
+        checkLimits(request.resourceLimits(), invalid);
         if (request.tier() != null && (request.tier() < MIN_TIER || request.tier() > MAX_TIER)) {
             invalid.add(new FieldError("tier",
                     "doit être un entier entre " + MIN_TIER + " et " + MAX_TIER + ", reçu " + request.tier()));
@@ -67,8 +73,70 @@ final class PlanQueryValidator {
                 unknown.add(new FieldError(field, id + " n'est pas une recette alternative"));
             }
         }
+        checkLimitedItems(request.resourceLimits(), catalog, unknown);
         if (!unknown.isEmpty()) {
             throw new InvalidPlanQueryException(Kind.UNKNOWN_REFERENCE, unknown);
+        }
+    }
+
+    private static void checkMode(String mode, List<FieldError> errors) {
+        if (mode != null && Arrays.stream(PlanMode.values()).noneMatch(m -> m.name().equals(mode))) {
+            errors.add(new FieldError("mode", "doit valoir FIXED ou MAXIMISE, reçu " + mode));
+        }
+    }
+
+    private static void checkLimits(List<PlanQuery.Limit> limits, List<FieldError> errors) {
+        if (limits == null) {
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < limits.size(); i++) {
+            String path = "resourceLimits[" + i + "]";
+            PlanQuery.Limit limit = limits.get(i);
+            if (limit == null) {
+                errors.add(new FieldError(path, "ne doit pas être nul"));
+                continue;
+            }
+            if (limit.itemId() == null || limit.itemId().isBlank()) {
+                errors.add(new FieldError(path + ".itemId", "est obligatoire"));
+            } else if (!seen.add(limit.itemId())) {
+                errors.add(new FieldError(path + ".itemId", "plafond en double : " + limit.itemId()));
+            }
+            checkLimitRate(limit.ratePerMinute(), path + ".ratePerMinute", errors);
+        }
+    }
+
+    /** Comme un objectif, mais 0 est permis : « je n'ai pas cette ressource » (le solveur accepte un plafond nul). */
+    private static void checkLimitRate(Double rate, String field, List<FieldError> errors) {
+        if (rate == null) {
+            errors.add(new FieldError(field, "est obligatoire"));
+        } else if (!Double.isFinite(rate)) {
+            errors.add(new FieldError(field, "doit être un nombre fini"));
+        } else if (rate < 0) {
+            errors.add(new FieldError(field, "doit être ≥ 0, reçu " + rate));
+        } else if (rate > MAX_TARGET) {
+            errors.add(new FieldError(field, "supérieur au maximum de 1e9 /min, reçu " + rate));
+        }
+    }
+
+    /** Le solveur n'accepte de plafond que sur une source libre (D-08b) : tout autre item serait une exception. */
+    private static void checkLimitedItems(List<PlanQuery.Limit> limits, GameCatalog catalog, List<FieldError> errors) {
+        if (limits == null) {
+            return;
+        }
+        Set<ItemId> free = catalog.freeSources().stream().map(Item::id).collect(Collectors.toSet());
+        for (int i = 0; i < limits.size(); i++) {
+            String id = limits.get(i).itemId();
+            String field = "resourceLimits[" + i + "].itemId";
+            Optional<Item> item = catalog.item(ItemId.of(id));
+            if (item.isEmpty()) {
+                errors.add(new FieldError(field, "item inconnu : " + id));
+            } else if (item.get().rawResource() && !free.contains(item.get().id())) {
+                // Seule ressource brute qui n'est pas une source libre : l'eau, produite par sa recette (D-09).
+                errors.add(new FieldError(field, "l'eau n'a pas de plafond : son extracteur est une recette (D-09)"));
+            } else if (!free.contains(item.get().id())) {
+                errors.add(new FieldError(field, id + " n'est pas une ressource brute plafonnable"));
+            }
         }
     }
 

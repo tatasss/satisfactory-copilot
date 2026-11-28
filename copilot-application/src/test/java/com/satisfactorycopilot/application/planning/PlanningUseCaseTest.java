@@ -7,9 +7,13 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.solver.Bottleneck;
 import com.satisfactorycopilot.solver.Criterion;
+import com.satisfactorycopilot.solver.Infeasible;
+import com.satisfactorycopilot.solver.Plan;
 import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
+import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
 import org.junit.jupiter.api.Test;
 
@@ -17,11 +21,15 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 class PlanningUseCaseTest {
 
     private static final RecipeId ALTERNATE_PLASTIC = RecipeId.of("Recipe_Alternate_Plastic_1_C");
     private static final RecipeId PLASTIC = RecipeId.of("Recipe_Plastic_C");
+    private static final ItemId OIL = ItemId.of("Desc_LiquidOil_C");
+    private static final List<PlanQuery.Target> TARGET = List.of(new PlanQuery.Target("Desc_HeavyOilResidue_C", 20.0));
 
     private final CatalogSource source = FixtureCatalog.catalogSource();
     private final GameCatalog catalog = source.catalog();
@@ -66,5 +74,60 @@ class PlanningUseCaseTest {
         // Recipe_Plastic_C est débloquée par le milestone 5-1 : absente au palier 4.
         assertThat(available(service.toPlanRequest(request(List.of(), 4)))).doesNotContain(PLASTIC);
         assertThat(available(service.toPlanRequest(request(List.of(), 5)))).contains(PLASTIC);
+    }
+
+    @Test
+    void mode_defaults_to_fixed_and_limits_to_none() {
+        PlanRequest request = service.toPlanRequest(request(null, null));
+
+        assertThat(request.mode()).isEqualTo(PlanMode.FIXED);
+        assertThat(request.caps()).isEmpty();
+    }
+
+    @Test
+    void the_mode_and_the_limits_reach_the_solver() {
+        PlanRequest request = service.toPlanRequest(new PlanQuery(TARGET, null, null, "MAXIMISE",
+                List.of(new PlanQuery.Limit(OIL.value(), 300.0))));
+
+        assertThat(request.mode()).isEqualTo(PlanMode.MAXIMISE);
+        assertThat(request.caps()).containsExactly(Map.entry(OIL, Rate.perMinute(300)));
+        assertThat(request.mapMaxima()).isEqualTo(source.mapMaxima());
+    }
+
+    @Test
+    void maximising_under_a_limit_scales_the_proportions_up_to_the_bottleneck() {
+        PlanResult result = service.plan(new PlanQuery(TARGET, null, null, "MAXIMISE",
+                List.of(new PlanQuery.Limit(OIL.value(), 300.0))));
+
+        Plan plan = (Plan) result;
+        assertThat(plan.scale()).isGreaterThan(1);
+        // Le solveur se tient juste sous l'optimum : λ_eff = λ* × (1 − 1e-6).
+        assertThat(plan.extraction().get(OIL).perMinute()).isCloseTo(300, within(1e-3));
+        assertThat(plan.bottlenecks()).extracting(Bottleneck::item).contains(OIL);
+    }
+
+    @Test
+    void a_fixed_target_beyond_a_limit_gives_a_partial_plan_and_its_bottleneck() {
+        PlanResult result = service.plan(new PlanQuery(TARGET, null, null, null,
+                List.of(new PlanQuery.Limit(OIL.value(), 1.0))));
+
+        Infeasible infeasible = (Infeasible) result;
+        assertThat(infeasible.lambda()).isBetween(0.0, 1.0).isGreaterThan(0);
+        assertThat(infeasible.partial()).isPresent();
+        assertThat(infeasible.bottlenecks()).extracting(Bottleneck::item).contains(OIL);
+    }
+
+    @Test
+    void a_zero_limit_leaves_nothing_to_produce() {
+        PlanResult result = service.plan(new PlanQuery(TARGET, null, null, null,
+                List.of(new PlanQuery.Limit(OIL.value(), 0.0))));
+
+        assertThat(((Infeasible) result).lambda()).isZero();
+    }
+
+    @Test
+    void an_invalid_query_never_reaches_the_solver() {
+        assertThatThrownBy(() -> service.plan(new PlanQuery(TARGET, null, null, "MAXIMUM", null)))
+                .isInstanceOf(InvalidPlanQueryException.class);
     }
 }

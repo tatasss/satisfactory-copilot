@@ -8,6 +8,7 @@ import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
@@ -70,6 +71,13 @@ public class PlanningUseCase {
         Set<RecipeId> excluded = catalog.availableRecipes(progression).stream().map(Recipe::id)
                 .filter(id -> !allowed.contains(id))
                 .collect(Collectors.toSet());
-        return PlanRequest.of(targets, progression, catalogSource.mapMaxima()).withoutRecipes(excluded);
+        PlanRequest request = PlanRequest.of(targets, progression, catalogSource.mapMaxima()).withoutRecipes(excluded);
+        if (query.mode() != null) {
+            request = request.withMode(PlanMode.valueOf(query.mode()));
+        }
+        for (PlanQuery.Limit limit : Objects.requireNonNullElse(query.resourceLimits(), List.<PlanQuery.Limit>of())) {
+            request = request.withCap(ItemId.of(limit.itemId()), Rate.perMinute(limit.ratePerMinute()));
+        }
+        return request;
     }
 }
