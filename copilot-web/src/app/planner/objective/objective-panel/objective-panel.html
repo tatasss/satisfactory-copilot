@@ -1,11 +1,11 @@
 <form class="panel" novalidate (submit)="onSubmit($event)">
   <h2 class="title">Objectif</h2>
 
-  @if (state.catalogFailed()) {
+  @if (catalog.catalogFailed()) {
     <app-problem-banner
       message="Les données du jeu sont indisponibles."
       [retryable]="true"
-      (retry)="state.retryCatalog()"
+      (retry)="catalog.retryCatalog()"
     />
   }
 

@@ -1,6 +1,7 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, viewChild } from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
+import { CatalogState } from '../../shared/catalog/catalog-state';
 import { planTitle } from '../../shared/format/format';
 import { ObjectivePanel } from '../objective/objective-panel/objective-panel';
 import { PlannerState } from '../planner-state';
@@ -21,6 +22,7 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
 })
 export class PlannerPage {
   protected readonly state = inject(PlannerState);
+  private readonly catalog = inject(CatalogState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly objective = viewChild.required(ObjectivePanel);
   private readonly injector = inject(Injector);
@@ -56,7 +58,7 @@ export class PlannerPage {
     const node = plan?.targets.find(candidate => candidate.item.id === target?.itemId);
     const item =
       node?.item ??
-      (this.state.items.hasValue() ? this.state.items.value().find(candidate => candidate.id === target?.itemId) : undefined);
+      (this.catalog.items.hasValue() ? this.catalog.items.value().find(candidate => candidate.id === target?.itemId) : undefined);
     const rate = plan?.mode === 'MAXIMISE' && node ? node.ratePerMinute : target?.ratePerMinute;
     return target && item && rate !== undefined ? planTitle(item, rate) : '';
   });
