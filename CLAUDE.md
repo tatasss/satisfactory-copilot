@@ -42,7 +42,7 @@ A single image (D-49 to D-56): `copilot-app` serves the API and the built Angula
 
 ```bash
 cp .env.example .env               # then set SATISFACTORY_DOCS_DIR (required)
-docker compose up --build          # http://localhost:8080 (COPILOT_PORT to change it)
+docker compose up --build          # http://localhost:8080 (bound to 127.0.0.1; COPILOT_BIND, COPILOT_PORT)
 ```
 
 - The `Dockerfile` builds the front (Node 24), then `copilot-app` without running the tests (they run in `maven.yml` and `web.yml`), then a non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine image with the layered jar and a healthcheck on `/actuator/health`.

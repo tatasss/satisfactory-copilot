@@ -65,6 +65,9 @@ jobs:
         grep -q '<app-root' <<< "$deep"
         grep -q '"id"' <<< "$items"
         test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/inconnu")" = 404
+        # Configuration de l'image (ENV) : front revalidé, aucune origine CORS autorisée (D-54).
+        curl -fsSI "$base/" | grep -qi '^cache-control: no-cache'
+        test "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: http://localhost:4200'           -H 'Access-Control-Request-Method: POST' "$base/api/plans")" = 403
         test "$(docker exec copilot id -u)" = 10001
         echo "Test de fumée réussi."
 

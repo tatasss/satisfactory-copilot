@@ -99,6 +99,22 @@ class StartupCatalogSourceTest {
     }
 
     @Test
+    void a_docs_dir_readable_but_not_traversable_fails_startup_saying_so() throws IOException {
+        // Cas classique d'un « chmod -R a+r » sans X : le dossier se liste, mais ses fichiers ne s'ouvrent pas.
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "droits POSIX requis");
+        FixtureDocs.copyTo(dir);
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r--r--r--"));
+        try {
+            assumeTrue(!Files.isExecutable(dir), "lancé en root : les droits ne s'appliquent pas");
+
+            runner.withPropertyValues(GameDataProperties.DOCS_DIR + "=" + dir).run(failsWith(analysis ->
+                    assertThat(analysis.getDescription()).contains("n'est pas lisible").doesNotContain("introuvable")));
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
     void an_unreadable_game_file_fails_startup_saying_so_instead_of_missing() throws IOException {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "droits POSIX requis");
         FixtureDocs.copyTo(dir);
