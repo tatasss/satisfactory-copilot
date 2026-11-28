@@ -1,0 +1,19 @@
+# Contexte de build minimal (D-55) : ni dépendances installées, ni sorties de build, ni configuration locale.
+.git
+.github
+.claude
+.sixth-sense
+.idea
+*.iml
+.mcp.json
+skills-lock.json
+.env*
+docs
+**/node_modules
+**/target
+**/dist
+**/.angular
+copilot-web/src/app/api/generated
+**/application-dev.yml
+Dockerfile
+compose.yaml
