@@ -1,11 +1,6 @@
 import { Service, computed, signal, untracked } from '@angular/core';
 
-import {
-  alternateRecipesResource,
-  itemsResource,
-  planResource,
-  resourcesResource,
-} from '../api/generated/@angular/common.gen';
+import { planResource } from '../api/generated/@angular/common.gen';
 import type { PlanRequestDto, PlanResponse } from '../api/generated';
 import { type Problem, toProblem } from '../api/problem';
 
@@ -13,18 +8,12 @@ import { type Problem, toProblem } from '../api/problem';
 export type PlanMode = NonNullable<PlanRequestDto['mode']>;
 
 /**
- * État de l'écran du planificateur (D-30) : le catalogue, la dernière requête soumise et le plan qui en découle.
+ * État de l'écran du planificateur (D-30) : la dernière requête soumise et le plan qui en découle ; le catalogue est
+ * dans `CatalogState` (D-85).
  * Le plan n'est calculé qu'au clic sur Calculer ({@link calculate}), jamais à la frappe.
  */
 @Service()
 export class PlannerState {
-  /** Tous les items, pour l'autocomplétion de l'objectif (D-23). */
-  readonly items = itemsResource(() => ({}));
-  /** Toutes les recettes alternatives, pour les chips (D-34). */
-  readonly alternateRecipes = alternateRecipesResource(() => ({}));
-  /** Sources plafonnables et leur maximum sur la carte, pour la section « Mes ressources » (D-77). */
-  readonly resources = resourcesResource(() => ({}));
-
   /**
    * Mode du prochain calcul (D-76) ; il part dans chaque requête. Le panneau Objectif le change et recalcule depuis le
    * formulaire (D-81), jamais depuis la dernière requête soumise.
@@ -77,15 +66,6 @@ export class PlannerState {
   /** Requête qui a produit le plan affiché (D-35) : la précédente tant que le nouveau calcul n'a pas répondu. */
   readonly displayedRequest = computed(() => (this.plan.isLoading() ? this.keptRequest() : this.request()));
 
-  /** λ : part de l'objectif atteinte par un 422, ou multiple des proportions d'un plan maximisé ; 1 sinon. */
-  readonly scale = computed(() => {
-    const problem = this.problem();
-    if (problem?.kind === 'infeasible') {
-      return problem.infeasible.scale ?? 0;
-    }
-    return this.displayedPlan()?.scale ?? 1;
-  });
-
   /**
    * Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). Vides pendant un calcul : leurs
    * indices (`resourceLimits[i]`) suivent la requête qui les a produites, pas celle en cours.
@@ -109,20 +89,6 @@ export class PlannerState {
     }
     return ids;
   });
-
-  readonly itemsCount = computed(() => (this.items.hasValue() ? this.items.value().length : undefined));
-  readonly alternatesCount = computed(() =>
-    this.alternateRecipes.hasValue() ? this.alternateRecipes.value().length : undefined,
-  );
-  readonly catalogLoading = computed(
-    () => this.items.isLoading() || this.alternateRecipes.isLoading() || this.resources.isLoading(),
-  );
-  readonly catalogFailed = computed(
-    () =>
-      this.items.status() === 'error' ||
-      this.alternateRecipes.status() === 'error' ||
-      this.resources.status() === 'error',
-  );
 
   /**
    * Soumet une requête dans le mode courant ; un nouvel appel annule la requête en cours, même identique. Seuls les
@@ -150,19 +116,6 @@ export class PlannerState {
   retryPlan(): void {
     this.keepDisplayedPlan();
     this.plan.reload();
-  }
-
-  /** Relit seulement les lectures du catalogue en erreur. */
-  retryCatalog(): void {
-    if (this.items.status() === 'error') {
-      this.items.reload();
-    }
-    if (this.alternateRecipes.status() === 'error') {
-      this.alternateRecipes.reload();
-    }
-    if (this.resources.status() === 'error') {
-      this.resources.reload();
-    }
   }
 
   private keepDisplayedPlan(): void {

@@ -36,6 +36,23 @@ module.exports = defineConfig([
     },
   },
   {
+    // D-31, D-85 : planner/ est chargé en lazy, il doit rester hors du bundle initial.
+    files: ['src/app/shell/**/*.ts', 'src/app/shared/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/planner', '**/planner/**'],
+              message: "shell/ et shared/ n'importent jamais planner/, chargé en lazy (D-31, D-85).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {},

@@ -72,7 +72,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-27 | CORS et Swagger. |
 | D-28 | Contrat OpenAPI commité dans `copilot-app`, écrit et vérifié par un test ; le front génère son client depuis ce fichier. |
 | D-29 | Client HTTP généré par `@hey-api/openapi-ts` (types, HttpClient, httpResource), non commité ; repli `openapi-typescript` si incompatible. |
-| D-30 | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. |
+| D-30 | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. Le catalogue est dans `CatalogState` (D-85). |
 | D-31 | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
 | D-32 | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
 | D-33 | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
@@ -127,6 +127,8 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-82 | Front : `formatQuantity` garde deux chiffres significatifs sous 0,01 (0,0034 au lieu de 0). Elle sert au titre du plan et à la carte du débit maximal. |
 | D-83 | Front : chaque plafond de « Mes ressources » est décrit, par `aria-describedby`, par la consigne de la section et par un texte masqué « Maximum de la carte : 12 600 m³/min ». Le `placeholder` reste. |
 | D-84 | Front : « Mes ressources » est extraite dans le composant `resource-limits`, qui reçoit le `FieldTree` des plafonds, les ressources et l'état replié (`model`). Les validations et l'ouverture sur erreur restent dans le formulaire unique du panneau Objectif. |
+| D-85 | Front : le catalogue (items, recettes alternatives, ressources plafonnables, comptes, chargement, échec, relecture) passe de `PlannerState` à `CatalogState` dans `shared/catalog/`. La barre du haut n'importe plus `planner/`, et l'état du planificateur ne part plus dans le bundle initial (D-31). `PlannerState` ne garde que le mode, la requête et le plan. |
+| D-86 | Front : `PlannerState.scale`, sans lecteur depuis D-80, est retiré ; `plan-problem` lit le λ du plan partiel dans le problème lui-même. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -137,8 +139,6 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
-- **Client Angular (revues Dylan Dog et Opus de `copilot-web`, 2026-11-27 ; limites acceptées en v1)** :
-  - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
   - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : passer à Foblex les points de passage déjà calculés par dagre (`<f-connection-waypoints [visibility]="false">`, suivi par les liens `segment`), ou ELK.
   - **Pas de réajustement au redimensionnement de la fenêtre** (D-43, D-47) : après un passage en écran étroit, le bouton « Ajuster » recadre.
@@ -173,7 +173,6 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **Front MAXIMISE, suite (D-80 à D-84, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :
   - **Une erreur serveur sur un plafond bloque le changement de mode** : tant que le plafond refusé n'est pas modifié, la bascule change le mode sans calculer (D-81) ; la section se déplie et l'erreur reste visible.
-  - **`PlannerState.scale` sans lecteur** : depuis D-80 (et déjà avant pour la carte, qui lisait `plan().scale`), seuls des tests le lisent. À retirer, ou à réutiliser si λ revient avec les objectifs multiples.
   - **Bandeau « Production illimitée » maintenu** quand « Passer en débit fixe » ne peut pas calculer : son texte reste juste (le plan n'a pas été recalculé), le focus va au champ en erreur.
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.

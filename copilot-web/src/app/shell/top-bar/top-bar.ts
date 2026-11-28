@@ -1,7 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 
-import { PlannerState } from '../../planner/planner-state';
+import { CatalogState } from '../../shared/catalog/catalog-state';
 
 /** Barre du haut : nom de l'application et état des données du jeu (D-35). */
 @Component({
@@ -11,15 +11,15 @@ import { PlannerState } from '../../planner/planner-state';
   styleUrl: './top-bar.scss',
 })
 export class TopBar {
-  private readonly state = inject(PlannerState);
+  private readonly catalog = inject(CatalogState);
 
-  protected readonly failed = this.state.catalogFailed;
+  protected readonly failed = this.catalog.catalogFailed;
 
   protected readonly badge = computed(() => {
-    if (this.state.catalogFailed()) {
+    if (this.catalog.catalogFailed()) {
       return 'Données du jeu indisponibles';
     }
-    const count = this.state.itemsCount();
+    const count = this.catalog.itemsCount();
     return count === undefined ? 'Données du jeu…' : `Données du jeu · ${count} items`;
   });
 }

@@ -11,6 +11,7 @@ import { MatInput } from '@angular/material/input';
 import type { PlanRequestDto, ResourceDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber, rateUnit } from '../../../shared/format/format';
+import { CatalogState } from '../../../shared/catalog/catalog-state';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
 import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField, limitRateField } from '../../field-paths';
 import { type PlanMode, PlannerState } from '../../planner-state';
@@ -82,13 +83,14 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
 })
 export class ObjectivePanel {
   protected readonly state = inject(PlannerState);
+  protected readonly catalog = inject(CatalogState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
-  private readonly items = computed(() => (this.state.items.hasValue() ? this.state.items.value() : []));
+  private readonly items = computed(() => (this.catalog.items.hasValue() ? this.catalog.items.value() : []));
   protected readonly alternates = computed(() =>
-    this.state.alternateRecipes.hasValue() ? this.state.alternateRecipes.value() : [],
+    this.catalog.alternateRecipes.hasValue() ? this.catalog.alternateRecipes.value() : [],
   );
-  protected readonly resources = computed(() => (this.state.resources.hasValue() ? this.state.resources.value() : []));
+  protected readonly resources = computed(() => (this.catalog.resources.hasValue() ? this.catalog.resources.value() : []));
 
   protected readonly maximise = computed(() => this.state.mode() === 'MAXIMISE');
 

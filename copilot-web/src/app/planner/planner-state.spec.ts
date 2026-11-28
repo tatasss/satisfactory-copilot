@@ -4,12 +4,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideApi } from '../api/api.config';
 import type { PlanRequestDto } from '../api/generated';
 import {
-  ALTERNATES,
   COMPUTER_PLAN,
-  ITEMS,
-  MAXIMISED_PLAN,
   PARTIAL_PROBLEM,
-  RESOURCES,
   UNBOUNDED,
   ZERO_PROBLEM,
 } from '../testing/samples';
@@ -30,14 +26,6 @@ describe('PlannerState', () => {
     TestBed.tick();
   };
 
-  const flushCatalog = async () => {
-    await settle();
-    http.expectOne('/api/items').flush(ITEMS);
-    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
-    http.expectOne('/api/resources').flush(RESOURCES);
-    await settle();
-  };
-
   const answerPlan = async (body: object, status = 200) => {
     await settle();
     http.expectOne({ method: 'POST', url: '/api/plans' }).flush(body, {
@@ -55,15 +43,16 @@ describe('PlannerState', () => {
 
   afterEach(() => http.verify());
 
-  it('charge le catalogue au démarrage et en expose les comptes', async () => {
-    await flushCatalog();
+  it('ne lit pas le catalogue, qui appartient à CatalogState (D-85)', async () => {
+    await settle();
 
-    expect(state.itemsCount()).toBe(ITEMS.length);
-    expect(state.alternatesCount()).toBe(ALTERNATES.length);
+    http.expectNone('/api/items');
+    http.expectNone('/api/alternate-recipes');
+    http.expectNone('/api/resources');
   });
 
   it('n’envoie aucun plan avant le premier calcul', async () => {
-    await flushCatalog();
+    await settle();
 
     http.expectNone('/api/plans');
     expect(state.displayedPlan()).toBeUndefined();
@@ -71,32 +60,30 @@ describe('PlannerState', () => {
   });
 
   it('calcule le plan au clic et l’expose avec les items qu’il contient', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(COMPUTER_PLAN);
 
     expect(state.submitted()).toEqual(SENT);
     expect(state.displayedRequest()).toEqual(SENT);
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
-    expect(state.scale()).toBe(1);
     expect(state.problem()).toBeUndefined();
     expect([...state.planItemIds()].sort()).toEqual(
       ['Desc_CircuitBoard_C', 'Desc_Computer_C', 'Desc_HeavyOilResidue_C', 'Desc_LiquidOil_C', 'Desc_Plastic_C'],
     );
   });
 
-  it('affiche le plan partiel d’un 422 avec son facteur d’échelle', async () => {
-    await flushCatalog();
+  it('affiche le plan partiel d’un 422', async () => {
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(PARTIAL_PROBLEM, 422);
 
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
-    expect(state.scale()).toBe(0.63);
     expect(state.problem()?.kind).toBe('infeasible');
   });
 
   it('garde le bandeau du plan partiel tant que le nouveau calcul n’a pas répondu', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(PARTIAL_PROBLEM, 422);
 
@@ -111,16 +98,15 @@ describe('PlannerState', () => {
   });
 
   it('n’affiche aucun plan pour un 422 à λ = 0', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(ZERO_PROBLEM, 422);
 
     expect(state.displayedPlan()).toBeUndefined();
-    expect(state.scale()).toBe(0);
   });
 
   it('expose les erreurs de champ d’un 400 par chemin JSON', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(
       {
@@ -136,7 +122,7 @@ describe('PlannerState', () => {
   });
 
   it('n’expose plus les erreurs de champ d’un 400 pendant le calcul suivant', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(
       {
@@ -157,7 +143,7 @@ describe('PlannerState', () => {
   });
 
   it('garde le plan précédent pendant un nouveau calcul', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(COMPUTER_PLAN);
 
@@ -173,7 +159,7 @@ describe('PlannerState', () => {
   });
 
   it('annule la requête en cours quand on relance le calcul', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await settle();
     const first = http.expectOne('/api/plans');
@@ -187,7 +173,7 @@ describe('PlannerState', () => {
   });
 
   it('recalcule la même requête quand on clique à nouveau', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(COMPUTER_PLAN);
 
@@ -196,7 +182,7 @@ describe('PlannerState', () => {
   });
 
   it('efface le plan à la réinitialisation', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan(COMPUTER_PLAN);
 
@@ -209,7 +195,7 @@ describe('PlannerState', () => {
   });
 
   it('relance le calcul après une erreur serveur', async () => {
-    await flushCatalog();
+    await settle();
     state.calculate(REQUEST);
     await answerPlan({ type: '/problems/internal-error', status: 500 }, 500);
     expect(state.problem()?.kind).toBe('unavailable');
@@ -220,34 +206,11 @@ describe('PlannerState', () => {
     expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
   });
 
-  it('signale un catalogue indisponible et le relit sur demande', async () => {
-    await settle();
-    http.expectOne('/api/items').flush(null, { status: 0, statusText: 'Unknown Error' });
-    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
-    http.expectOne('/api/resources').flush(RESOURCES);
-    await settle();
-    expect(state.catalogFailed()).toBe(true);
-
-    state.retryCatalog();
-    await settle();
-    http.expectOne('/api/items').flush(ITEMS);
-    await settle();
-
-    expect(state.catalogFailed()).toBe(false);
-    expect(state.itemsCount()).toBe(ITEMS.length);
-  });
-
   describe('mode et plafonds (D-76, D-77)', () => {
     const sentBody = () => http.expectOne({ method: 'POST', url: '/api/plans' }).request.body as PlanRequestDto;
 
-    it('charge les ressources plafonnables avec le catalogue', async () => {
-      await flushCatalog();
-
-      expect(state.resources.value()).toEqual(RESOURCES);
-    });
-
     it('envoie le mode courant et seulement les plafonds remplis', async () => {
-      await flushCatalog();
+      await settle();
       state.mode.set('MAXIMISE');
       state.calculate({
         ...REQUEST,
@@ -266,24 +229,15 @@ describe('PlannerState', () => {
     });
 
     it('n’envoie pas resourceLimits sans plafond saisi', async () => {
-      await flushCatalog();
+      await settle();
       state.calculate({ ...REQUEST, resourceLimits: [{ itemId: 'Desc_OreCopper_C', ratePerMinute: NaN }] });
       await settle();
 
       expect(sentBody()).toEqual(SENT);
     });
 
-    it('expose λ d’un plan maximisé', async () => {
-      await flushCatalog();
-      state.mode.set('MAXIMISE');
-      state.calculate(REQUEST);
-      await answerPlan(MAXIMISED_PLAN);
-
-      expect(state.scale()).toBe(2.6249);
-    });
-
     it('lit un 422 unbounded-plan comme un problème sans plan', async () => {
-      await flushCatalog();
+      await settle();
       state.mode.set('MAXIMISE');
       state.calculate(REQUEST);
       await answerPlan(UNBOUNDED, 422);
@@ -293,7 +247,7 @@ describe('PlannerState', () => {
     });
 
     it('remet le mode en débit fixe à la réinitialisation', async () => {
-      await flushCatalog();
+      await settle();
       state.mode.set('MAXIMISE');
 
       state.reset();
