@@ -100,8 +100,9 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **La barre du haut dépend de `planner/`** : `TopBar` injecte `PlannerState` pour compter les items, si bien que l'état du planificateur part dans le bundle initial. À extraire dans un `CatalogState` dès qu'un second écran arrive (D-31).
   - **Polices chargées depuis Google Fonts** : hors ligne, les icônes Material Symbols s'affichent en texte (« arrow_forward ») et Roboto Mono manque. Piste : les paquets npm `@fontsource/*` et `material-symbols`.
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
-  - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : liens `segment` alimentés par les points de dagre, ou ELK.
+  - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : passer à Foblex les points de passage déjà calculés par dagre (`<f-connection-waypoints [visibility]="false">`, suivi par les liens `segment`), ou ELK.
   - **Pas de réajustement au redimensionnement de la fenêtre** (D-43, D-47) : après un passage en écran étroit, le bouton « Ajuster » recadre.
+  - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
   - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
   - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.

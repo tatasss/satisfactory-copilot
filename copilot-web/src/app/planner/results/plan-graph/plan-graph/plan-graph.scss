@@ -26,6 +26,8 @@ app-plan-graph {
     display: block;
     width: 100%;
     height: 100%;
+    // Foblex met `touch-action: none` : un doigt doit faire défiler la page (D-45), le pincement reste au graphe.
+    touch-action: pan-x pan-y;
   }
 
   .toolbar {

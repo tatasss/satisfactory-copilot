@@ -7,8 +7,10 @@ import {
   FMediator,
   FZoomDirective,
   ScrollCanvasRequest,
+  primaryButtonEventTrigger,
   provideFFlow,
   withControlScheme,
+  withInitialView,
 } from '@foblex/flow';
 
 import type { PlanResponse } from '../../../../api/generated';
@@ -27,6 +29,15 @@ const PAN_STEP = 40;
 const never = () => false;
 
 /**
+ * Déclencheur du glisser du fond : la souris seulement. Un doigt fait défiler la page (D-45) ; le pincement, géré à
+ * part par Foblex, zoome toujours.
+ */
+export function canvasMoveTrigger(event: Event): boolean {
+  const touch = typeof TouchEvent !== 'undefined' && event instanceof TouchEvent;
+  return !touch && primaryButtonEventTrigger(event as MouseEvent);
+}
+
+/**
  * Vue Graphe du plan (D-38 à D-47), en lecture seule. Foblex Flow rend les nœuds aux positions calculées par
  * `layoutPlan` ; la molette seule fait défiler la page, Ctrl + molette et le pincement zooment (D-45). Le graphe est
  * recréé, puis ajusté à l'écran, à chaque nouveau plan et à chaque bascule d'orientation (D-47).
@@ -43,9 +54,12 @@ const never = () => false;
         selection: never,
         nodeResize: never,
         nodeRotate: never,
+        canvasMove: canvasMoveTrigger,
         scrollPan: false,
         zoom: (event) => event instanceof WheelEvent && (event.ctrlKey || event.metaKey),
       }),
+      // Graphe masqué jusqu'à son premier ajustement : pas de saut depuis l'échelle 1.
+      withInitialView(),
     ),
   ],
   templateUrl: './plan-graph.html',
@@ -66,6 +80,7 @@ export class PlanGraph {
   });
   protected readonly minimap = signal(false);
   protected readonly endMarker = EFMarkerType.END_ALL_STATES;
+  protected readonly never = never;
 
   private readonly zone = viewChild.required<ElementRef<HTMLElement>>('zone');
   private readonly canvas = viewChild(FCanvasComponent);

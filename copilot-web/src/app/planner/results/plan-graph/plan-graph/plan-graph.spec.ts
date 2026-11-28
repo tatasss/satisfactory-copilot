@@ -7,7 +7,7 @@ import { MatButtonToggleGroupHarness } from '@angular/material/button-toggle/tes
 import type { PlanResponse } from '../../../../api/generated';
 import { COMPUTER_PLAN, HEAVY_OIL, step, PLASTIC } from '../../../../testing/samples';
 import type { Orientation } from '../plan-layout';
-import { PlanGraph } from './plan-graph';
+import { PlanGraph, canvasMoveTrigger } from './plan-graph';
 
 @Component({
   imports: [PlanGraph],
@@ -198,5 +198,16 @@ describe('PlanGraph', () => {
     graph.fit();
     fixture.detectChanges();
     expect(element.querySelector('f-minimap')).not.toBeNull();
+  });
+});
+
+describe('canvasMoveTrigger', () => {
+  it('laisse glisser le fond à la souris, bouton principal', () => {
+    expect(canvasMoveTrigger(new MouseEvent('mousedown', { buttons: 1 }))).toBe(true);
+    expect(canvasMoveTrigger(new MouseEvent('mousedown', { buttons: 2 }))).toBe(false);
+  });
+
+  it('laisse un doigt faire défiler la page', () => {
+    expect(canvasMoveTrigger(new TouchEvent('touchstart'))).toBe(false);
   });
 });

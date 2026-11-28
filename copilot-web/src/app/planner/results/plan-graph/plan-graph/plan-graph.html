@@ -1,7 +1,7 @@
 <div #zone class="zone" tabindex="0" role="application" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
   @for (graph of graphs(); track graph) {
     <f-flow fDraggable aria-hidden="true" (fFullRendered)="fit()">
-      <f-canvas fZoom [fZoomMinimum]="0.2" [fZoomMaximum]="2">
+      <f-canvas fZoom [fZoomMinimum]="0.2" [fZoomMaximum]="2" [fDblClickTrigger]="never">
         <ng-container ngProjectAs="[fConnections]">
           @for (edge of graph.edges; track edge.id) {
             <f-connection
