@@ -83,10 +83,14 @@ class OpenApiContractTest {
                 HttpResponse.BodyHandlers.ofString()).body()).get("components").get("schemas");
 
         assertThat(names(schemas.get("PlanResponse").get("required")))
-                .containsExactlyInAnyOrder("targets", "rawResources", "byProducts", "steps", "edges", "summary");
+                .containsExactlyInAnyOrder("mode", "scale", "bottlenecks", "targets", "rawResources", "byProducts",
+                        "steps", "edges", "summary");
         assertThat(names(schemas.get("ItemDto").get("required"))).containsExactlyInAnyOrder("id", "name", "form");
         assertThat(names(schemas.get("PlanRequestDto").get("required"))).containsExactly("targets");
+        assertThat(names(schemas.get("ResourceLimitDto").get("required")))
+                .containsExactlyInAnyOrder("itemId", "ratePerMinute");
         assertThat(schemas.get("InfeasibleProblem").get("required")).isNull();
+        assertThat(schemas.get("UnboundedProblem").get("required")).isNull();
     }
 
     @Test

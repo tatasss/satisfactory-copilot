@@ -11,6 +11,8 @@ import java.util.List;
  * {@code source:}, {@code target:}, {@code surplus:}.
  * <p>
  * Unités : pièces/min pour un solide, m³/min pour un fluide. Nombres bruts, sans arrondi d'affichage.
+ * <p>
+ * {@code mode}, {@code scale} et {@code bottlenecks} sont toujours présents (D-72).
  *
  * @param steps étapes triées par distance à l'objectif (1 = alimente directement un objectif), ex æquo dans l'ordre
  *              du catalogue, les recettes reliées à aucun objectif en dernier (D-21)
@@ -19,7 +21,14 @@ import java.util.List;
         + " edges. Identifiants de nœud préfixés : recipe:<RecipeId>, source:<ItemId>, target:<ItemId>,"
         + " surplus:<ItemId>. Débits en pièces/min (SOLID) ou m³/min (LIQUID, GAS).")
 public record PlanResponse(
-        @Schema(description = "Objectifs ; id = target:<ItemId>") List<NodeRateDto> targets,
+        @Schema(description = "Mode de la demande, FIXED par défaut", allowableValues = {"FIXED", "MAXIMISE"})
+        String mode,
+        @Schema(description = "λ : 1 pour un plan fixe atteint, < 1 pour un plan partiel, le plus grand multiple des"
+                + " proportions en MAXIMISE")
+        double scale,
+        @Schema(description = "Contraintes qui bornent λ ; vide pour un plan fixe atteint")
+        List<BottleneckDto> bottlenecks,
+        @Schema(description = "Objectifs, à λ × la demande ; id = target:<ItemId>") List<NodeRateDto> targets,
         @Schema(description = "Ressources extraites de la carte, débit > 0 ; id = source:<ItemId>. L'eau extraite"
                 + " par pompe est une étape (recette Synthetic_WaterExtraction_C), pas une ressource brute.")
         List<NodeRateDto> rawResources,

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Calcul d'un plan de production (D-17, D-19). */
+/** Calcul d'un plan de production (D-17, D-19, D-71 à D-73). */
 @RestController
 @RequestMapping("/api/plans")
 public class PlanController {
@@ -47,6 +47,17 @@ public class PlanController {
             }
             """;
 
+    private static final String EXAMPLE_422_UNBOUNDED = """
+            {
+              "type": "/problems/unbounded-plan",
+              "title": "Production illimitée",
+              "status": 422,
+              "detail": "Rien ne limite la production de Eau : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.",
+              "instance": "/api/plans",
+              "unboundedTargets": [{"id": "Desc_Water_C", "name": "Eau", "form": "LIQUID"}]
+            }
+            """;
+
     private final PlanningService planningService;
 
     public PlanController(PlanningService planningService) {
@@ -55,7 +66,10 @@ public class PlanController {
 
     @Operation(summary = "Calcule un plan de production",
             description = "Minimise les ressources pondérées par leur rareté sur la carte. Les sous-produits sont"
-                    + " envoyés à l'AWESOME Sink ; un item non sinkable (tout fluide) ne peut pas rester en surplus.")
+                    + " envoyés à l'AWESOME Sink ; un item non sinkable (tout fluide) ne peut pas rester en surplus."
+                    + " En mode FIXED, les objectifs sont des débits ; en MAXIMISE, des proportions, et le plan est le"
+                    + " plus grand multiple (scale) que les plafonds permettent. resourceLimits plafonne l'extraction"
+                    + " des sources libres (GET /api/resources) dans les deux modes.")
     @ApiResponse(responseCode = "200", description = "Plan trouvé")
     @ApiResponse(responseCode = "400", description = "Requête invalide (`/problems/invalid-request`) ou référence"
             + " inconnue (`/problems/unknown-reference`)",
@@ -63,10 +77,14 @@ public class PlanController {
                     schema = @Schema(implementation = ProblemSchemas.InvalidRequestProblem.class),
                     examples = @ExampleObject(name = "débit nul", value = EXAMPLE_400)))
     @ApiResponse(responseCode = "422", description = "Objectif impossible (`/problems/infeasible-plan`) : `scale`"
-            + " donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0)",
+            + " donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0). En MAXIMISE, rien"
+            + " ne limite la production (`/problems/unbounded-plan`) : aucun plan, `unboundedTargets` nomme les"
+            + " objectifs à plafonner",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemSchemas.InfeasibleProblem.class),
-                    examples = @ExampleObject(name = "surplus interdit", value = EXAMPLE_422)))
+                    schema = @Schema(oneOf = {ProblemSchemas.InfeasibleProblem.class,
+                            ProblemSchemas.UnboundedProblem.class}),
+                    examples = {@ExampleObject(name = "surplus interdit", value = EXAMPLE_422),
+                            @ExampleObject(name = "production illimitée", value = EXAMPLE_422_UNBOUNDED)}))
     @ApiResponse(responseCode = "500", description = "Erreur interne (`/problems/internal-error`), sans détail",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemSchemas.InternalErrorProblem.class)))

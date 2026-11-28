@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /** Passe par le vrai {@link PlanningService} et le vrai solveur, sur la fixture (D-26). */
 @WebMvcTest(PlanController.class)
@@ -41,6 +42,10 @@ class PlanControllerTest {
         return mvc.post().uri("/api/plans").contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
+    private static JsonNode json(MvcTestResult result) throws Exception {
+        return JsonMapper.shared().readTree(result.getResponse().getContentAsByteArray());
+    }
+
     @Test
     void heavy_oil_residue_gives_one_refinery_step_crude_oil_and_sinked_plastic() {
         // 20 m³/min de résidus : Recipe_Plastic_C (3 m³ de pétrole → 2 plastiques + 1 m³ de résidus en 6 s) tourne
@@ -51,6 +56,9 @@ class PlanControllerTest {
 
         assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {
+                  "mode": "FIXED",
+                  "scale": 1.0,
+                  "bottlenecks": [],
                   "targets": [{
                     "id": "target:Desc_HeavyOilResidue_C",
                     "item": {"id": "Desc_HeavyOilResidue_C", "name": "Résidus de pétrole lourd", "form": "LIQUID"},
@@ -112,5 +120,40 @@ class PlanControllerTest {
         body.get("edges").forEach(edge -> {
             assertThat(nodes).contains(edge.get("from").asString(), edge.get("to").asString());
         });
+    }
+
+    @Test
+    void maximise_scales_the_proportions_up_to_the_saturated_limit() throws Exception {
+        // 60 m³/min de pétrole donnent 20 m³/min de résidus (3 → 1) : λ = 20 pour une proportion de 1.
+        MvcTestResult result = post("""
+                {"targets": [{"itemId": "Desc_HeavyOilResidue_C", "ratePerMinute": 1}], "mode": "MAXIMISE",
+                 "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": 60}]}
+                """);
+
+        assertThat(result).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {
+                  "mode": "MAXIMISE",
+                  "bottlenecks": [{"kind": "CAP",
+                                   "item": {"id": "Desc_LiquidOil_C", "name": "Pétrole brut", "form": "LIQUID"}}]
+                }
+                """);
+        // L'échelle de λ du solveur cède un millionième (T7) : 19,99998 plutôt que 20.
+        JsonNode plan = json(result);
+        assertThat(plan.get("scale").asDouble()).isCloseTo(20.0, within(1e-3));
+        assertThat(plan.get("targets").get(0).get("ratePerMinute").asDouble()).isCloseTo(20.0, within(1e-3));
+        assertThat(plan.get("rawResources").get(0).get("ratePerMinute").asDouble()).isCloseTo(60.0, within(1e-3));
+    }
+
+    @Test
+    void a_limit_high_enough_leaves_a_fixed_plan_unchanged() {
+        MvcTestResult result = post("""
+                {"targets": [{"itemId": "Desc_HeavyOilResidue_C", "ratePerMinute": 20}], "mode": "FIXED",
+                 "resourceLimits": [{"itemId": "Desc_LiquidOil_C", "ratePerMinute": 60}]}
+                """);
+
+        assertThat(result).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {"mode": "FIXED", "scale": 1.0, "bottlenecks": [],
+                 "rawResources": [{"id": "source:Desc_LiquidOil_C", "ratePerMinute": 60.0}]}
+                """);
     }
 }

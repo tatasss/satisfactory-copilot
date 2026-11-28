@@ -1,7 +1,7 @@
 package com.satisfactorycopilot.app.planning;
 
+import com.satisfactorycopilot.app.api.dto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
-import com.satisfactorycopilot.app.api.dto.InfeasibleDto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.ItemDto;
 import com.satisfactorycopilot.app.api.dto.ItemRateDto;
 import com.satisfactorycopilot.app.api.dto.MachineRefDto;
@@ -23,10 +23,12 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.ItemRate;
 import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.solver.Bottleneck;
 import com.satisfactorycopilot.solver.FlowGraph;
 import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.Plan;
 import com.satisfactorycopilot.solver.RecipeUsage;
+import com.satisfactorycopilot.solver.Unbounded;
 
 import java.util.List;
 import java.util.Map;
@@ -44,7 +46,8 @@ public final class PlanMapper {
     private PlanMapper() {
     }
 
-    public static PlanResponse toResponse(GameCatalog catalog, Plan plan) {
+    /** @param mode mode de la demande, après défaut ({@code FIXED} ou {@code MAXIMISE}) */
+    public static PlanResponse toResponse(GameCatalog catalog, Plan plan, String mode) {
         List<NodeRateDto> targets = plan.targets().entrySet().stream()
                 .map(e -> new NodeRateDto(TARGET + e.getKey().value(), item(catalog, e.getKey()),
                         e.getValue().perMinute()))
@@ -74,18 +77,29 @@ public final class PlanMapper {
         SummaryDto summary = new SummaryDto(new MachinesSummaryDto(plan.machines(), rounded),
                 new PowerSummaryDto(power(plan.power().clocked()), power(plan.power().atFullClock())),
                 plan.sinkPointsPerMinute());
-        return new PlanResponse(targets, rawResources, byProducts, steps, edges, summary);
+        return new PlanResponse(mode, plan.scale(), bottlenecks(catalog, plan.bottlenecks()), targets, rawResources,
+                byProducts, steps, edges, summary);
     }
 
     /** {@link Infeasible} du solveur → extensions du 422, avec un {@code detail} français construit ici (D-22). */
-    public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible) {
-        List<BottleneckDto> bottlenecks = infeasible.bottlenecks().stream()
-                .map(b -> new BottleneckDto(b.kind().name(), item(catalog, b.item())))
-                .toList();
-        return new InfeasibleDto(infeasible.reason().name(), infeasible.lambda(), bottlenecks,
+    public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible, String mode) {
+        return new InfeasibleDto(infeasible.reason().name(), infeasible.lambda(),
+                bottlenecks(catalog, infeasible.bottlenecks()),
                 items(catalog, infeasible.unreachableTargets()), items(catalog, infeasible.missingSources()),
-                infeasible.partial().map(plan -> toResponse(catalog, plan)).orElse(null),
+                infeasible.partial().map(plan -> toResponse(catalog, plan, mode)).orElse(null),
                 InfeasibleExplanation.of(catalog, infeasible));
+    }
+
+    /** {@link Unbounded} du solveur → 422 {@code /problems/unbounded-plan}, avec un {@code detail} français (D-73). */
+    public static UnboundedPlanException toUnbounded(GameCatalog catalog, Unbounded unbounded) {
+        List<ItemDto> targets = items(catalog, unbounded.targets());
+        String names = targets.stream().map(ItemDto::name).collect(Collectors.joining(", "));
+        return new UnboundedPlanException(targets, "Rien ne limite la production de " + names
+                + " : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.");
+    }
+
+    private static List<BottleneckDto> bottlenecks(GameCatalog catalog, List<Bottleneck> bottlenecks) {
+        return bottlenecks.stream().map(b -> new BottleneckDto(b.kind().name(), item(catalog, b.item()))).toList();
     }
 
     private static List<ItemDto> items(GameCatalog catalog, List<ItemId> ids) {

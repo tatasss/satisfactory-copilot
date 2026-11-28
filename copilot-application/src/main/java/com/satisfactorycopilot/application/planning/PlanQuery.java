@@ -19,7 +19,7 @@ public record PlanQuery(List<Target> targets, List<String> alternateRecipeIds, I
     /** Palier par défaut : tout le jeu hors MAM (D-17). */
     public static final int DEFAULT_TIER = 9;
 
-    /** Demande en mode fixe, sans plafond saisi : celle du REST (D-60). */
+    /** Demande en mode fixe, sans plafond saisi. */
     public PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier) {
         this(targets, alternateRecipeIds, tier, null, null);
     }

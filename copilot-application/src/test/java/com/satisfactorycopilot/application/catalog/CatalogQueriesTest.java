@@ -103,4 +103,16 @@ class CatalogQueriesTest {
                 .isInstanceOf(InvalidCatalogQueryException.class)
                 .hasMessage("itemId : item inconnu : Desc_Inconnu_C");
     }
+
+    @Test
+    void resources_lists_the_free_sources_in_catalog_order_with_their_map_maximum() {
+        List<CatalogQueries.Resource> resources = queries.resources();
+
+        assertThat(resources).extracting(r -> r.item().id())
+                .containsExactlyElementsOf(FixtureCatalog.catalogSource().catalog().freeSources().stream()
+                        .map(Item::id).toList());
+        assertThat(resources).filteredOn(r -> r.item().id().equals(ItemId.of("Desc_LiquidOil_C")))
+                .singleElement()
+                .satisfies(r -> assertThat(r.mapMaximum().perMinute()).isEqualTo(12600.0));
+    }
 }

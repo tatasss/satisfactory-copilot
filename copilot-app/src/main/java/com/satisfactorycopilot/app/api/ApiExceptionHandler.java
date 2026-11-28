@@ -3,6 +3,7 @@ package com.satisfactorycopilot.app.api;
 import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
 import com.satisfactorycopilot.app.planning.InfeasiblePlanException;
+import com.satisfactorycopilot.app.planning.UnboundedPlanException;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI INVALID_REQUEST = URI.create("/problems/invalid-request");
     static final URI UNKNOWN_REFERENCE = URI.create("/problems/unknown-reference");
     static final URI INFEASIBLE_PLAN = URI.create("/problems/infeasible-plan");
+    static final URI UNBOUNDED_PLAN = URI.create("/problems/unbounded-plan");
     static final URI INTERNAL_ERROR = URI.create("/problems/internal-error");
 
     /** Longueur maximale d'un chemin de champ renvoyé au client. */
@@ -71,6 +73,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("unreachableTargets", infeasible.unreachableTargets());
         problem.setProperty("missingSources", infeasible.missingSources());
         problem.setProperty("partialPlan", infeasible.partialPlan());
+        return problem;
+    }
+
+    /** Mode maximiser sans borne (D-73) : aucun plan, le client doit ajouter un plafond. */
+    @ExceptionHandler(UnboundedPlanException.class)
+    ProblemDetail unbounded(UnboundedPlanException e) {
+        ProblemDetail problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, UNBOUNDED_PLAN, "Production illimitée",
+                e.getMessage());
+        problem.setProperty("unboundedTargets", e.targets());
         return problem;
     }
 

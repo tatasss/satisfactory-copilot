@@ -317,6 +317,18 @@
             },
             "type" : "array"
           },
+          "mode" : {
+            "description" : "FIXED : les objectifs sont des débits à atteindre. MAXIMISE : ce sont des proportions, et le plan est le plus grand multiple (scale) que les plafonds permettent ; absent = FIXED",
+            "enum" : [ "FIXED", "MAXIMISE" ],
+            "type" : "string"
+          },
+          "resourceLimits" : {
+            "description" : "Plafonds d'extraction des sources libres (GET /api/resources), dans les deux modes ; une source sans plafond garde le maximum de la carte",
+            "items" : {
+              "$ref" : "#/components/schemas/ResourceLimitDto"
+            },
+            "type" : "array"
+          },
           "targets" : {
             "description" : "Objectifs, non vide, sans item en double",
             "items" : {
@@ -338,6 +350,13 @@
       "PlanResponse" : {
         "description" : "Plan de production. Nœuds du graphe : targets, rawResources, byProducts et steps ; liens : edges. Identifiants de nœud préfixés : recipe:<RecipeId>, source:<ItemId>, target:<ItemId>, surplus:<ItemId>. Débits en pièces/min (SOLID) ou m³/min (LIQUID, GAS).",
         "properties" : {
+          "bottlenecks" : {
+            "description" : "Contraintes qui bornent λ ; vide pour un plan fixe atteint",
+            "items" : {
+              "$ref" : "#/components/schemas/BottleneckDto"
+            },
+            "type" : "array"
+          },
           "byProducts" : {
             "description" : "Sous-produits envoyés à l'AWESOME Sink ; id = surplus:<ItemId>",
             "items" : {
@@ -352,12 +371,22 @@
             },
             "type" : "array"
           },
+          "mode" : {
+            "description" : "Mode de la demande, FIXED par défaut",
+            "enum" : [ "FIXED", "MAXIMISE" ],
+            "type" : "string"
+          },
           "rawResources" : {
             "description" : "Ressources extraites de la carte, débit > 0 ; id = source:<ItemId>. L'eau extraite par pompe est une étape (recette Synthetic_WaterExtraction_C), pas une ressource brute.",
             "items" : {
               "$ref" : "#/components/schemas/NodeRateDto"
             },
             "type" : "array"
+          },
+          "scale" : {
+            "description" : "λ : 1 pour un plan fixe atteint, < 1 pour un plan partiel, le plus grand multiple des proportions en MAXIMISE",
+            "format" : "double",
+            "type" : "number"
           },
           "steps" : {
             "description" : "Étapes triées par distance à l'objectif en remontant les liens (1 = alimente directement un objectif), ex æquo dans l'ordre du catalogue ; les recettes reliées à aucun objectif viennent en dernier. id = recipe:<RecipeId>",
@@ -370,14 +399,14 @@
             "$ref" : "#/components/schemas/SummaryDto"
           },
           "targets" : {
-            "description" : "Objectifs ; id = target:<ItemId>",
+            "description" : "Objectifs, à λ × la demande ; id = target:<ItemId>",
             "items" : {
               "$ref" : "#/components/schemas/NodeRateDto"
             },
             "type" : "array"
           }
         },
-        "required" : [ "byProducts", "edges", "rawResources", "steps", "summary", "targets" ],
+        "required" : [ "bottlenecks", "byProducts", "edges", "mode", "rawResources", "scale", "steps", "summary", "targets" ],
         "type" : "object"
       },
       "PowerDto" : {
@@ -419,6 +448,37 @@
           }
         },
         "required" : [ "alternate", "id", "name" ],
+        "type" : "object"
+      },
+      "ResourceDto" : {
+        "properties" : {
+          "item" : {
+            "$ref" : "#/components/schemas/ItemDto"
+          },
+          "mapMaximumPerMinute" : {
+            "description" : "Débit maximal sur toute la carte, plafond appliqué quand aucun n'est saisi",
+            "example" : 92100,
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "item", "mapMaximumPerMinute" ],
+        "type" : "object"
+      },
+      "ResourceLimitDto" : {
+        "properties" : {
+          "itemId" : {
+            "example" : "Desc_OreIron_C",
+            "type" : "string"
+          },
+          "ratePerMinute" : {
+            "description" : "Débit maximal dans [0, 1e9] ; 0 = le joueur n'a pas cette ressource",
+            "example" : 480,
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "itemId", "ratePerMinute" ],
         "type" : "object"
       },
       "StepDto" : {
@@ -487,6 +547,40 @@
           }
         },
         "required" : [ "itemId", "ratePerMinute" ],
+        "type" : "object"
+      },
+      "UnboundedProblem" : {
+        "description" : "422 : type /problems/unbounded-plan, en mode MAXIMISE seulement",
+        "properties" : {
+          "detail" : {
+            "description" : "Explication en français, avec le conseil d'ajouter un plafond",
+            "type" : "string"
+          },
+          "instance" : {
+            "example" : "/api/plans",
+            "type" : "string"
+          },
+          "status" : {
+            "example" : 422,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "example" : "Production illimitée",
+            "type" : "string"
+          },
+          "type" : {
+            "example" : "/problems/unbounded-plan",
+            "type" : "string"
+          },
+          "unboundedTargets" : {
+            "description" : "Objectifs que rien ne limite : aucune ressource plafonnée ne borne λ",
+            "items" : {
+              "$ref" : "#/components/schemas/ItemDto"
+            },
+            "type" : "array"
+          }
+        },
         "type" : "object"
       }
     }
@@ -564,7 +658,7 @@
     },
     "/api/plans" : {
       "post" : {
-        "description" : "Minimise les ressources pondérées par leur rareté sur la carte. Les sous-produits sont envoyés à l'AWESOME Sink ; un item non sinkable (tout fluide) ne peut pas rester en surplus.",
+        "description" : "Minimise les ressources pondérées par leur rareté sur la carte. Les sous-produits sont envoyés à l'AWESOME Sink ; un item non sinkable (tout fluide) ne peut pas rester en surplus. En mode FIXED, les objectifs sont des débits ; en MAXIMISE, des proportions, et le plan est le plus grand multiple (scale) que les plafonds permettent. resourceLimits plafonne l'extraction des sources libres (GET /api/resources) dans les deux modes.",
         "operationId" : "plan",
         "requestBody" : {
           "content" : {
@@ -617,6 +711,21 @@
             "content" : {
               "application/problem+json" : {
                 "examples" : {
+                  "production illimitée" : {
+                    "description" : "production illimitée",
+                    "value" : {
+                      "detail" : "Rien ne limite la production de Eau : ajouter dans resourceLimits un plafond sur une ressource qu'elle consomme.",
+                      "instance" : "/api/plans",
+                      "status" : 422,
+                      "title" : "Production illimitée",
+                      "type" : "/problems/unbounded-plan",
+                      "unboundedTargets" : [ {
+                        "form" : "LIQUID",
+                        "id" : "Desc_Water_C",
+                        "name" : "Eau"
+                      } ]
+                    }
+                  },
                   "surplus interdit" : {
                     "description" : "surplus interdit",
                     "value" : {
@@ -642,11 +751,15 @@
                   }
                 },
                 "schema" : {
-                  "$ref" : "#/components/schemas/InfeasibleProblem"
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/InfeasibleProblem"
+                  }, {
+                    "$ref" : "#/components/schemas/UnboundedProblem"
+                  } ]
                 }
               }
             },
-            "description" : "Objectif impossible (`/problems/infeasible-plan`) : `scale` donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0)"
+            "description" : "Objectif impossible (`/problems/infeasible-plan`) : `scale` donne la fraction atteignable, `partialPlan` le plan à cette fraction (null si 0). En MAXIMISE, rien ne limite la production (`/problems/unbounded-plan`) : aucun plan, `unboundedTargets` nomme les objectifs à plafonner"
           },
           "500" : {
             "content" : {
@@ -661,6 +774,39 @@
         },
         "summary" : "Calcule un plan de production",
         "tags" : [ "plan-controller" ]
+      }
+    },
+    "/api/resources" : {
+      "get" : {
+        "description" : "Sources libres seulement, dans l'ordre du catalogue : l'eau, produite par sa recette, n'y figure pas (D-09). Le maximum ne dépend pas du palier.",
+        "operationId" : "resources",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ResourceDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            },
+            "description" : "Erreur interne (`/problems/internal-error`), sans détail"
+          }
+        },
+        "summary" : "Liste les ressources que resourceLimits peut plafonner, avec le maximum de la carte",
+        "tags" : [ "resource-controller" ]
       }
     }
   }
