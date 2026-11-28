@@ -59,9 +59,11 @@ jobs:
         fi
 
         base=http://localhost:8080
-        curl -fsS "$base/" | grep -q '<app-root'
-        curl -fsS "$base/xyz" | grep -q '<app-root'
-        curl -fsS "$base/api/items" | grep -q '"id"'
+        # Corps capturés d'abord : un grep -q qui sort tôt couperait curl (SIGPIPE) sous pipefail.
+        front=$(curl -fsS "$base/"); deep=$(curl -fsS "$base/xyz"); items=$(curl -fsS "$base/api/items")
+        grep -q '<app-root' <<< "$front"
+        grep -q '<app-root' <<< "$deep"
+        grep -q '"id"' <<< "$items"
         test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/inconnu")" = 404
         test "$(docker exec copilot id -u)" = 10001
         echo "Test de fumée réussi."

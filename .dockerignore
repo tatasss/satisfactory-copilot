@@ -14,6 +14,6 @@ docs
 **/dist
 **/.angular
 copilot-web/src/app/api/generated
-**/application-dev.yml
+**/application-*.yml
 Dockerfile
 compose.yaml

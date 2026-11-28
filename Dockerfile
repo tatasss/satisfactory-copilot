@@ -34,7 +34,7 @@ RUN cp copilot-app/target/copilot-app-*.jar application.jar \
 FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -H -s /sbin/nologin app
 WORKDIR /app
-# Des couches les plus stables aux plus changeantes.
+# Des couches les plus stables aux plus changeantes ; les modules copilot-* vont dans « application ».
 COPY --from=app /extracted/dependencies/ ./
 COPY --from=app /extracted/spring-boot-loader/ ./
 COPY --from=app /extracted/snapshot-dependencies/ ./
