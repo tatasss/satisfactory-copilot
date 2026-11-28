@@ -12,9 +12,10 @@ services:
       target: back
     image: satisfactory-copilot-back:local
     ports:
-      # Liés à 127.0.0.1 par défaut : sans authentification, l'API et Swagger ne sont pas exposés au réseau local
-      # (sous Linux, un port publié par Docker contourne UFW et firewalld). Sur un serveur, COPILOT_BIND explicite.
-      - "${COPILOT_BIND:-127.0.0.1}:${COPILOT_BACK_PORT:-8091}:8080"
+      # Lié à 127.0.0.1 par défaut : sans authentification, l'API et Swagger ne sont pas exposés au réseau local
+      # (sous Linux, un port publié par Docker contourne UFW et firewalld). Adresse distincte de celle du front : sur
+      # un serveur, ouvrir le front (COPILOT_BIND) n'expose pas le back, qu'un proxy devant le front ne protégerait pas.
+      - "${COPILOT_BACK_BIND:-127.0.0.1}:${COPILOT_BACK_PORT:-8091}:8080"
     volumes:
       # D-49 : les données du jeu sont montées en lecture seule, jamais copiées dans l'image. Syntaxe longue pour
       # qu'un chemin mal saisi fasse échouer le lancement au lieu de créer un dossier vide sur l'hôte.

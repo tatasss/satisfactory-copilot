@@ -39,11 +39,13 @@ USER root
 RUN sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf \
     && grep -q '^worker_processes 2;' /etc/nginx/nginx.conf
 USER 101
-COPY copilot-web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY copilot-web/nginx-proxy.conf /etc/nginx/copilot-proxy.conf
+# Config nginx hors de copilot-web/ : la modifier ne relance pas le build Angular de l'étape « web ».
+COPY docker/nginx/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/nginx-proxy.conf /etc/nginx/copilot-proxy.conf
 COPY --from=web /src/copilot-web/dist/copilot-web/browser/ /usr/share/nginx/html/
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3     CMD wget -qO /dev/null http://127.0.0.1:8080/ || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget -qO /dev/null http://127.0.0.1:8080/ || exit 1
 
 # --- Cible back : copilot-app seul (D-50) ----------------------------------------------------------------------
 FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24 AS back
@@ -57,10 +59,14 @@ COPY --from=app /extracted/application/ ./
 
 # Configuration par défaut de l'image, surchargeable par variable d'environnement ; aucun secret (D-55).
 # Le front relaie l'API en même origine : aucune origine CORS, et les X-Forwarded-* de nginx sont lus (D-54).
-ENV SATISFACTORY_DOCS_DIR=/data/docs     COPILOT_CORS_ALLOWED_ORIGINS=     SERVER_FORWARD_HEADERS_STRATEGY=native     JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50
+ENV SATISFACTORY_DOCS_DIR=/data/docs \
+    COPILOT_CORS_ALLOWED_ORIGINS= \
+    SERVER_FORWARD_HEADERS_STRATEGY=native \
+    JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50
 
 USER 10001
 EXPOSE 8080
 # Santé seule (D-53) ; le catalogue étant chargé au démarrage, UP implique un catalogue chargé (D-24, D-51).
-HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3     CMD wget -qO- http://localhost:8080/actuator/health || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+    CMD wget -qO- http://localhost:8080/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "/app/application.jar"]

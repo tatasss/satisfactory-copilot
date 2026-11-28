@@ -88,11 +88,11 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-49 | Données du jeu montées en volume en lecture seule (`SATISFACTORY_DOCS_DIR`), jamais copiées dans l'image ; image autonome privée en piste v2. |
 | D-50 | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
 | D-51 | Pas d'optimisation du démarrage (1,5–1,7 s mesurées) ; healthcheck Actuator avec `start_period`, `MaxRAMPercentage=50` et `mem_limit: 512m` (révisés après mesure sous charge). |
-| D-52 | Front assemblé dans le Dockerfile, servi depuis `file:/app/static/` dans sa propre couche ; jar « API seule » ; fallback SPA dans `copilot-app`. |
+| D-52 | **Révisée par D-57.** Front assemblé dans le Dockerfile ; il est maintenant servi par le conteneur nginx `front`, et le fallback SPA de `copilot-app` est supprimé. |
 | D-53 | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
 | D-54 | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
-| D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. |
-| D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. |
+| D-55 | `compose.yaml` : port lié à `127.0.0.1` par défaut (`COPILOT_BIND`), volume `${SATISFACTORY_DOCS_DIR:?}` → `/data/docs:ro`, `.env.example`, `.dockerignore` strict, utilisateur non-root UID 10001. Ajusté par D-57 : services `back`/`front`, ports `COPILOT_FRONT_PORT`/`COPILOT_BACK_PORT`. |
+| D-56 | CI `docker.yml` sans filtre de chemins : build (cache gha, sans push), test de fumée sur la fixture (healthy, front, SPA, API, non-root), taille affichée. Ajusté par D-57 : bake depuis le compose, fumée sur tout le compose. |
 | D-57 | Deux conteneurs `back` (API, port 8091) et `front` (nginx : client, fallback SPA, relais `/api` et Swagger, port 8090), le front démarré une fois le back sain ; révise D-52. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).

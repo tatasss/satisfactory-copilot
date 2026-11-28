@@ -29,7 +29,7 @@ Dans Docker Desktop, le projet `satisfactory-copilot` montre **deux conteneurs**
 | Mémoire | `mem_limit: 512m` (D-51) | `mem_limit: 64m` (à mesurer) |
 | Données du jeu | volume en lecture seule (D-49, inchangé) | aucune |
 
-**Rôle de nginx (`copilot-web/nginx.conf`, nouveau) :**
+**Rôle de nginx (`docker/nginx/nginx.conf`, nouveau ; déplacé hors de `copilot-web/` à la revue Opus) :**
 - **Fichiers du client** : `try_files $uri $uri/ /index.html` (fallback SPA), `Cache-Control: no-cache`. Un fichier statique absent (`/assets/absent.js`) répond 404.
 - **Relais vers le back** : `/api/`, `/v3/api-docs`, `/swagger-ui/` et `/swagger-ui.html` partent vers `http://back:8080`, avec `X-Forwarded-Proto`, `X-Forwarded-Host` et `X-Forwarded-Port`. `/actuator` n'est **pas** relayé : il reste interne.
 - **Back redémarré** : le relais passe par le résolveur DNS de Docker (`resolver 127.0.0.11`, `proxy_pass` sur une variable). Ainsi, nginx retrouve le back même si celui-ci est recréé avec une autre IP.
@@ -57,7 +57,7 @@ Dans Docker Desktop, le projet `satisfactory-copilot` montre **deux conteneurs**
 ## Tâches
 
 1. **TDD sur `copilot-app`** : suppression de `SpaFallbackConfig` et de ses tests ; `./mvnw -q verify` vert.
-2. **`Dockerfile`** : cibles `back` et `front` ; `copilot-web/nginx.conf` ; `.dockerignore` inchangé.
+2. **`Dockerfile`** : cibles `back` et `front` ; `docker/nginx/nginx.conf` ; `.dockerignore` inchangé.
 3. **`compose.yaml`** : services `back` et `front`. `COPILOT_PORT` devient `COPILOT_FRONT_PORT` (défaut 8090), et `COPILOT_BACK_PORT` (défaut 8091) est ajouté. Mise à jour de `.env.example`, du `.env` local et de la section Docker de `CLAUDE.md`.
 4. **CI** : `docker.yml` comme ci-dessus.
 5. **Vérification à la main dans Docker Desktop** : démarrer le projet (le back puis le front), arrêter et redémarrer le back seul (le client affiche le bandeau, puis revient), arrêter le front seul.

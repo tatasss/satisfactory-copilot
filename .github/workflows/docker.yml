@@ -73,7 +73,11 @@ jobs:
         # Relais vers le back : API, erreur ProblemDetail, POST de même origine accepté, autre origine refusée.
         items=$(curl -fsS "$front/api/items")
         grep -q '"id"' <<< "$items"
+        # Erreur du back relayée telle quelle en ProblemDetail : le client s'en sert pour distinguer un refus d'une
+        # panne (une page d'erreur de nginx serait lue comme « Le serveur ne répond pas »).
         test "$(code "$front/api/inconnu")" = 404
+        unknown=$(curl -s "$front/api/inconnu")
+        grep -q '"type":"/problems/' <<< "$unknown"
         plan='{"targets":[{"itemId":"Desc_HeavyOilResidue_C","ratePerMinute":20}]}'
         test "$(code -H "Origin: $front" -H 'Content-Type: application/json' -d "$plan" "$front/api/plans")" = 200
         test "$(code -X OPTIONS -H 'Origin: http://evil.test' -H 'Access-Control-Request-Method: POST' \
@@ -84,8 +88,10 @@ jobs:
         # Derrière un reverse proxy HTTPS (D-54, D-57) : les maps de nginx.conf et SERVER_FORWARD_HEADERS_STRATEGY
         # doivent faire accepter le POST de même origine, et refuser une autre origine avec les mêmes en-têtes.
         proxied=(-H 'Host: front:8080' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: copilot.example.com')
-        test "$(code "${proxied[@]}" -H 'Origin: https://copilot.example.com' -H 'Content-Type: application/json'           -d "$plan" "$front/api/plans")" = 200
-        test "$(code "${proxied[@]}" -H 'Origin: http://copilot.example.com:81' -H 'Content-Type: application/json'           -d "$plan" "$front/api/plans")" = 403
+        test "$(code "${proxied[@]}" -H 'Origin: https://copilot.example.com' -H 'Content-Type: application/json' \
+          -d "$plan" "$front/api/plans")" = 200
+        test "$(code "${proxied[@]}" -H 'Origin: http://copilot.example.com:81' -H 'Content-Type: application/json' \
+          -d "$plan" "$front/api/plans")" = 403
         test "$(code "$front/actuator/health")" = 404
 
         # Back en direct : santé et API sur son propre port.

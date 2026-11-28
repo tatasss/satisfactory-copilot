@@ -61,7 +61,7 @@ ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les cha
 
 ## Image Docker (D-57)
 
-Le conteneur `front` sert le build de production avec nginx : `nginx.conf` (fallback SPA, `no-cache`, gzip, relais de `/api/`, `/v3/api-docs` et `/swagger-ui` vers le conteneur `back`, `/actuator` en 404) et `nginx-proxy.conf` (en-têtes `X-Forwarded-*` dont le back a besoin pour accepter un POST de même origine). **Une route ne doit pas finir par un segment contenant un point** : nginx la prendrait pour un fichier et répondrait 404. Voir la section Docker du [CLAUDE.md racine](../CLAUDE.md).
+Le conteneur `front` sert le build de production avec nginx, configuré hors de ce dossier dans `docker/nginx/` : `nginx.conf` (fallback SPA, `no-cache`, gzip, relais de `/api/`, `/v3/api-docs` et `/swagger-ui` vers le conteneur `back`, `/actuator` en 404) et `nginx-proxy.conf` (en-têtes `X-Forwarded-*` dont le back a besoin pour accepter un POST de même origine). **Une route ne doit pas finir par un segment contenant un point** : nginx la prendrait pour un fichier et répondrait 404. Voir la section Docker du [CLAUDE.md racine](../CLAUDE.md).
 
 ## CI (D-37)
 
