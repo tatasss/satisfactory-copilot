@@ -24,8 +24,7 @@
     type="button"
     class="fold-toggle"
     aria-controls="alternates-chips"
-    [attr.aria-expanded]="expanded()"
-    (click)="expanded.set(!expanded())"
+    (click)="toggleFold()"
   >
     {{ foldLabel() }}
   </button>

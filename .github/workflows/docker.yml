@@ -85,6 +85,9 @@ jobs:
         grep -qi "$immutable" <<< "$(curl -fsSI "$front/$font")"
         test "$(code "$front/main-AAAAAAAA.js")" = 404
         if grep -qi 'immutable' <<< "$(curl -sI "$front/main-AAAAAAAA.js")"; then exit 1; fi
+        # Redirection d'un dossier du build (media/, D-66) relative : sans absolute_redirect off, elle citerait le
+        # port interne du conteneur (http://localhost:8080/media/).
+        grep -qi '^location: /media/' <<< "$(curl -sI "$front/media")"
 
         # Relais vers le back : API, erreur ProblemDetail, POST de même origine accepté, autre origine refusée.
         items=$(curl -fsS "$front/api/items")

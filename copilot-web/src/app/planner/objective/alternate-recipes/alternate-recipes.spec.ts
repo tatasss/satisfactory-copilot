@@ -140,7 +140,6 @@ describe('AlternateRecipes', () => {
 
       expect(await chipTexts()).toEqual(names(1, 6));
       expect(foldButton()?.textContent?.trim()).toBe('Voir les 13 autres');
-      expect(foldButton()?.getAttribute('aria-expanded')).toBe('false');
     });
 
     it('accorde le libellé du bouton pour une seule chip cachée', async () => {
@@ -156,8 +155,9 @@ describe('AlternateRecipes', () => {
       foldButton()?.click();
       await fixture.whenStable();
       expect(await chipTexts()).toEqual(names(1, 19));
-      expect(foldButton()?.textContent?.trim()).toBe('Réduire');
-      expect(foldButton()?.getAttribute('aria-expanded')).toBe('true');
+      // Libellé qui dit l'action, sans aria-expanded (« Réduire la liste, développé » serait ambigu).
+      expect(foldButton()?.textContent?.trim()).toBe('Réduire la liste');
+      expect(foldButton()?.hasAttribute('aria-expanded')).toBe(false);
 
       foldButton()?.click();
       await fixture.whenStable();
@@ -178,6 +178,26 @@ describe('AlternateRecipes', () => {
 
       expect(await chipTexts()).toEqual([...names(1, 6), 'Alternative 15']);
       expect(foldButton()?.textContent?.trim()).toBe('Voir les 12 autres');
+    });
+
+    it('garde sous le pointeur une chip décochée au-delà de la sixième, jusqu’au prochain repli', async () => {
+      host.model.update(model => ({
+        ...model,
+        alternatesEnabled: true,
+        alternateIds: ['Recipe_Alternate_Many_15_C'],
+      }));
+      await showMany();
+
+      await (await (await loader.getHarness(MatChipListboxHarness)).getChips())[6].deselect();
+
+      expect(host.model().alternateIds).toEqual([]);
+      expect(await chipTexts()).toEqual([...names(1, 6), 'Alternative 15']);
+
+      foldButton()?.click();
+      await fixture.whenStable();
+      foldButton()?.click();
+      await fixture.whenStable();
+      expect(await chipTexts()).toEqual(names(1, 6));
     });
 
     it('ne déplace aucune chip quand on en coche une', async () => {

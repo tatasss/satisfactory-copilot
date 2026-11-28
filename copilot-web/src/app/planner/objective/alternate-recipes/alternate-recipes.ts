@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
@@ -15,16 +15,17 @@ import { filterByName } from '../../../shared/format/search';
 export const FOLDED_CHIP_COUNT = 6;
 
 /**
- * Chips visibles (D-69) : toutes si la liste est dépliée, sinon les `count` premières, plus les cochées placées
- * au-delà, dans l'ordre d'origine. Cocher une chip visible ne déplace donc rien, et une chip cochée n'est jamais cachée.
+ * Chips visibles (D-69) : toutes si la liste est dépliée, sinon les `count` premières, plus celles de `keptIds` placées
+ * au-delà, dans l'ordre d'origine. Cocher une chip visible ne déplace donc rien ; `keptIds` contient au moins les
+ * chips cochées, qui ne sont jamais cachées.
  */
 export function foldChips<T extends { id: string }>(
   proposed: readonly T[],
-  selectedIds: ReadonlySet<string>,
+  keptIds: ReadonlySet<string>,
   expanded: boolean,
   count: number = FOLDED_CHIP_COUNT,
 ): T[] {
-  return expanded ? [...proposed] : proposed.filter((chip, index) => index < count || selectedIds.has(chip.id));
+  return expanded ? [...proposed] : proposed.filter((chip, index) => index < count || keptIds.has(chip.id));
 }
 
 /**
@@ -73,22 +74,37 @@ export class AlternateRecipes {
   /** Liste dépliée : état local, gardé d'un plan à l'autre. */
   protected readonly expanded = signal(false);
 
-  protected readonly visible = computed(() =>
-    foldChips(this.proposed(), new Set(this.selected()().value()), this.expanded()),
-  );
+  /**
+   * Chips gardées visibles au-delà du repli : les cochées, et celles qui l'ont été depuis le dernier repli. Une chip
+   * décochée reste ainsi sous le pointeur et garde le focus clavier ; un clic sur « Réduire la liste » la range.
+   */
+  private readonly kept = linkedSignal<readonly string[], ReadonlySet<string>>({
+    source: () => this.selected()().value(),
+    computation: (ids, previous) => new Set([...(previous?.value ?? []), ...ids]),
+  });
+
+  protected readonly visible = computed(() => foldChips(this.proposed(), this.kept(), this.expanded()));
 
   /** Chips cachées par le repli : elles le resteraient si on repliait la liste maintenant. */
   protected readonly hiddenCount = computed(
-    () => this.proposed().length - foldChips(this.proposed(), new Set(this.selected()().value()), false).length,
+    () => this.proposed().length - foldChips(this.proposed(), this.kept(), false).length,
   );
 
+  /** Le libellé dit l'action, sans `aria-expanded` : « Réduire la liste, développé » serait ambigu. */
   protected readonly foldLabel = computed(() => {
     const hidden = this.hiddenCount();
     if (this.expanded()) {
-      return 'Réduire';
+      return 'Réduire la liste';
     }
     return hidden === 1 ? 'Voir 1 autre' : `Voir les ${hidden} autres`;
   });
+
+  protected toggleFold(): void {
+    if (this.expanded()) {
+      this.kept.set(new Set(this.selected()().value()));
+    }
+    this.expanded.update(expanded => !expanded);
+  }
 
   protected readonly addable = computed(() => {
     const proposed = new Set(this.proposed().map(recipe => recipe.id));

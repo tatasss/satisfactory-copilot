@@ -39,6 +39,8 @@ jobs:
     # hors ligne.
     - name: No Google Fonts
       run: |
+        # Sans dossier de build, grep sortirait en erreur (2) et l'étape passerait à tort.
+        test -d dist/copilot-web/browser
         if grep -rlE 'fonts\.(googleapis|gstatic)\.com' dist/; then
           echo "::error::Le build cite Google Fonts (D-66)."
           exit 1

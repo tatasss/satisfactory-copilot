@@ -97,7 +97,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-66 | Polices et icônes embarquées (`@fontsource/roboto`, `@fontsource/roboto-mono`, `material-symbols`), plus de Google Fonts ; garde dans `web.yml`. |
 | D-67 | nginx : fichiers hachés d'Angular en `public, max-age=31536000, immutable` (pas sur un 404), le reste en `no-cache`. |
 | D-68 | Plan atténué à `opacity: 0.75` pendant un calcul (AA) ; région `role="status"` : « Calcul du plan… » puis « Plan calculé ». |
-| D-69 | Chips des alternatives repliées sur les 6 premières (plus les cochées), bouton « Voir les N autres » / « Réduire ». |
+| D-69 | Chips des alternatives repliées sur les 6 premières (plus les cochées, et les décochées jusqu'au repli suivant), bouton « Voir les N autres » / « Réduire la liste ». |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -119,6 +119,12 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
   - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
   - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
+
+- **Finitions du client (`feat/web-polish`, D-66 à D-69, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :
+  - **Police d'icônes de 4 Mo** (D-66) : `material-symbols` est une police variable complète, téléchargée une fois puis gardée un an (D-67). Au premier chargement sur un réseau lent, les icônes restent invisibles jusqu'à 3 s (`font-display: block`). Piste : un sous-ensemble des icônes utilisées, ou des SVG.
+  - **Chip poussée hors du repli par un ajout** (D-69) : une alternative ajoutée par le champ prend sa place dans l'ordre de D-34 ; si elle tombe parmi les 6 premières, l'ancienne 6ᵉ chip non cochée passe sous le repli.
+  - **404 d'un nom haché sans `Cache-Control`** (D-67) : voulu pour ne pas cacher un 404 un an, mais un CDN ou un reverse proxy devant le front applique alors son propre défaut.
+  - **Règle des fichiers hachés large** (D-67) : tout fichier `nom-XXXXXXXX.ext` (8 majuscules ou chiffres) est servi `immutable`, haché ou non ; `public/` ne contient que `favicon.ico`.
 
 - **Conteneurisation (`feat/docker`, 2026-11-28 ; limites acceptées en v1, pistes v2)** :
   - **`X-Forwarded-*` toujours cru** : l'image fixe `server.forward-headers-strategy=native` (D-54), et Tomcat croit ces en-têtes venant d'une adresse interne (10/8, 172.16/12, 192.168/16, 127/8). Avec Docker Desktop, Docker rootless ou un client IPv6 relayé par `docker-proxy`, tout client arrive d'une adresse interne : ses `X-Forwarded-*` sont donc toujours crus (revue Opus). Seule la décision CORS en dépend, sans authentification ; un navigateur d'une autre origine ne peut poser ces en-têtes qu'après un preflight, que la liste vide refuse.
