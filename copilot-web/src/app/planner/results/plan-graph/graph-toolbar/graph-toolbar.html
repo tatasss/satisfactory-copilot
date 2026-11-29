@@ -21,20 +21,23 @@
     <mat-icon>arrow_downward</mat-icon>
   </mat-button-toggle>
 </mat-button-toggle-group>
-@if (minimapOffered()) {
-  <span class="separator" aria-hidden="true"></span>
-  <!-- Bouton bascule : libellé, infobulle et icône fixes, l'état est dans aria-pressed (affichée) et le fond (D-91). -->
-  <button
-    mat-icon-button
-    type="button"
-    class="minimap-toggle"
-    aria-label="Mini-carte"
-    aria-keyshortcuts="m"
-    matTooltip="Mini-carte (m)"
-    [attr.aria-pressed]="!minimapHidden()"
-    [class.pressed]="!minimapHidden()"
-    (click)="minimapHidden.set(!minimapHidden())"
-  >
-    <mat-icon>map</mat-icon>
-  </button>
-}
+<span class="separator" aria-hidden="true"></span>
+<!--
+  Bouton bascule : libellé et icône fixes ; aria-pressed et le fond portent le choix de l'utilisateur, « affichée »
+  (D-91). Toujours présent : inactif mais focalisable (aria-disabled) quand la mini-carte n'est pas proposée, le choix
+  restant annoncé (D-93). Pas d'aria-keyshortcuts : la touche m agit sur la zone, pas sur le bouton (revue de D-93).
+-->
+<button
+  mat-icon-button
+  type="button"
+  class="minimap-toggle"
+  aria-label="Mini-carte"
+  disabledInteractive
+  [disabled]="!minimapOffered()"
+  [matTooltip]="minimapTooltip()"
+  [attr.aria-pressed]="!minimapHidden()"
+  [class.pressed]="!minimapHidden()"
+  (click)="toggleMinimap()"
+>
+  <mat-icon>map</mat-icon>
+</button>

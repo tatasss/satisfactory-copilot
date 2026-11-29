@@ -3,6 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { MatButtonToggleGroupHarness } from '@angular/material/button-toggle/testing';
+import { MatTooltip } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 
 import type { PlanResponse } from '../../../../api/generated';
 import { COMPUTER_PLAN, HEAVY_OIL, step, PLASTIC } from '../../../../testing/samples';
@@ -242,10 +244,64 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
     fixture.detectChanges();
   };
 
-  it('ne montre pas le bouton de la mini-carte quand elle n’est pas proposée', () => {
+  const tooltip = () =>
+    fixture.debugElement.query(By.css('app-graph-toolbar button.minimap-toggle')).injector.get(MatTooltip).message;
+
+  it('garde le bouton de la mini-carte, inactif mais focalisable, quand elle n’est pas proposée (D-93)', () => {
     fitTo(4000);
 
-    expect(toggle()).toBeNull();
+    expect(toggle()).not.toBeNull();
+    expect(toggle()!.disabled).toBe(false);
+    expect(toggle()!.getAttribute('aria-disabled')).toBe('true');
+    expect(tooltip()).toBe("Mini-carte proposée quand le plan ne tient pas à l'écran");
+  });
+
+  it('ignore un clic sur le bouton de la mini-carte quand elle n’est pas proposée (D-93)', () => {
+    fitTo(4000);
+
+    toggle()!.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.minimapHidden()).toBe(false);
+  });
+
+  it('rend le bouton actif, avec son infobulle habituelle, quand la mini-carte est proposée', () => {
+    fitTo(200);
+
+    expect(toggle()!.getAttribute('aria-disabled')).toBeNull();
+    expect(tooltip()).toBe('Mini-carte (m)');
+  });
+
+  it('annonce le choix « masquée » même quand la mini-carte n’est pas proposée (D-93)', () => {
+    fitTo(200);
+    toggle()!.click();
+    fixture.detectChanges();
+
+    fitTo(4000);
+
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('annonce le choix « affichée » sur le bouton inactif : aria-pressed est le choix de l’utilisateur (D-93)', () => {
+    fitTo(4000);
+
+    expect(minimap()).toBeNull();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('n’annonce pas de raccourci sur le bouton, où la touche m n’agit pas (revue Dylan Dog de D-93)', () => {
+    fitTo(200);
+
+    expect(toggle()!.hasAttribute('aria-keyshortcuts')).toBe(false);
+  });
+
+  it('garde le focus sur le bouton quand un réajustement retire la mini-carte (D-93)', () => {
+    fitTo(200);
+    toggle()!.focus();
+
+    fitTo(4000);
+
+    expect(document.activeElement).toBe(toggle());
   });
 
   it('masque puis réaffiche la mini-carte depuis la barre, son état annoncé par aria-pressed', () => {

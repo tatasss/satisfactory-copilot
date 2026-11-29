@@ -2,6 +2,9 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/graph-minimap-always` (D-93, 2026-11-29) :
+- Mini-carte masquée sans bouton : le bouton reste dans la barre, inactif mais focalisable (`aria-disabled`) quand la mini-carte n'est pas proposée. Le focus n'est plus perdu quand un réajustement la retire, et `aria-pressed` annonce toujours le choix « masquée ».
+
 Points clos par `feat/planner-bundle` (D-92, 2026-11-29) :
 - Bundle lazy de `planner/` alourdi par Foblex et dagre (835 ko bruts, 158 ko transférés) : la vue du plan est un bloc `@defer` préchargé au repos. Le formulaire ne charge plus que 325 ko bruts (52 ko transférés) ; mesuré en serveur sans HMR, le chunk du graphe arrive avant le premier calcul.
 - Pas de déplacement à un doigt sur écran tactile : limite assumée, pas de changement. Un doigt fait défiler la page (D-45) ; déplacer le graphe à un doigt capterait le défilement d'une zone de 360 à 480 px, et le geste ne peut pas être vérifié sans appareil. Le pincement zoome, la barre et le Tableau restent.

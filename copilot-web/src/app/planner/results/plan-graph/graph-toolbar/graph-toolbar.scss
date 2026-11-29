@@ -19,8 +19,12 @@ mat-button-toggle-group {
   --mat-button-toggle-height: 36px;
 }
 
-// Bouton bascule de la mini-carte enfoncé : mini-carte affichée (D-91).
+// Bouton bascule de la mini-carte enfoncé : mini-carte affichée (D-91). Inactif, il garde le fond du choix, mais son
+// icône prend la couleur « inactif » de Material (D-93).
 .minimap-toggle.pressed {
   background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+
+  &:not([aria-disabled='true']) {
+    color: var(--mat-sys-on-secondary-container);
+  }
 }
