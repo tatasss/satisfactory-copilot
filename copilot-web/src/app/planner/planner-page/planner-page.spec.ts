@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MatButtonToggleHarness } from '@angular/material/button-toggle/testing';
@@ -29,6 +29,20 @@ describe('PlannerPage', () => {
     await settle();
   };
 
+  /**
+   * La vue du plan est un bloc @defer (D-92) : son chunk se charge de façon asynchrone, même en Playthrough, et un
+   * chargement de plus de 150 ms passe par @loading, tenu 300 ms par un minuteur que `whenStable` n'attend pas.
+   */
+  const viewShown = () =>
+    vi.waitFor(
+      () => {
+        if (!element.querySelector('app-plan-view h2')) {
+          throw new Error('vue du plan pas encore rendue');
+        }
+      },
+      { timeout: 2000 },
+    );
+
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
@@ -52,6 +66,7 @@ describe('PlannerPage', () => {
 
   it('affiche cartes, alerte et plan une fois le plan reçu', async () => {
     await answer(COMPUTER_PLAN);
+    await viewShown();
 
     expect(element.querySelector('.empty-state')).toBeNull();
     expect(element.querySelector('app-summary-cards')).not.toBeNull();
@@ -61,6 +76,7 @@ describe('PlannerPage', () => {
 
   it('affiche le plan partiel sous son bandeau d’avertissement', async () => {
     await answer(PARTIAL_PROBLEM, 422);
+    await viewShown();
 
     expect(element.querySelector('app-plan-problem app-problem-banner.warning')).not.toBeNull();
     expect(element.querySelector('app-plan-view')).not.toBeNull();
@@ -72,6 +88,7 @@ describe('PlannerPage', () => {
     await settle();
     http.expectOne('/api/plans').flush(MAXIMISED_PLAN);
     await settle();
+    await viewShown();
 
     expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5,25 Ordinateur(s) /min');
     expect(element.querySelector('app-summary-cards .card.maximum')).not.toBeNull();
@@ -175,5 +192,102 @@ describe('PlannerPage', () => {
 
       expect(status()?.textContent?.trim()).toBe('');
     });
+  });
+});
+
+describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
+  let http: HttpTestingController;
+  let state: PlannerState;
+  let element: HTMLElement;
+  let fixture: ComponentFixture<PlannerPage>;
+
+  const settle = async () => {
+    TestBed.tick();
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+  };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [provideApi(), provideHttpClientTesting()],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+    http = TestBed.inject(HttpTestingController);
+    state = TestBed.inject(PlannerState);
+    fixture = TestBed.createComponent(PlannerPage);
+    element = fixture.nativeElement;
+    fixture.autoDetectChanges();
+    await settle();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    await settle();
+  });
+
+  const answer = async () => {
+    state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] });
+    await settle();
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  };
+
+  const showView = async (view: DeferBlockState) => {
+    const [block] = await fixture.getDeferBlocks();
+    await block.render(view);
+    await settle();
+  };
+
+  it('pose le bloc de la vue avant le premier plan, pour la précharger, sans rien montrer', async () => {
+    // Un @defer placé dans le @if (plan) n'existerait qu'au premier plan : son préchargement ne partirait qu'alors.
+    expect(await fixture.getDeferBlocks()).toHaveLength(1);
+    expect(element.querySelector('app-plan-view')).toBeNull();
+    expect(element.querySelector('.view-loading')).toBeNull();
+    expect(element.querySelector('.empty-state')).not.toBeNull();
+  });
+
+  it('montre les cartes tout de suite et une barre de progression pendant le chargement de la vue', async () => {
+    await answer();
+    await showView(DeferBlockState.Loading);
+
+    expect(element.querySelector('app-summary-cards')).not.toBeNull();
+    expect(element.querySelector('app-plan-view')).toBeNull();
+    expect(element.querySelector('.view-loading mat-progress-bar')?.getAttribute('aria-label')).toBe(
+      'Chargement de la vue du plan',
+    );
+    expect(element.querySelector('.view-loading')?.textContent).toContain('Chargement de la vue du plan…');
+  });
+
+  it('montre la vue du plan une fois chargée', async () => {
+    await answer();
+    await showView(DeferBlockState.Complete);
+
+    expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5 Ordinateur(s) /min');
+  });
+
+  it('signale une vue qui ne se charge pas et propose de recharger la page', async () => {
+    await answer();
+    await showView(DeferBlockState.Error);
+    const page = fixture.componentInstance as unknown as { reloadPage: () => void };
+    const reload = vi.spyOn(page, 'reloadPage').mockImplementation(() => undefined);
+
+    const banner = element.querySelector('app-problem-banner.view-error');
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('La vue du plan n’a pas pu se charger. Recharge la page pour réessayer : le formulaire sera remis à zéro.');
+    banner?.querySelector<HTMLButtonElement>('button.retry')?.click();
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('retire la vue du plan après une réinitialisation, puis la remontre au plan suivant', async () => {
+    await answer();
+    await showView(DeferBlockState.Complete);
+
+    state.reset();
+    await settle();
+    expect(element.querySelector('app-plan-view')).toBeNull();
+    expect(element.querySelector('.empty-state')).not.toBeNull();
+
+    await answer();
+    expect(element.querySelector('app-plan-view')).not.toBeNull();
   });
 });
