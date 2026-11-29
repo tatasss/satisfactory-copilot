@@ -4,7 +4,7 @@ Langage du domaine, index des décisions et points ouverts. Chaque décision por
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-69 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87/D-88, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-90, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -132,6 +132,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-87 | Graphe : chaque lien suit le tracé de dagre (`f-connection-waypoints` invisibles, lien `segment`), avec des coudes calculés au milieu de l'espace libre entre deux rangs, pour ne jamais longer une colonne de libellés ; son libellé est un nœud Foblex sans connecteur posé à la place que dagre lui réserve, masqué dans la mini-carte. La boîte du graphe englobe nœuds, libellés et points de passage. Le libellé dans le lien (`fConnectionContent`) est écarté : Foblex le repousse près d'un bout. Spec : [`docs/spec-web-graph-links.md`](docs/spec-web-graph-links.md). |
 | D-88 | Graphe : un `ResizeObserver` sur la zone réajuste le plan 150 ms après le dernier changement de taille, sauf au premier signal ; toujours, même après un zoom de l'utilisateur. |
 | D-89 | Front : `scrollbar-gutter: stable` sur `html` réserve toujours la place de la barre de défilement, pour que son apparition ne réajuste pas le graphe (D-88) ni n'efface le zoom. Garde dans `web.yml` sur le CSS du build (les tests ne chargent pas les styles globaux). Écarté : ignorer les variations de largeur sous un seuil (largeur de barre variable, petit redimensionnement ignoré). |
+| D-90 | Graphe : la place d'un libellé de lien est sa largeur mesurée (`measureText` d'un canvas, police lue sur le style calculé d'une sonde `.edge-label`, plus l'espacement des lettres), arrondie au pixel supérieur, plus 12 px. Estimation de 7 px par caractère en repli (sans canvas). Si la police n'est pas chargée, `document.fonts.load` puis nouvelle mesure et graphe recréé une fois. Écartés : mesurer les libellés rendus puis refaire la mise en page (deux passes), table de largeurs en dur. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -143,7 +144,8 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
-  - **Largeur des libellés de liens estimée** (D-87) : 7 px par caractère de Roboto Mono ; une police plus large déborderait de la place réservée par dagre.
+  - **Police des libellés chargée après le premier rendu** (D-90) : à la toute première visite, le graphe est recréé et réajusté une fois la police arrivée, ce qui efface un zoom fait entre-temps.
+  - **Mesure figée pour la vie du graphe** (D-90, revue Dylan Dog) : elle n'est refaite qu'au chargement de la police ; un changement de police CSS en cours de session ne remesure pas. Une police que le canvas refuserait (`context.font` ignoré en silence) serait mesurée avec la police par défaut du canvas ; inatteignable avec un style calculé. Un chargement qui échoue pendant un changement de plan n'est redemandé qu'au changement suivant.
   - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
   - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
   - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).

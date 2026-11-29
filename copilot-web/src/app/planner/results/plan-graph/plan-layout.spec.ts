@@ -285,6 +285,23 @@ describe('layoutPlan', () => {
     expect(short.labelBox.height).toBe(long.labelBox.height);
   });
 
+  it('réserve au libellé la largeur mesurée, arrondie au pixel supérieur, plus la marge (D-90)', () => {
+    const measure = (label: string) => label.length * 5.2;
+    const graph = layoutPlan(COMPUTER_PLAN, 'horizontal', measure);
+
+    for (const edge of graph.edges) {
+      expect(edge.labelBox.width).toBe(Math.ceil(measure(edge.label)) + 12);
+    }
+  });
+
+  it('estime la largeur à 7 px par caractère sans mesure fournie (D-90)', () => {
+    const graph = layoutPlan(COMPUTER_PLAN, 'horizontal');
+
+    for (const edge of graph.edges) {
+      expect(edge.labelBox.width).toBe(edge.label.length * 7 + 12);
+    }
+  });
+
   it('fait contourner le lien de retour d’une boucle par des points de passage hors de la ligne droite', () => {
     const plan: PlanResponse = {
       ...COMPUTER_PLAN,

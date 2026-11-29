@@ -319,6 +319,148 @@ describe('PlanGraph au redimensionnement de la zone (D-88)', () => {
   });
 });
 
+/** Doublure de `document.fonts` (absent de jsdom) : police chargée ou non, chargement résolu à la main. */
+function stubFonts(loaded: boolean) {
+  let settle: { resolve: (faces: FontFace[]) => void; reject: (error: unknown) => void } | undefined;
+  const fonts = {
+    check: vi.fn(() => loaded),
+    load: vi.fn(() => new Promise<FontFace[]>((resolve, reject) => (settle = { resolve, reject }))),
+  };
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+  return {
+    fonts,
+    loaded: (faces: FontFace[]) => {
+      loaded = true;
+      settle?.resolve(faces);
+    },
+    failed: () => settle?.reject(new Error('réseau')),
+  };
+}
+
+describe('PlanGraph et la police des libellés (D-90)', () => {
+  let fixture: ComponentFixture<PlanGraphHost>;
+  let measureText: ReturnType<typeof vi.fn>;
+  const labelWidths = () =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.edge-label')].map((label) => [
+      label.textContent,
+      label.style.width,
+    ]);
+  const flow = () => (fixture.nativeElement as HTMLElement).querySelector('f-flow');
+
+  beforeEach(() => {
+    // 5 px par caractère : distinct de l'estimation de 7 px.
+    measureText = vi.fn((text: string) => ({ width: text.length * 5 }) as TextMetrics);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      font: '',
+      measureText,
+    } as unknown as CanvasRenderingContext2D);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'fonts');
+  });
+
+  async function render() {
+    fixture = TestBed.createComponent(PlanGraphHost);
+    await fixture.whenStable();
+  }
+
+  /** Laisse passer la fin du chargement de la police (promesse), puis le rendu qui suit. */
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+  }
+
+  it('réserve à chaque libellé la largeur mesurée de son texte, plus la marge', async () => {
+    stubFonts(true);
+    await render();
+
+    expect(labelWidths()).toEqual(
+      labelWidths().map(([label]) => [label, `${(label ?? '').length * 5 + 12}px`]),
+    );
+  });
+
+  it('ne recharge rien ni ne recrée le graphe quand la police est déjà là', async () => {
+    const { fonts } = stubFonts(true);
+    await render();
+
+    expect(fonts.check).toHaveBeenCalled();
+    expect(fonts.load).not.toHaveBeenCalled();
+  });
+
+  it('charge la police des libellés, puis remesure et recrée le graphe une fois', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    await render();
+    const before = flow();
+    const calls = measureText.mock.calls.length;
+
+    expect(fonts.load).toHaveBeenCalledOnce();
+    loaded([{} as FontFace]);
+    await settle();
+
+    expect(flow()).not.toBe(before);
+    expect(measureText.mock.calls.length).toBeGreaterThan(calls);
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('ne demande la police qu’une fois tant que son chargement est en cours', async () => {
+    const { fonts } = stubFonts(false);
+    await render();
+
+    fixture.componentInstance.orientation.set('vertical');
+    await fixture.whenStable();
+
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('ne recharge pas sans fin une police que le navigateur dit toujours absente après son chargement', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    await render();
+
+    loaded([{} as FontFace]);
+    fonts.check.mockReturnValue(false);
+    await settle();
+
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('redemande la police au plan suivant après un échec de chargement', async () => {
+    const { fonts, failed } = stubFonts(false);
+    await render();
+
+    failed();
+    await settle();
+    fixture.componentInstance.orientation.set('vertical');
+    await fixture.whenStable();
+
+    expect(fonts.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('garde le graphe quand la police ne charge pas', async () => {
+    const { failed } = stubFonts(false);
+    await render();
+    const before = flow();
+
+    failed();
+    await settle();
+
+    expect(flow()).toBe(before);
+  });
+
+  it('garde le graphe quand le chargement ne trouve aucune police à charger', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    await render();
+    const before = flow();
+
+    loaded([]);
+    await settle();
+
+    expect(flow()).toBe(before);
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+});
+
 describe('canvasMoveTrigger', () => {
   it('laisse glisser le fond à la souris, bouton principal', () => {
     expect(canvasMoveTrigger(new MouseEvent('mousedown', { buttons: 1 }))).toBe(true);

@@ -2,6 +2,9 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/graph-label-measure` (D-90, 2026-11-29) :
+- Largeur des libellés de liens estimée à 7 px par caractère : elle est mesurée avec la police réelle. Sur le plan de 10 Ordinateurs/min, chaque place réservée vaut la largeur rendue arrondie + 12 px (« Résidus de pétrole lourd · 160 m³/min » : 257 px contre 271 estimés), sans débordement.
+
 Point clos par `fix/graph-scrollbar-refit` (D-89, 2026-11-29) :
 - Réajustement sur une barre de défilement : `scrollbar-gutter: stable` réserve sa place. Mesuré avec des barres classiques de 17 px : la zone garde sa largeur et le zoom de l'utilisateur reste ; sans la règle, la zone perd 17 px et l'échelle retombe de 0,80 à 0,49.
 
