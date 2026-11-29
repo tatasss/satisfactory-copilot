@@ -91,7 +91,7 @@ final class PlanQueryValidator {
             String field = "mamResearchIds[" + i + "]";
             if (schematic.isEmpty()) {
                 unknown.add(new FieldError(field, "recherche inconnue : " + id));
-            } else if (!MamTree.offered(schematic.get())) {
+            } else if (!MamTree.offered(catalog, schematic.get())) {
                 // Milestone, recherche de bâtiment ou d'équipement, FICSMAS : refusés plutôt qu'ignorés (D-95).
                 unknown.add(new FieldError(field, id + " n'est pas une recherche du MAM proposée"));
             }

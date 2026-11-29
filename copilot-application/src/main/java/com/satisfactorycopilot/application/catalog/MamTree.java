@@ -1,11 +1,17 @@
 package com.satisfactorycopilot.application.catalog;
 
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Progression;
+import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
 import com.satisfactorycopilot.domain.SchematicId;
 import com.satisfactorycopilot.domain.SchematicType;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -60,10 +66,27 @@ public enum MamTree {
 
     /**
      * Vrai pour une recherche proposée au joueur (D-95) : du MAM, hors événement, et qui débloque au moins une
-     * recette du catalogue, donc faite dans une machine de production. Une recherche de bâtiment ou d'équipement ne
-     * change aucun plan.
+     * recette du catalogue, donc faite dans une machine de production ({@link #recipes}). Une recherche de bâtiment
+     * ou d'équipement ne change aucun plan.
      */
-    public static boolean offered(Schematic schematic) {
-        return schematic.type() == SchematicType.MAM && !schematic.event() && !schematic.unlockedRecipes().isEmpty();
+    public static boolean offered(GameCatalog catalog, Schematic schematic) {
+        return schematic.type() == SchematicType.MAM && !schematic.event() && !recipes(catalog, schematic).isEmpty();
+    }
+
+    /**
+     * Les recettes qu'une recherche rend utilisables, dans l'ordre du catalogue : les siennes et celles des schematics
+     * qu'elle accorde, de proche en proche (« Turbocarburant » accorde le schematic de l'alternative du turbocarburant).
+     * C'est ce que le plan utilise quand elle est cochée (D-97), hors schematics de démarrage, acquis sans elle.
+     */
+    public static Set<RecipeId> recipes(GameCatalog catalog, Schematic research) {
+        Set<SchematicId> withoutIt = ids(catalog.closure(new Progression(Set.of())));
+        return catalog.closure(Progression.of(research.id())).stream()
+                .filter(s -> !withoutIt.contains(s.id()))
+                .flatMap(s -> s.unlockedRecipes().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static Set<SchematicId> ids(List<Schematic> schematics) {
+        return schematics.stream().map(Schematic::id).collect(Collectors.toSet());
     }
 }

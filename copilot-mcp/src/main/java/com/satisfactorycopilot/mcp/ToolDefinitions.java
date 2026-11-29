@@ -38,7 +38,11 @@ final class ToolDefinitions {
                         ALTERNATES_INPUT, ALTERNATES_OUTPUT, tools::listAlternateRecipes),
                 spec(json, "list_mam_research", "List MAM research",
                         """
-                        List the MAM research the player can declare as done, grouped by research tree (Sulfur,                         Caterium, Mycelia...), with the production recipes each one unlocks. Only research that                         unlocks at least one production recipe is listed. Pass the ids of the research the player                         has completed in plan_production's mamResearchIds; a research does not imply the ones                         before it in its tree, so pass each one.""",
+                        List the MAM research the player can declare as done, grouped by research tree (Sulfur, \
+                        Caterium, Mycelia...), with the production recipes each one unlocks. Only research that \
+                        unlocks at least one production recipe is listed. Pass the ids of the research the player \
+                        has completed in plan_production's mamResearchIds; a research does not imply the ones \
+                        before it in its tree, so pass each one.""",
                         NO_INPUT, MAM_OUTPUT, tools::listMamResearch),
                 spec(json, "plan_production", "Plan production",
                         """
@@ -132,8 +136,9 @@ final class ToolDefinitions {
               "id": {"type": "string"}, "name": {"type": "string"},
               "researches": {"type": "array", "items": {"type": "object", "properties": {
                 "id": {"type": "string"}, "name": {"type": "string"},
-                "recipes": {"type": "array", "items": %s}}}}}}}},
-             "required": ["trees"]}""".formatted(NAMED);
+                "recipes": {"type": "array", "items": {"type": "object", "properties": {
+                  "id": {"type": "string"}, "name": {"type": "string"}, "alternate": {"type": "boolean"}}}}}}}}}}},
+             "required": ["trees"]}""";
 
     private static final String PLAN_INPUT = """
             {"type": "object", "properties": {

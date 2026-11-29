@@ -77,7 +77,8 @@ public final class CatalogQueries {
     /**
      * Une recherche du MAM proposée (D-95).
      *
-     * @param recipes les recettes qu'elle débloque, triées par nom puis par id
+     * @param recipes les recettes qu'elle rend utilisables, schematics accordés compris ({@link MamTree#recipes}),
+     *                triées par nom puis par id
      */
     public record MamResearch(Schematic schematic, List<Recipe> recipes) {
     }
@@ -91,12 +92,12 @@ public final class CatalogQueries {
         GameCatalog catalog = source.catalog();
         Comparator<Recipe> recipeOrder = NameOrder.of(source.locale(), Recipe::name, r -> r.id().value());
         Map<MamTree, List<Schematic>> byTree = new EnumMap<>(MamTree.class);
-        catalog.schematics().stream().filter(MamTree::offered)
+        catalog.schematics().stream().filter(s -> MamTree.offered(catalog, s))
                 .sorted(NameOrder.of(source.locale(), Schematic::name, s -> s.id().value()))
                 .forEach(s -> byTree.computeIfAbsent(MamTree.of(s.id()), tree -> new ArrayList<>()).add(s));
         return byTree.entrySet().stream()
                 .map(entry -> new MamTreeResearch(entry.getKey(), entry.getValue().stream()
-                        .map(s -> new MamResearch(s, s.unlockedRecipes().stream()
+                        .map(s -> new MamResearch(s, MamTree.recipes(catalog, s).stream()
                                 .map(id -> catalog.recipe(id).orElseThrow()).sorted(recipeOrder).toList()))
                         .toList()))
                 .toList();

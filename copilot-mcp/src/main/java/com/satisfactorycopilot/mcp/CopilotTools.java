@@ -126,7 +126,7 @@ public final class CopilotTools {
                                             "name", research.schematic().name(),
                                             "recipes", research.recipes().stream()
                                                     .map(recipe -> ordered("id", recipe.id().value(),
-                                                            "name", recipe.name()))
+                                                            "name", recipe.name(), "alternate", recipe.alternate()))
                                                     .toList()))
                                     .toList()))
                     .toList();

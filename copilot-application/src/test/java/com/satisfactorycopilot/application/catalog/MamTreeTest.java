@@ -1,5 +1,7 @@
 package com.satisfactorycopilot.application.catalog;
 
+import com.satisfactorycopilot.application.FixtureCatalog;
+import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
 import com.satisfactorycopilot.domain.SchematicId;
@@ -49,15 +51,28 @@ class MamTreeTest {
         assertThat(MamTree.OTHERS.id()).isEqualTo("other");
     }
 
+    private final GameCatalog catalog = FixtureCatalog.catalogSource().catalog();
+
+    private Schematic fixture(String id) {
+        return catalog.schematic(SchematicId.of(id)).orElseThrow();
+    }
+
     @Test
     void only_non_event_mam_research_with_a_recipe_is_offered() {
-        assertThat(MamTree.offered(schematic("Research_Sulfur_1_C", SchematicType.MAM, false, "Recipe_Gunpowder_C")))
-                .isTrue();
+        assertThat(MamTree.offered(catalog, fixture("Research_Sulfur_LiquidFuel_C"))).isTrue();
         // Bâtiment ou équipement seulement : le catalogue n'a gardé aucune recette.
-        assertThat(MamTree.offered(schematic("Research_Caterium_2_1_C", SchematicType.MAM, false))).isFalse();
-        assertThat(MamTree.offered(schematic("Research_XMas_1_C", SchematicType.MAM, true, "Recipe_CandyCane_C")))
-                .isFalse();
-        assertThat(MamTree.offered(schematic("Schematic_5-1_C", SchematicType.MILESTONE, false, "Recipe_Plastic_C")))
-                .isFalse();
+        assertThat(MamTree.offered(catalog, fixture("Research_Caterium_XenoZapper_C"))).isFalse();
+        assertThat(MamTree.offered(catalog, fixture("Schematic_5-1_C"))).isFalse();
+        assertThat(MamTree.offered(catalog, schematic("Research_XMas_1_C", SchematicType.MAM, true,
+                "Recipe_LiquidFuel_C"))).isFalse();
+    }
+
+    @Test
+    void a_research_also_unlocks_the_recipes_of_the_schematics_it_grants() {
+        // Comme « Turbocarburant » en jeu, qui accorde le schematic de l'alternative du turbocarburant.
+        assertThat(MamTree.recipes(catalog, fixture("Research_Mycelia_ResidualFuel_C"))).containsExactlyInAnyOrder(
+                RecipeId.of("Recipe_Alternate_ResidualFuel_C"), RecipeId.of("Recipe_Alternate_Plastic_1_C"));
+        assertThat(MamTree.recipes(catalog, fixture("Research_Sulfur_LiquidFuel_C")))
+                .containsExactly(RecipeId.of("Recipe_LiquidFuel_C"));
     }
 }

@@ -199,7 +199,7 @@ class CopilotToolsTest {
         assertThat(trees).extracting(tree -> tree.get("name")).containsExactly("Soufre", "Mycélium");
         assertThat(list(trees.getFirst(), "researches")).containsExactly(Map.of(
                 "id", "Research_Sulfur_LiquidFuel_C", "name", "Carburant liquide",
-                "recipes", List.of(Map.of("id", "Recipe_LiquidFuel_C", "name", "Carburant"))));
+                "recipes", List.of(Map.of("id", "Recipe_LiquidFuel_C", "name", "Carburant", "alternate", false))));
     }
 
     @Test

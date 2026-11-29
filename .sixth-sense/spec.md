@@ -32,7 +32,7 @@ Le joueur dit au planificateur quelles recherches du MAM il a faites, une à une
    | `ACarapace`, `AO`, `AOrgans`, `AOrganisms` | Organismes aliens |
 
    Un préfixe absent de la table, ou un nom qui ne suit pas la forme, range la recherche dans « Autres », en dernier, sans échec. Les recherches d'un arbre sont triées par nom localisé (`NameOrder`), puis par id.
-3. **Progression d'une demande (D-94, D-97)** : les schematics de `mamResearchIds` s'ajoutent à ceux du palier. Toutes les recettes qu'ils débloquent sont autorisées : elles ne sont pas retirées par l'exclusion de D-17, qui ne vise que les recettes des schematics des alternatives cochées une à une. Une recette du seul MAM nommée « Alternate: … » (tissu polyester) n'est pas alternative dans le modèle (seul `EST_Alternate` le décide) : elle est une recette standard de sa recherche. Les schematics accordés par une recherche suivent la fermeture du catalogue, comme aujourd'hui.
+3. **Progression d'une demande (D-94, D-97)** : les schematics de `mamResearchIds` s'ajoutent à ceux du palier. Toutes les recettes qu'ils débloquent sont autorisées : elles ne sont pas retirées par l'exclusion de D-17, qui ne vise que les recettes des schematics des alternatives cochées une à une. Une recette du seul MAM nommée « Alternate: … » (tissu polyester) n'est pas alternative dans le modèle (seul `EST_Alternate` le décide) : elle est une recette standard de sa recherche. Les schematics accordés par une recherche suivent la fermeture du catalogue, comme aujourd'hui ; la liste des recettes d'une recherche (et la règle 1) les compte aussi, pour que la liste montre ce que le plan utilise (revue Dylan Dog : « Turbocarburant » accorde le schematic d'une alternative).
 
 ## Modules
 
@@ -54,7 +54,7 @@ Aucun changement. `SchematicType.MAM`, `Schematic.event` et `unlockedRecipes` su
 ### `copilot-app` (REST)
 
 - `PlanRequestDto.mamResearchIds` (`List<String>`, facultatif), décrit dans le schéma OpenAPI. Les erreurs gardent les chemins `mamResearchIds[i]`.
-- `GET /api/mam-research` → `[{id, name, researches: [{id, name, recipes: [{id, name}]}]}]`, dans l'ordre de `CatalogQueries.mamResearch()`. `id` de l'arbre = le préfixe principal, en minuscules (`sulfur`…, `other` pour « Autres »).
+- `GET /api/mam-research` → `[{id, name, researches: [{id, name, recipes: [{id, name, alternate}]}]}]`, dans l'ordre de `CatalogQueries.mamResearch()`. `id` de l'arbre = le préfixe principal, en minuscules (`sulfur`…, `other` pour « Autres »).
 - `OpenApiConfig.REQUEST_SCHEMAS` est mis à jour (point ouvert : sinon tous les champs seraient déclarés obligatoires). `openapi.json` est réécrit par son test.
 
 ### `copilot-mcp`

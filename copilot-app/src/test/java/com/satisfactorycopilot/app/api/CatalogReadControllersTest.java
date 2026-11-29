@@ -92,7 +92,9 @@ class CatalogReadControllersTest {
                           "researches": [{
                             "id": "Research_Mycelia_ResidualFuel_C", "name": "Carburant résiduel",
                             "recipes": [{"id": "Recipe_Alternate_ResidualFuel_C",
-                                         "name": "Carburant résiduel (alternative)", "alternate": false}]
+                                         "name": "Carburant résiduel (alternative)", "alternate": false},
+                                        {"id": "Recipe_Alternate_Plastic_1_C",
+                                         "name": "Plastique recyclé (alternative)", "alternate": true}]
                           }]
                         }]
                         """);

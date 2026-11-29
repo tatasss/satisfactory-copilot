@@ -159,6 +159,13 @@ class PlanningUseCaseTest {
     }
 
     @Test
+    void a_research_makes_the_alternates_of_the_schematics_it_grants_available_without_checking_them() {
+        PlanRequest request = service.toPlanRequest(fuel(null, List.of("Research_Mycelia_ResidualFuel_C")));
+
+        assertThat(available(request)).contains(RESIDUAL_FUEL, ALTERNATE_PLASTIC);
+    }
+
+    @Test
     void checking_an_alternate_does_not_exclude_the_recipes_of_checked_mam_research() {
         PlanRequest request = service.toPlanRequest(fuel(List.of(ALTERNATE_PLASTIC.value()),
                 List.of("Research_Sulfur_LiquidFuel_C")));

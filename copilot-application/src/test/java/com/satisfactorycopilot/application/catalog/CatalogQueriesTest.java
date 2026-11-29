@@ -130,7 +130,7 @@ class CatalogQueriesTest {
         });
         assertThat(trees.get(1).researches()).singleElement()
                 .satisfies(research -> assertThat(research.recipes()).extracting(Recipe::name)
-                        .containsExactly("Carburant résiduel (alternative)"));
+                        .containsExactly("Carburant résiduel (alternative)", "Plastique recyclé (alternative)"));
     }
 
     @Test
