@@ -1,14 +1,25 @@
-import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
-import { MatChipListbox, MatChipOption } from '@angular/material/chips';
+import { MatChip, MatChipListbox, MatChipOption, MatChipSet } from '@angular/material/chips';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatOption } from '@angular/material/core';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 
-import type { AlternateRecipeDto } from '../../../api/generated';
+import type { AlternateRecipeDto, RecipeRefDto } from '../../../api/generated';
 import { filterByName } from '../../../shared/format/search';
 
 /** Nombre de chips montrées quand la liste est repliée (D-69). */
@@ -32,7 +43,9 @@ export function foldChips<T extends { id: string }>(
  * Switch et chips des recettes alternatives (D-34). Le switch active les alternatives ; désactivé, les chips restent
  * visibles mais grisées et la sélection est gardée. Les chips proposées sont les alternatives dont le produit
  * principal est l'objectif ou un item du dernier plan, plus celles déjà cochées ; le champ ajoute les autres. Une
- * longue liste est repliée sur ses premières chips, avec un bouton pour la déplier (D-69).
+ * longue liste est repliée sur ses premières chips, avec un bouton pour la déplier (D-69). Les alternatives qu'une
+ * recherche du MAM cochée accorde sont utilisées par le plan sans être cochées : elles sortent de la liste et du champ
+ * pour un groupe à part, surligné et inactif, toujours visible (D-100).
  */
 @Component({
   selector: 'app-alternate-recipes',
@@ -41,8 +54,10 @@ export function foldChips<T extends { id: string }>(
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatButton,
+    MatChip,
     MatChipListbox,
     MatChipOption,
+    MatChipSet,
     MatFormField,
     MatInput,
     MatLabel,
@@ -59,13 +74,36 @@ export class AlternateRecipes {
   /** Objectif et items du dernier plan : leurs alternatives sont proposées en chips. */
   readonly relevantItemIds = input.required<ReadonlySet<string>>();
   readonly serverError = input<string | undefined>(undefined);
+  /**
+   * Alternatives qu'une recherche du MAM cochée accorde (D-100), avec le nom que donne `GET /api/mam-research` : le
+   * groupe s'affiche même si la liste des alternatives manque.
+   */
+  readonly granted = input<readonly RecipeRefDto[]>([]);
+
+  private readonly grantedIds = computed(() => new Set(this.granted().map(recipe => recipe.id)));
+
+  /**
+   * Le groupe « Acquises » : les alternatives accordées qui ne sont pas dans la liste. Une alternative cochée à la main
+   * reste dans la liste tant que le switch est actif (hors de la liste, la chip-listbox la retirerait de la sélection au
+   * prochain clic) ; switch coupé, la liste est inactive et ne touche pas à la sélection, et la chip passe dans le
+   * groupe, puisque le plan l'utilise quand même (D-100).
+   */
+  protected readonly grantedShown = computed(() => {
+    const inList = new Set(this.proposed().map(recipe => recipe.id));
+    return this.granted().filter(recipe => !inList.has(recipe.id));
+  });
 
   protected readonly query = signal('');
 
   protected readonly proposed = computed(() => {
     const relevant = this.relevantItemIds();
     const selected = new Set(this.selected()().value());
+    const granted = this.grantedIds();
+    const enabled = this.enabled()().value();
     return this.alternates().filter(recipe => {
+      if (granted.has(recipe.id) && !(enabled && selected.has(recipe.id))) {
+        return false;
+      }
       const mainProduct = recipe.outputs[0]?.item.id;
       return selected.has(recipe.id) || (mainProduct !== undefined && relevant.has(mainProduct));
     });
@@ -106,9 +144,36 @@ export class AlternateRecipes {
     this.expanded.update(expanded => !expanded);
   }
 
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly listbox = viewChild(MatChipListbox);
+  private readonly addInput = viewChild<ElementRef<HTMLInputElement>>('addInput');
+
+  /**
+   * Une alternative accordée qu'on décoche quitte la liste pour le groupe « Acquises » : sa chip disparaît avec le
+   * focus. Il revient alors à la liste, ou au champ d'ajout si elle est vide.
+   */
+  protected keepFocus(): void {
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (active && active !== document.body && this.host.nativeElement.contains(active)) {
+          return;
+        }
+        if (this.visible().length > 0) {
+          this.listbox()?.focus();
+        } else {
+          this.addInput()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected readonly addable = computed(() => {
     const proposed = new Set(this.proposed().map(recipe => recipe.id));
-    const others = this.alternates().filter(recipe => !proposed.has(recipe.id));
+    const granted = this.grantedIds();
+    const others = this.alternates().filter(recipe => !proposed.has(recipe.id) && !granted.has(recipe.id));
     return filterByName(others, this.query());
   });
 

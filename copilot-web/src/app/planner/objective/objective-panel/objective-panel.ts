@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormField, applyEach, disabled, form, submit, validate } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
@@ -8,7 +8,7 @@ import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/f
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 
-import type { PlanRequestDto, ResourceDto } from '../../../api/generated';
+import type { PlanRequestDto, RecipeRefDto, ResourceDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber, rateUnit } from '../../../shared/format/format';
 import { CatalogState } from '../../../shared/catalog/catalog-state';
@@ -17,6 +17,7 @@ import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField, limi
 import { type PlanMode, PlannerState } from '../../planner-state';
 import { AlternateRecipes } from '../alternate-recipes/alternate-recipes';
 import { type LimitRow, ResourceLimits } from '../resource-limits/resource-limits';
+import { MamResearch } from '../mam-research/mam-research';
 
 /** Bornes du débit d'un objectif, alignées sur le serveur (D-17). */
 const MIN_RATE = 1e-6;
@@ -38,6 +39,8 @@ interface Objective {
   alternateIds: string[];
   /** Une ligne par ressource, dans l'ordre reçu. */
   limits: LimitRow[];
+  /** Recherches du MAM cochées, dans l'ordre où elles l'ont été (D-99). */
+  mamResearchIds: string[];
 }
 
 const emptyLimits = (resources: ResourceDto[]): LimitRow[] =>
@@ -49,14 +52,15 @@ const empty = (resources: ResourceDto[]): Objective => ({
   alternatesEnabled: false,
   alternateIds: [],
   limits: emptyLimits(resources),
+  mamResearchIds: [],
 });
 
 /** 0,000001 : formatNumber arrondirait la borne basse à 0. */
 const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 }).format(MIN_RATE);
 
 /**
- * Panneau Objectif (D-32, D-34, D-76, D-77, D-80) : mode, item, débit (masqué en Maximiser), recettes alternatives, plafonds des
- * ressources, Réinitialiser et Calculer.
+ * Panneau Objectif (D-32, D-34, D-76, D-77, D-80, D-99) : mode, item, débit (masqué en Maximiser), plafonds des
+ * ressources, recherches du MAM, recettes alternatives, Réinitialiser et Calculer.
  */
 @Component({
   selector: 'app-objective-panel',
@@ -74,6 +78,7 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
     MatInput,
     MatLabel,
     MatOption,
+    MamResearch,
     MatSuffix,
     ProblemBanner,
     ResourceLimits,
@@ -91,6 +96,29 @@ export class ObjectivePanel {
     this.catalog.alternateRecipes.hasValue() ? this.catalog.alternateRecipes.value() : [],
   );
   protected readonly resources = computed(() => (this.catalog.resources.hasValue() ? this.catalog.resources.value() : []));
+  protected readonly mamTrees = computed(() =>
+    this.catalog.mamResearch.hasValue() ? this.catalog.mamResearch.value() : [],
+  );
+
+  /**
+   * Alternatives qu'une recherche du MAM cochée accorde, une fois chacune, dans l'ordre de la liste des recherches : le
+   * plan les utilise sans qu'elles soient cochées (D-100).
+   */
+  protected readonly grantedAlternates = computed(() => {
+    const checked = new Set(this.objective.mamResearchIds().value());
+    const granted = new Map<string, RecipeRefDto>();
+    for (const tree of this.mamTrees()) {
+      for (const research of tree.researches) {
+        if (checked.has(research.id)) {
+          research.recipes.filter(recipe => recipe.alternate).forEach(recipe => granted.set(recipe.id, recipe));
+        }
+      }
+    }
+    return [...granted.values()];
+  });
+
+  /** Section « Recherches du MAM » dépliée ; repliée au départ et à la réinitialisation. */
+  protected readonly mamResearchOpen = signal(false);
 
   protected readonly maximise = computed(() => this.state.mode() === 'MAXIMISE');
 
@@ -222,13 +250,16 @@ export class ObjectivePanel {
       if (!item) {
         return;
       }
-      const { rate, alternatesEnabled, alternateIds, limits } = this.model();
+      const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
       const request: PlanRequestDto = {
         targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
         resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
       };
       if (alternatesEnabled) {
         request.alternateRecipeIds = [...alternateIds];
+      }
+      if (mamResearchIds.length > 0) {
+        request.mamResearchIds = [...mamResearchIds];
       }
       this.state.calculate(request);
     });
@@ -237,6 +268,7 @@ export class ObjectivePanel {
   protected reset(): void {
     this.objective().reset(empty(this.resources()));
     this.resourcesOpen.set(false);
+    this.mamResearchOpen.set(false);
     this.state.reset();
   }
 

@@ -49,6 +49,10 @@
     <app-resource-limits [limits]="objective.limits" [resources]="resources()" [(open)]="resourcesOpen" />
   }
 
+  @if (mamTrees().length > 0) {
+    <app-mam-research [trees]="mamTrees()" [selected]="objective.mamResearchIds" [(open)]="mamResearchOpen" />
+  }
+
   <hr class="divider" />
 
   <app-alternate-recipes
@@ -57,6 +61,7 @@
     [alternates]="alternates()"
     [relevantItemIds]="relevantItemIds()"
     [serverError]="alternatesServerError()"
+    [granted]="grantedAlternates()"
   />
 
   <div class="actions">

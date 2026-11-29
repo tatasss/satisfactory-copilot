@@ -6,12 +6,13 @@ import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MatInputHarness } from '@angular/material/input/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { MatSlideToggleHarness } from '@angular/material/slide-toggle/testing';
-import { MatChipListboxHarness } from '@angular/material/chips/testing';
+import { MatChipListboxHarness, MatChipSetHarness } from '@angular/material/chips/testing';
 import { MatButtonToggleHarness } from '@angular/material/button-toggle/testing';
 import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
+import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 
 import { provideApi } from '../../../api/api.config';
-import { ALTERNATES, COMPUTER_PLAN, ITEMS, RESOURCES } from '../../../testing/samples';
+import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, RESOURCES } from '../../../testing/samples';
 import { PlannerState } from '../../planner-state';
 import { ObjectivePanel } from './objective-panel';
 
@@ -57,6 +58,7 @@ describe('ObjectivePanel', () => {
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
     http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
     await fixture.whenStable();
   });
 
@@ -388,4 +390,89 @@ describe('ObjectivePanel', () => {
       expect(await header()).toBe('Mes ressources');
     });
   });
+
+  describe('recherches du MAM (D-99, D-100)', () => {
+    const research = () => loader.getHarness(MatExpansionPanelHarness.with({ selector: '.mam-research' }));
+    const box = (label: string) => loader.getHarness(MatCheckboxHarness.with({ label }));
+
+    it('envoie les recherches cochées, et rien quand aucune ne l’est', async () => {
+      await fill('ordi', 'Ordinateur', '5');
+      await clickCalculate();
+      const [first] = plans();
+      expect(first.request.body.mamResearchIds).toBeUndefined();
+      first.flush(COMPUTER_PLAN);
+      await stable();
+
+      await (await research()).expand();
+      await (await box('Poudre noire')).check();
+      await clickCalculate();
+
+      const [second] = plans();
+      expect(second.request.body.mamResearchIds).toEqual(['Research_Sulfur_1_C']);
+      second.flush(COMPUTER_PLAN);
+    });
+
+    it('garde les recherches cochées quand le mode change', async () => {
+      await fill('ordi', 'Ordinateur', '5');
+      await (await research()).expand();
+      await (await box('Tissu')).check();
+      await clickCalculate();
+      plans()[0].flush(COMPUTER_PLAN);
+      await stable();
+
+      // Clic direct, comme pour Calculer : le harness attendrait la fin du POST ouvert par le changement de mode.
+      element.querySelectorAll<HTMLButtonElement>('.mode-toggle button')[1].click();
+      await stable();
+
+      const [request] = plans();
+      expect(request.request.body.mamResearchIds).toEqual(['Research_Mycelia_2_C']);
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('vide et replie la section à la réinitialisation', async () => {
+      await (await research()).expand();
+      await (await box('Tissu')).check();
+
+      await (await loader.getHarness(MatButtonHarness.with({ text: 'Réinitialiser' }))).click();
+
+      expect(await (await research()).isExpanded()).toBe(false);
+      expect(await (await box('Tissu')).isChecked()).toBe(false);
+    });
+
+    it('montre à part l’alternative qu’une recherche cochée accorde, sans l’envoyer parmi les alternatives', async () => {
+      await fill('plast', 'Plastique', '10');
+      await (await loader.getHarness(MatSlideToggleHarness)).toggle();
+      await (await research()).expand();
+      await (await box('Turbocarburant')).check();
+
+      const granted = await loader.getHarness(MatChipSetHarness.with({ selector: '.granted-chips' }));
+      const [chip] = await granted.getChips();
+      expect(await chip.getText()).toBe('Plastique recyclé');
+      expect(await (await chip.host()).hasClass('mat-mdc-chip-highlighted')).toBe(true);
+
+      await clickCalculate();
+      const [request] = plans();
+      // Switch activé : les alternatives partent, et l'alternative accordée n'y est pas.
+      expect(request.request.body.alternateRecipeIds).toEqual([]);
+      expect(request.request.body.mamResearchIds).toEqual(['Research_Sulfur_TurboFuel_C']);
+      request.flush(COMPUTER_PLAN);
+    });
+  });
 });
+
+describe('ObjectivePanel sans recherches du MAM', () => {
+  it('n’affiche pas la section quand la liste reçue est vide', async () => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ObjectivePanel);
+    fixture.detectChanges();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush([]);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('app-mam-research')).toBeNull();
+  });
+});
+

@@ -2,6 +2,7 @@ import type {
   AlternateRecipeDto,
   InfeasibleProblem,
   ItemDto,
+  MamTreeDto,
   PlanResponse,
   ResourceDto,
   StepDto,
@@ -155,3 +156,34 @@ export const UNBOUNDED: UnboundedProblem = {
   instance: '/api/plans',
   unboundedTargets: [{ id: 'Desc_Water_C', name: 'Eau', form: 'LIQUID' }],
 };
+
+/**
+ * Recherches du MAM de GET /api/mam-research (D-95) : « Turbocarburant » accorde aussi l'alternative du plastique
+ * recyclé de ALTERNATES, comme en jeu elle accorde celles du turbocarburant conditionné (D-100).
+ */
+export const MAM_RESEARCH: MamTreeDto[] = [
+  {
+    id: 'sulfur',
+    name: 'Soufre',
+    researches: [
+      {
+        id: 'Research_Sulfur_TurboFuel_C',
+        name: 'Turbocarburant',
+        recipes: [
+          { id: 'Recipe_Alternate_RecycledPlastic_C', name: 'Plastique recyclé', alternate: true },
+          { id: 'Recipe_Alternate_Turbofuel_C', name: 'Turbocarburant', alternate: false },
+        ],
+      },
+      {
+        id: 'Research_Sulfur_1_C',
+        name: 'Poudre noire',
+        recipes: [{ id: 'Recipe_Gunpowder_C', name: 'Poudre noire', alternate: false }],
+      },
+    ],
+  },
+  {
+    id: 'mycelia',
+    name: 'Mycélium',
+    researches: [{ id: 'Research_Mycelia_2_C', name: 'Tissu', recipes: [{ id: 'Recipe_Fabric_C', name: 'Tissu', alternate: false }] }],
+  },
+];

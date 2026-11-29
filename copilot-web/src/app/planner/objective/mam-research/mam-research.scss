@@ -1,0 +1,29 @@
+:host {
+  display: block;
+}
+
+.mam-research {
+  background: var(--mat-sys-surface-container-high);
+}
+
+.mam-hint {
+  margin: 0 0 12px;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.mam-tree + .mam-tree {
+  margin-top: 12px;
+}
+
+.mam-tree-name {
+  margin: 0 0 4px;
+  font: var(--mat-sys-title-small);
+  color: var(--mat-sys-on-surface);
+}
+
+.mam-recipes {
+  margin: 0 0 4px 40px;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

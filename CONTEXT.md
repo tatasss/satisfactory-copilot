@@ -3,7 +3,7 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-99 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-101 (et la révision de D-04) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : questions de conception à trancher et limites connues ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93, T6, T8, étape 3) ;
@@ -145,6 +145,8 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | D-97 | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
 | D-98 | Recherches du MAM livrées en deux PR : back, puis front. |
 | D-99 | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
+| D-100 | Front : alternatives accordées par une recherche cochée, dans un groupe de chips à part, surlignées. |
+| D-101 | Front : une case par recherche du MAM, avec les recettes qu'elle débloque. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
