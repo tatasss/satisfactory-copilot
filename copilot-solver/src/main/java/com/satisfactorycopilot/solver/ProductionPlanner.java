@@ -202,12 +202,14 @@ public final class ProductionPlanner {
      * λ ; sans rupture antérieure, vide si aucun n'aboutit ou si λ × la plus petite cible tombe sous
      * {@link PlanRequest#MIN_TARGET}. Une
      * {@link LevelBreakdown} (niveau suivant rompu même sans presolve) fait essayer le palier suivant, comme un premier
-     * niveau infaisable (T7, E-01) ; si aucun palier n'aboutit, la dernière est levée plutôt que d'annoncer λ = 0, ce
-     * qui masquerait une rupture numérique (E-03). Toute autre exception sort aussitôt.
+     * niveau infaisable (T7, E-01) ; si aucun palier n'aboutit, la dernière est levée, avec son palier dans le message,
+     * plutôt que d'annoncer λ = 0, ce qui masquerait une rupture numérique (E-03). Toute autre exception sort aussitôt.
      */
     static <T> Optional<Map.Entry<Double, T>> descend(double best, double smallest,
                                                       java.util.function.DoubleFunction<Optional<T>> attempt) {
         LevelBreakdown breakdown = null;
+        double brokenStep = 0;
+        double brokenLambda = 0;
         for (double step : SCALE_STEPS) {
             double lambda = Math.max(0, best) * step;
             if (lambda * smallest < PlanRequest.MIN_TARGET) {
@@ -220,10 +222,14 @@ public final class ProductionPlanner {
                 }
             } catch (LevelBreakdown e) {
                 breakdown = e;
+                brokenStep = step;
+                brokenLambda = lambda;
             }
         }
         if (breakdown != null) {
-            throw breakdown;
+            // Le message dit aussi quel palier a rompu, pour le journal (le 500 n'a pas de détail).
+            throw new LevelBreakdown(breakdown.getMessage() + " (scale ladder exhausted, last breakdown at step "
+                    + brokenStep + " × λ*, λ = " + brokenLambda + ")", breakdown);
         }
         return Optional.empty();
     }
@@ -520,6 +526,10 @@ public final class ProductionPlanner {
     static final class LevelBreakdown extends IllegalStateException {
         LevelBreakdown(String message) {
             super(message);
+        }
+
+        LevelBreakdown(String message, LevelBreakdown cause) {
+            super(message, cause);
         }
     }
 

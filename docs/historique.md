@@ -2,6 +2,9 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/lambda-scale-message` (2026-11-29) :
+- Échelle de λ (T7), message sans le palier : quand aucun palier n'aboutit, la rupture levée nomme le palier et le λ qui ont rompu, en plus de l'état et du niveau. Le reste du point (rupture au premier niveau, mutant non testable) reste ouvert.
+
 Points clos par `feat/container-jvm-health` (D-51 et D-53 révisées, 2026-11-29) :
 - `JAVA_TOOL_OPTIONS` seul porteur du tas : `-XX:MaxRAMPercentage=50` est dans l'`ENTRYPOINT`, un `JAVA_TOOL_OPTIONS` redéfini ne le perd plus.
 - Healthcheck sensible à l'espace disque : l'indicateur est coupé, un disque plein ne rend plus le conteneur `unhealthy`.

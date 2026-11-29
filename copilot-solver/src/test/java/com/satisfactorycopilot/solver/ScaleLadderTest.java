@@ -55,7 +55,10 @@ class ScaleLadderTest {
                 throw last;
             }
             return Optional.<String>empty();
-        })).isSameAs(last);
+        })).isInstanceOf(ProductionPlanner.LevelBreakdown.class)
+                .hasMessageContaining("at level MACHINES")
+                .hasMessageContaining("last breakdown at step 0.99 × λ*")
+                .hasCause(last);
         assertThat(tried).containsExactly(1 - 1e-6, 1 - 1e-4, 1 - 1e-2, 0.5, 0.1);
     }
 
