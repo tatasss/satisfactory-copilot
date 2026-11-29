@@ -27,9 +27,14 @@ Les prérequis eux-mêmes restent hors périmètre (D-94 : le joueur coche chaqu
 
 ### 2. Le dire
 
-1. `PlanningUseCase.explain(query, infeasible)` rend le texte français : celui d'`InfeasibleExplanation.of` aujourd'hui, suivi, si des recherches manquent, de « Coche la recherche du MAM « A » pour le débloquer. » ou « Coche les recherches du MAM « A », « B » et « C » pour le débloquer. ».
+1. `PlanningUseCase.explain(query, infeasible)` rend le texte français : celui d'`InfeasibleExplanation.of` aujourd'hui, suivi, si des recherches manquent, de « Coche la recherche du MAM « A » pour débloquer l'objectif. » ou « Coche les recherches du MAM « A », « B » et « C » pour débloquer l'objectif. ».
 2. Le REST (`PlanMapper.toInfeasible`, `detail` du 422) et le MCP (`plan_production`) utilisent ce texte. Le MCP ajoute une ligne « mamResearchIds à ajouter : Research_…, Research_… », pour que le client puisse relancer sans lire `list_mam_research`.
 3. Le contrat REST ne change pas (aucun nouveau champ, `openapi.json` inchangé) : le client web affiche déjà le `detail`.
+
+### Ajustements des revues
+
+- La cause générale est remplacée par « Objectif inatteignable : il manque une recherche (des recherches) du MAM pour produire <cibles>. » quand des recherches suffisent : elle parlait d'une boucle pour le carburant de fusée (revue Opus).
+- Les recherches retirées du jeu (« Discontinued - … ») sont retirées les premières (revue Dylan Dog).
 
 ## Fichiers
 

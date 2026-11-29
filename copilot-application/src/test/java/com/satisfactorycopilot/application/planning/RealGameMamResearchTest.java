@@ -59,8 +59,10 @@ class RealGameMamResearchTest {
 
         assertThat(explanation.missingResearch()).extracting(Schematic::name)
                 .containsExactly("Charbon compacté", "Turbocarburant");
-        assertThat(explanation.text())
-                .endsWith(" Coche les recherches du MAM « Charbon compacté » et « Turbocarburant » pour débloquer l'objectif.");
+        assertThat(explanation.text()).startsWith("Objectif inatteignable : il manque des recherches du MAM pour produire")
+                .doesNotContain("boucle")
+                .endsWith(" Coche les recherches du MAM « Charbon compacté » et « Turbocarburant »"
+                        + " pour débloquer l'objectif.");
         assertThat(USE_CASE.plan(new PlanQuery(query.targets(), null, null, null, null, List.of(
                 "Research_Sulfur_RocketFuel_C", "Research_Sulfur_CompactedCoal_C", "Research_Sulfur_TurboFuel_C"))))
                 .isInstanceOf(Plan.class);

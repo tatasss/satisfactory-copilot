@@ -4,7 +4,6 @@ import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.application.catalog.InvalidCatalogQueryException;
 import com.satisfactorycopilot.application.planning.FieldError;
-import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
 import com.satisfactorycopilot.application.planning.UnboundedExplanation;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import com.satisfactorycopilot.application.planning.PlanQuery;
@@ -151,7 +150,7 @@ public final class CopilotTools {
                 case Plan plan -> success(plan(catalog, plan, "OPTIMAL", mode, limits, null));
                 case Infeasible infeasible when infeasible.partial().isPresent() -> success(plan(catalog,
                         infeasible.partial().get(), "PARTIAL", mode, limits,
-                        InfeasibleExplanation.of(catalog, infeasible)));
+                        planning.explain(query, infeasible).text()));
                 // λ = 0 : aucun plan à montrer, l'IA doit changer sa demande (palier, alternatives, plafonds).
                 case Infeasible infeasible -> ToolOutcome.failure("Plan impossible : " + impossible(query, infeasible));
                 case Unbounded unbounded -> success(ordered(

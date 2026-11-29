@@ -32,7 +32,7 @@ SATISFACTORY_DOCS_DIR=... java -jar copilot-mcp/target/copilot-mcp.jar   # parle
 
   Errors are text with `isError`:
   - « Requête invalide » or « Référence inconnue », followed by one `- champ : message` line per field;
-  - « Plan impossible : » followed by `InfeasibleExplanation`, when λ = 0;
+  - « Plan impossible : » followed by `PlanningUseCase.explain(query, infeasible).text()`, when λ = 0, plus a last line « mamResearchIds à ajouter : … » when MAM research would unlock the target (D-112). The `PARTIAL` message uses the same `explain`.
   - « Erreur interne du serveur. », with the stack trace on stderr; `guarded` also turns a `StackOverflowError` or an `OutOfMemoryError` into it (D-111).
 - **Delivery**: `maven-shade-plugin` builds `copilot-mcp.jar` (`Main-Class`, `Multi-Release: true`, merged `META-INF/services` and Apache licence/notice files). `.mcp.json` at the root declares it for Claude Code, with `${SATISFACTORY_DOCS_DIR}` taken from the user's environment. **On Windows, a running server locks its jar**: while a Claude Code session has the server running, `package`, `verify` and `clean` cannot overwrite or delete `target/copilot-mcp.jar`. Disable the server with `/mcp` (or close the session) before building.
 - **Tests**: `CopilotToolsTest` runs on the fixture (`FixtureCatalog` from the copilot-application test-jar). `McpStdioEndToEndTest` launches `McpMain` as a subprocess on the test classpath and checks initialize, tools/list, each tool, stdout cleanliness, the exit when stdin closes, and the missing-variable failure.

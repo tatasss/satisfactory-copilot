@@ -7,6 +7,9 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import com.satisfactorycopilot.solver.Bottleneck;
 import com.satisfactorycopilot.solver.Criterion;
 import com.satisfactorycopilot.solver.Infeasible;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -193,8 +197,8 @@ class PlanningUseCaseTest {
         // l'autre, superflue une fois la première cochée, n'est pas citée (D-112).
         assertThat(explanation.missingResearch()).extracting(s -> s.id().value())
                 .containsExactly("Research_Sulfur_LiquidFuel_C");
-        assertThat(explanation.text()).startsWith("Objectif inatteignable : ")
-                .endsWith(" Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.");
+        assertThat(explanation.text()).isEqualTo("Objectif inatteignable : il manque une recherche du MAM pour produire"
+                + " Carburant. Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.");
     }
 
     @Test
@@ -211,6 +215,21 @@ class PlanningUseCaseTest {
 
         assertThat(explanation.missingResearch()).isEmpty();
         assertThat(explanation.text()).isEqualTo(InfeasibleExplanation.of(catalog, infeasible)).doesNotContain("Coche");
+    }
+
+    @Test
+    void discontinued_research_are_removed_first_and_current_ones_keep_their_display_order() {
+        Schematic current1 = research("Fusil");
+        Schematic discontinued = research("Discontinued - Rifle Cartridges");
+        Schematic current2 = research("Poudre noire");
+
+        assertThat(PlanningUseCase.removalOrder(List.of(discontinued, current1, current2)))
+                .containsExactly(current1, current2, discontinued);
+    }
+
+    private static Schematic research(String name) {
+        return new Schematic(SchematicId.of("Research_" + name.hashCode() + "_C"), name, SchematicType.MAM, 0, Set.of(),
+                Set.of(), false, false);
     }
 
     @Test

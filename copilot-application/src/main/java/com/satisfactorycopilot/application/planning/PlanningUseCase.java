@@ -80,10 +80,7 @@ public class PlanningUseCase {
                 .map(CatalogQueries.MamResearch::schematic)
                 .filter(schematic -> !checked.contains(schematic.id().value()))
                 .toList();
-        // Ordre des retraits, du dernier au premier : les retirées du jeu en fin de liste partent d'abord.
-        List<Schematic> kept = displayed.stream()
-                .sorted(Comparator.comparing(PlanningUseCase::discontinued))
-                .collect(Collectors.toCollection(ArrayList::new));
+        List<Schematic> kept = new ArrayList<>(removalOrder(displayed));
         if (kept.isEmpty() || !reachable(query, kept)) {
             return List.of();
         }
@@ -94,6 +91,14 @@ public class PlanningUseCase {
             }
         }
         return displayed.stream().filter(kept::contains).toList();
+    }
+
+    /**
+     * Ordre des retraits, qui partent du dernier : l'ordre d'affichage, les recherches retirées du jeu déplacées à la
+     * fin (tri stable), pour qu'elles partent d'abord et qu'une recherche actuelle soit préférée.
+     */
+    static List<Schematic> removalOrder(List<Schematic> displayed) {
+        return displayed.stream().sorted(Comparator.comparing(PlanningUseCase::discontinued)).toList();
     }
 
     /** Recherche retirée du jeu mais encore dans ses fichiers (D-95) : son nom, non traduit, le dit. */

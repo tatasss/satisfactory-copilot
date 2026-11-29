@@ -18,11 +18,18 @@ public final class InfeasibleExplanation {
     }
 
     /**
-     * {@link #of(GameCatalog, Infeasible)}, suivi des recherches du MAM qui débloqueraient la cible (D-112), données
-     * par leur nom dans l'ordre d'affichage ; rien n'est ajouté si la liste est vide.
+     * {@link #of(GameCatalog, Infeasible)}, ou, si des recherches du MAM suffisent à débloquer la cible (D-112), une
+     * cause qui le dit suivie de ces recherches, par leur nom dans l'ordre d'affichage. La cause générale (recettes
+     * verrouillées, boucle sans entrée) est alors remplacée : elle orientait vers une boucle quand il manquait des
+     * recherches (revue Opus).
      */
     public static String of(GameCatalog catalog, Infeasible infeasible, List<String> missingResearchNames) {
-        return of(catalog, infeasible) + researchSentence(missingResearchNames);
+        if (missingResearchNames.isEmpty()) {
+            return of(catalog, infeasible);
+        }
+        return "Objectif inatteignable : il manque " + (missingResearchNames.size() == 1
+                ? "une recherche du MAM" : "des recherches du MAM") + " pour produire "
+                + names(catalog, infeasible.unreachableTargets()) + "." + researchSentence(missingResearchNames);
     }
 
     /** « Coche la recherche du MAM « A » pour débloquer l'objectif. », au pluriel pour plusieurs ; vide sans recherche. */
