@@ -1,53 +1,56 @@
-# Spec — Découpe de la documentation (docs/split-docs)
+# Spec — Formulaire du client : trois points ouverts (feat/web-form-open-points)
 
-- Statut : **validée le 2026-11-29** (choix A à F acceptés ; G remplacé : revues Dylan Dog puis Opus gardées, en plus des scripts de vérification)
-- Une PR : `docs/split-docs`, depuis `master` @ merge de la PR #35.
-- Spec précédente : `.sixth-sense/specs/web-graph-open-points.md`
-- Documentation seule : aucun code, aucun test applicatif touché.
+- Statut : **validée le 2026-11-29** (choix A à D acceptés)
+- Une PR : `feat/web-form-open-points`, depuis `master` @ `e681f74` (merge de la PR #36).
+- Spec précédente : `.sixth-sense/specs/split-docs.md`
+- Module : `copilot-web` seulement. Fonctionnalité (logique de formulaire sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Réduire le contexte consommé à chaque session : les fichiers lus ou modifiés souvent doivent rester petits, même quand l'application grandit. Mesures de départ : `docs/decisions.md` 75 Ko (108 lignes de table, à lire en entier avant chaque `Edit`), `copilot-web/CLAUDE.md` 15 Ko, `copilot-solver/CLAUDE.md` et `copilot-gamedata/CLAUDE.md` 10 Ko chacun (chargés d'office), `docs/points-ouverts.md` 16 Ko.
+Fermer trois limites notées dans `docs/points-ouverts/web.md` (« Vue Graphe, suite », revues de D-103 et D-106) :
+
+1. **Mode choisi pendant le chargement du catalogue écrasé** (D-103) : la bascule Débit fixe / Maximiser avant le premier calcul ne rend pas le formulaire `dirty` ; la restauration de « Réessayer » remet alors le mode sauvegardé et recalcule, contre le choix de l'utilisateur.
+2. **Erreur du serveur effacée sans envoi** (D-106) : `submitForm()` lève les erreurs de champ du serveur avant de savoir si la requête partira ; si une autre erreur, côté client, bloque l'envoi, l'erreur du serveur disparaît jusqu'au prochain envoi.
+3. **Instantané refusé en silence** (D-103) : une sauvegarde illisible (le plus souvent un client périmé après un déploiement, cas même où « Réessayer » sert) est effacée et le formulaire reste vide, sans message.
 
 ## Comportement
 
-### 1. Une décision par fichier
+### 1. Changer de mode compte comme une saisie
 
-1. `docs/decisions/D-xx.md` pour chacune des décisions (D-01 à D-107, identifiants inchangés, donc les `D-xx` cités dans le code restent justes). Contenu : `# D-xx — <sujet de l'index>`, la section d'origine (« Vue Graphe du plan, roundtable du 2026-11-27 »), le texte complet, le statut quand la table en a un. La révision de D-04 va dans `D-04.md`, sous une rubrique « Révision ».
-2. Fichiers générés une fois par un script du scratchpad (pas commité), qui vérifie que les 108 lignes sont exportées et que le texte est identique au caractère près.
-3. `docs/decisions.md` est supprimé ; `docs/decisions/README.md` donne la règle de nommage et renvoie à l'index de `CONTEXT.md`.
-4. Dans l'index de `CONTEXT.md`, chaque identifiant devient un lien vers son fichier.
+1. `ObjectivePanel.changeMode()` note que l'utilisateur a choisi un mode (booléen privé `modeChosen`). `restore()` ne restaure rien si le formulaire est `dirty` **ou** si un mode a été choisi : la saisie de l'utilisateur l'emporte, comme pour les champs (D-103).
+2. Réinitialiser remet `modeChosen` à faux, comme il remet le formulaire à l'état neuf.
 
-### 2. `CLAUDE.md` des modules allégés
+### 2. L'erreur du serveur reste tant que rien n'est envoyé
 
-1. Un `CLAUDE.md` de module ne garde que ce qui vaut pour tout travail dans le module : commandes, conventions, architecture, pièges transverses.
-2. Les sections propres à une fonctionnalité partent dans `docs/<module>/<sujet>.md`, avec une ligne de renvoi à leur place. Pour `copilot-web` : « MAXIMISE et plafonds » → `docs/web/maximise.md`, « Recherches du MAM » → `docs/web/mam.md`, « Vue Graphe » → `docs/web/graphe.md`. Pour `copilot-solver` et `copilot-gamedata` : les puces de détail d'une décision précise vont dans `docs/solver/*.md` et `docs/gamedata/*.md`, selon leur sujet.
-3. Cible : `copilot-web/CLAUDE.md` sous 7 Ko, les deux autres sous 6 Ko. Rien n'est réécrit : les puces sont déplacées telles quelles.
+1. `submitForm()` lève toujours les erreurs du serveur avant de valider (sinon la même valeur ne pourrait pas être renvoyée, D-106), puis appelle `submit()` : si le formulaire reste invalide sans elles, `onInvalid` les remet (`PlannerState.restoreFieldErrors()`, qui revient à « aucune levée ») et déplie « Mes ressources » si un plafond est en erreur.
+2. Résultat : une soumission bloquée montre à la fois l'erreur du client et l'erreur du serveur ; une soumission qui part les lève comme aujourd'hui. Vaut pour Calculer, la bascule de mode, « Passer en débit fixe » et la restauration.
 
-### 3. Points ouverts par module
+### 3. Un instantané illisible est signalé
 
-1. `docs/points-ouverts/` : `conception.md` (questions à trancher), `solveur.md`, `rest-mcp.md`, `web.md`, `docker.md`, découpés selon les sections actuelles.
-2. `docs/points-ouverts.md` devient un sommaire : un lien et une ligne par fichier.
-3. `docs/historique.md` ne bouge pas (rarement lu).
+1. `takePendingPlan()` distingue « rien à reprendre » (pas de clé, stockage inaccessible ou clé impossible à effacer : silencieux, comme aujourd'hui, pour ne pas répéter le message à chaque démarrage) et « instantané illisible » (JSON invalide, mode inconnu) : il renvoie alors `'invalid'`.
+2. `restore()` renvoie `'restored'`, `'kept'` (saisie de l'utilisateur, point 1 : silencieux) ou `'invalid'` (forme refusée par `readObjective`).
+3. Sur `'invalid'`, la page affiche un bandeau d'avertissement (`ProblemBanner`, `tone="warning"`, `role="alert"`) en tête des résultats : « Ton formulaire n'a pas pu être repris après le rechargement : saisis-le à nouveau. » Il disparaît au prochain calcul ou à Réinitialiser (signal `PlannerState.restoreFailed`, remis à faux par `calculate()` et `reset()`).
+4. L'état vide (« Choisis un item… ») reste affiché sous le bandeau.
 
-### 4. Démarche et liens
+## Fichiers
 
-1. Étape 8 de la démarche du `CLAUDE.md` racine : une nouvelle décision crée `docs/decisions/D-xx.md` plus sa ligne d'index ; un point ouvert va dans le fichier de son module ; une règle propre à une fonctionnalité va dans `docs/<module>/`.
-2. Tous les liens vers `docs/decisions.md` et `docs/points-ouverts.md` (CLAUDE.md, CONTEXT.md, docs/) sont mis à jour ; les specs archivées de `.sixth-sense/specs/` ne sont pas touchées.
+- `planner/objective/objective-panel/objective-panel.ts` (+ `.spec.ts`) : `modeChosen`, `restore()` à trois issues, remise des erreurs du serveur.
+- `planner/planner-state.ts` : `restoreFieldErrors()`, `restoreFailed` (testés par le panneau et la page).
+- `planner/planner-page/pending-plan.ts` : `'invalid'` (testé par la page, comme jusqu'ici).
+- `planner/planner-page/planner-page.ts`, `.html` (+ `.spec.ts`) : bandeau.
+- Docs : `docs/decisions/D-108.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/web.md` vers `docs/historique.md`, `docs/web/vue-du-plan.md` si la restauration y est décrite.
 
-## Choix à confirmer
+## Tests (TDD)
 
-- A. Un fichier par décision plutôt qu'un fichier par section de roundtable (une section fait encore jusqu'à 20 Ko).
-- B. `docs/decisions.md` supprimé, sans fichier de redirection autre que le `README.md` du dossier.
-- C. Sections de fonctionnalité déplacées telles quelles, sans réécriture.
-- D. Cibles de taille : 7 Ko pour `copilot-web`, 6 Ko pour le solveur et gamedata.
-- E. Points ouverts découpés selon les sections actuelles (5 fichiers).
-- F. `historique.md` laissé tel quel.
-- G. Pas de revue Dylan Dog ni Opus (aucune logique) : à la place, un script vérifie l'export des 108 décisions et que chaque lien relatif mène à un fichier existant.
+1. Panneau : un changement de mode avant la restauration la fait refuser (`'kept'`), le mode choisi reste et rien n'est calculé ; après Réinitialiser, la restauration repasse.
+2. Panneau : une erreur du serveur sur le débit, puis une soumission avec l'item vidé : les deux erreurs s'affichent et aucune requête ne part ; corriger l'item et resoumettre la même valeur de débit envoie la requête (D-106 gardé).
+3. `takePendingPlan` : JSON invalide et mode inconnu → `'invalid'` ; pas de clé, `getItem` ou `removeItem` qui lèvent → `undefined`.
+4. Panneau : instantané mal formé → `'invalid'`, formulaire inchangé.
+5. Page : instantané illisible → bandeau d'avertissement ; il disparaît au calcul suivant et à Réinitialiser ; instantané refusé parce que l'utilisateur a saisi → pas de bandeau.
 
-## Vérification
+## Choix à valider
 
-- Le script d'export : 108 fichiers, texte identique.
-- Contrôle des liens : chaque lien Markdown relatif des fichiers touchés mène à un fichier existant.
-- Tailles finales mesurées et notées dans la PR.
-- Pas de `./mvnw verify` ni de `npm` : aucun fichier de code ni de CI touché.
+- **A.** Point 1 : changer de mode **annule toute la restauration** (règle de `dirty`). Écarté : restaurer les champs en gardant le mode choisi (deux règles différentes pour une même « saisie de l'utilisateur »).
+- **B.** Point 2 : lever puis **remettre** les erreurs du serveur si l'envoi est bloqué. Écarté : valider sans les erreurs du serveur (Signal Forms ne sépare pas les validateurs ; il faudrait un second arbre de validation).
+- **C.** Point 3 : **bandeau d'avertissement visible**, jusqu'au calcul suivant ou Réinitialiser. Écartés : annonce seule dans la région `role="status"` (invisible pour un voyant) ; bandeau avec bouton Fermer (un contrôle de plus pour un cas rare).
+- **D.** Point 3 : stockage inaccessible ou clé impossible à effacer restent **silencieux** (pas d'instantané lisible, ou message répété à chaque démarrage).

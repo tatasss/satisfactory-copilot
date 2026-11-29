@@ -49,4 +49,4 @@ Texte repris de l'index de `CONTEXT.md` (2026-11-29), où il était seul. Specs 
 
 Point ouvert « Recherches du MAM inaccessibles par l'API ». Sur les vraies données : 120 recherches du MAM, dont 13 de FICSMAS (événement) ; `mSchematicDependencies` et `mSubCategories` sont vides pour toutes, aucun lien parent : la forme des arbres n'est pas dans les fichiers du jeu.
 
-[D-94](D-94.md), [D-95](D-95.md), [D-96](D-96.md), [D-97](D-97.md), [D-98](D-98.md), [D-99](D-99.md), [D-100](D-100.md), [D-101](D-101.md), [D-102](D-102.md), [D-103](D-103.md), [D-104](D-104.md), [D-105](D-105.md), [D-106](D-106.md), [D-107](D-107.md).
+[D-94](D-94.md), [D-95](D-95.md), [D-96](D-96.md), [D-97](D-97.md), [D-98](D-98.md), [D-99](D-99.md), [D-100](D-100.md), [D-101](D-101.md), [D-102](D-102.md), [D-103](D-103.md), [D-104](D-104.md), [D-105](D-105.md), [D-106](D-106.md), [D-107](D-107.md), [D-108](D-108.md).

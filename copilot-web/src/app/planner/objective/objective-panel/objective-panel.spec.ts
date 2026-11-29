@@ -21,6 +21,7 @@ describe('ObjectivePanel', () => {
   let loader: HarnessLoader;
   let element: HTMLElement;
   let state: PlannerState;
+  let panel: ObjectivePanel;
 
   const stable = async () => {
     TestBed.tick();
@@ -54,6 +55,7 @@ describe('ObjectivePanel', () => {
     const fixture = TestBed.createComponent(ObjectivePanel);
     loader = TestbedHarnessEnvironment.loader(fixture);
     element = fixture.nativeElement;
+    panel = fixture.componentInstance;
     fixture.detectChanges();
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
@@ -235,6 +237,85 @@ describe('ObjectivePanel', () => {
     expect(plans()).toHaveLength(1);
   });
 
+  it('garde l’erreur du serveur quand une autre erreur bloque l’envoi, puis renvoie la même valeur (D-108)', async () => {
+    await fill('ordi', 'Ordinateur', '5');
+    await clickCalculate();
+    plans()[0].flush(
+      {
+        type: '/problems/invalid-request',
+        status: 400,
+        detail: 'Requête invalide.',
+        errors: [{ field: 'targets[0].ratePerMinute', message: 'débit trop élevé pour ce palier' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await stable();
+
+    await (await itemInput()).clear();
+    await clickCalculate();
+
+    expect(plans()).toEqual([]);
+    expect(element.querySelector('.item-field mat-error')?.textContent).toContain('Choisis un item à produire.');
+    expect(element.querySelector('.rate-field mat-error')?.textContent).toContain('débit trop élevé pour ce palier');
+
+    const item = await itemInput();
+    await item.enterText('ordi');
+    await item.selectOption({ text: 'Ordinateur' });
+    await clickCalculate();
+
+    const resent = plans();
+    expect(resent).toHaveLength(1);
+    expect(resent[0].request.body.targets).toEqual([{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }]);
+    resent[0].flush(COMPUTER_PLAN);
+  });
+
+  describe('restauration d’un instantané (D-103, D-108)', () => {
+    const SAVED = {
+      item: 'Desc_Computer_C',
+      rate: 5,
+      alternatesEnabled: false,
+      alternateIds: [],
+      limits: [],
+      mamResearchIds: [],
+    };
+
+    it('remplit le formulaire et recalcule', async () => {
+      expect(panel.restore(SAVED, 'FIXED')).toBe('restored');
+      await stable();
+
+      const [request] = plans();
+      expect(request.request.body.targets).toEqual([{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }]);
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('ne restaure rien après un changement de mode, qui compte comme une saisie', async () => {
+      panel.changeMode('MAXIMISE');
+
+      expect(panel.restore(SAVED, 'FIXED')).toBe('kept');
+      await stable();
+      expect(state.mode()).toBe('MAXIMISE');
+      expect(plans()).toEqual([]);
+      expect(await (await itemInput()).getValue()).toBe('');
+    });
+
+    it('restaure de nouveau après Réinitialiser', async () => {
+      panel.changeMode('MAXIMISE');
+      await (await loader.getHarness(MatButtonHarness.with({ text: 'Réinitialiser' }))).click();
+
+      expect(panel.restore(SAVED, 'FIXED')).toBe('restored');
+      await stable();
+      plans()[0].flush(COMPUTER_PLAN);
+    });
+
+    it('refuse un instantané mal formé sans toucher au formulaire', async () => {
+      expect(panel.restore({ ...SAVED, item: 42 }, 'MAXIMISE')).toBe('invalid');
+      await stable();
+      expect(state.mode()).toBe('FIXED');
+      expect(plans()).toEqual([]);
+      expect(await (await itemInput()).getValue()).toBe('');
+    });
+  });
+
   it('réinitialise le formulaire et efface le plan', async () => {
     await fill('ordi', 'Ordinateur', '5');
     await clickCalculate();
@@ -398,6 +479,31 @@ describe('ObjectivePanel', () => {
       await refuse();
 
       expect(await (await resources()).isExpanded()).toBe(true);
+    });
+
+    it('garde l’erreur du serveur sur un plafond et déplie sa section quand une autre erreur bloque l’envoi (D-108)', async () => {
+      await (await resources()).expand();
+      await setLimit(1, '300');
+      await fill('ordi', 'Ordinateur', '5');
+      await clickCalculate();
+      plans()[0].flush(
+        {
+          type: '/problems/invalid-request',
+          status: 400,
+          detail: 'Requête invalide.',
+          errors: [{ field: 'resourceLimits[0].ratePerMinute', message: 'plafond refusé' }],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await stable();
+      await (await resources()).collapse();
+
+      await (await itemInput()).clear();
+      await clickCalculate();
+
+      expect(plans()).toEqual([]);
+      expect(await (await resources()).isExpanded()).toBe(true);
+      expect(element.querySelector('.limit-row mat-error')?.textContent).toContain('plafond refusé');
     });
 
     it('refuse un plafond négatif', async () => {

@@ -100,6 +100,9 @@ function readObjective(
   };
 }
 
+/** Issue de {@link ObjectivePanel.restore} : formulaire rempli, saisie de l'utilisateur gardée, ou instantané illisible. */
+export type RestoreOutcome = 'restored' | 'kept' | 'invalid';
+
 /** 0,000001 : formatNumber arrondirait la borne basse à 0. */
 const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 }).format(MIN_RATE);
 
@@ -166,6 +169,11 @@ export class ObjectivePanel {
   protected readonly mamResearchOpen = signal(false);
 
   protected readonly maximise = computed(() => this.state.mode() === 'MAXIMISE');
+  /**
+   * L'utilisateur a choisi un mode depuis l'ouverture ou la dernière réinitialisation : comme une saisie, il l'emporte
+   * sur l'instantané que {@link restore} remettrait (D-108). Le mode ne rend pas le formulaire `dirty`.
+   */
+  private modeChosen = false;
 
   /** Le formulaire ; ses lignes de plafonds suivent les ressources reçues et gardent les valeurs déjà saisies. */
   protected readonly model = linkedSignal<ResourceDto[], Objective>({
@@ -297,6 +305,7 @@ export class ObjectivePanel {
    * depuis. Un formulaire invalide montre ses erreurs, et le mode change sans calcul. Renvoie `true` si un calcul part.
    */
   changeMode(mode: PlanMode): boolean {
+    this.modeChosen = true;
     this.state.mode.set(mode);
     if (!this.state.submitted()) {
       return false;
@@ -322,12 +331,13 @@ export class ObjectivePanel {
 
   /**
    * Remplit le formulaire avec un instantané relu d'un stockage (D-103), passe au mode donné et recalcule le plan comme
-   * un clic sur Calculer. À appeler une fois le catalogue chargé. Renvoie `false`, sans rien changer, si l'instantané n'a
-   * pas la bonne forme, ou si l'utilisateur a déjà modifié le formulaire pendant le chargement : sa saisie l'emporte.
+   * un clic sur Calculer. À appeler une fois le catalogue chargé. Sans rien changer, renvoie `'kept'` si l'utilisateur a
+   * déjà modifié le formulaire ou choisi un mode pendant le chargement (sa saisie l'emporte, D-108), et `'invalid'` si
+   * l'instantané n'a pas la bonne forme.
    */
-  restore(saved: unknown, mode: PlanMode): boolean {
-    if (this.objective().dirty()) {
-      return false;
+  restore(saved: unknown, mode: PlanMode): RestoreOutcome {
+    if (this.objective().dirty() || this.modeChosen) {
+      return 'kept';
     }
     const objective = readObjective(
       saved,
@@ -336,42 +346,53 @@ export class ObjectivePanel {
       new Set(this.mamTrees().flatMap(tree => tree.researches.map(research => research.id))),
     );
     if (!objective) {
-      return false;
+      return 'invalid';
     }
     this.state.mode.set(mode);
     this.model.set(objective);
     this.submitForm();
-    return true;
+    return 'restored';
   }
 
   private submitForm(): void {
     // Une erreur de champ du serveur ne doit pas empêcher de renvoyer la même valeur (D-106) ; elle revient avec la
     // réponse si le serveur la refuse encore.
     this.state.dismissFieldErrors();
-    if (this.objective.limits().invalid()) {
-      this.resourcesOpen.set(true);
-    }
-    submit(this.objective, async () => {
-      const item = this.selectedItem();
-      if (!item) {
-        return;
-      }
-      const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
-      const request: PlanRequestDto = {
-        targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
-        resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
-      };
-      if (alternatesEnabled) {
-        request.alternateRecipeIds = [...alternateIds];
-      }
-      if (mamResearchIds.length > 0) {
-        request.mamResearchIds = [...mamResearchIds];
-      }
-      this.state.calculate(request);
+    submit(this.objective, {
+      // Une autre erreur bloque l'envoi : rien ne part, l'erreur du serveur reste affichée à côté (D-108). Les plafonds
+      // en erreur, du client ou du serveur, déplient leur section.
+      onInvalid: () => {
+        this.state.restoreFieldErrors();
+        if (this.objective.limits().invalid()) {
+          this.resourcesOpen.set(true);
+        }
+      },
+      action: async () => this.send(),
     });
   }
 
+  /** Construit la requête depuis le formulaire, valide, et lance le calcul. */
+  private send(): void {
+    const item = this.selectedItem();
+    if (!item) {
+      return;
+    }
+    const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
+    const request: PlanRequestDto = {
+      targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
+      resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
+    };
+    if (alternatesEnabled) {
+      request.alternateRecipeIds = [...alternateIds];
+    }
+    if (mamResearchIds.length > 0) {
+      request.mamResearchIds = [...mamResearchIds];
+    }
+    this.state.calculate(request);
+  }
+
   protected reset(): void {
+    this.modeChosen = false;
     this.objective().reset(empty(this.resources()));
     this.resourcesOpen.set(false);
     this.mamResearchOpen.set(false);

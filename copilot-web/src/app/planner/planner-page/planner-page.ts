@@ -21,7 +21,7 @@ import { ByproductAlerts } from '../results/byproduct-alerts/byproduct-alerts';
 import { PlanProblem } from '../results/plan-problem/plan-problem';
 import { PlanView } from '../results/plan-view/plan-view';
 import { SummaryCards } from '../results/summary-cards/summary-cards';
-import { savePendingPlan, takePendingPlan } from './pending-plan';
+import { type PendingPlan, savePendingPlan, takePendingPlan } from './pending-plan';
 import { ViewFailedMark } from './view-failed';
 
 /**
@@ -53,9 +53,16 @@ export class PlannerPage {
   private readonly document = inject(DOCUMENT);
 
   /** Formulaire et mode laissés par « Réessayer » avant le rechargement (D-103) ; lus, et effacés, une seule fois. */
-  private pending = takePendingPlan(this.document.defaultView);
+  private pending: PendingPlan | undefined;
 
   constructor() {
+    const taken = takePendingPlan(this.document.defaultView);
+    // Un instantané illisible est signalé tout de suite, sans attendre le catalogue (D-108).
+    if (taken === 'invalid') {
+      this.state.restoreFailed.set(true);
+    } else {
+      this.pending = taken;
+    }
     // Le formulaire se remplit une fois tout le catalogue lu : ses plafonds, alternatives et recherches en dépendent.
     // Une lecture en erreur ferait prendre « pas chargé » pour « plus au catalogue » et perdre ces choix : l'instantané
     // attend alors que « Réessayer » du catalogue aboutisse (revue Opus).
@@ -66,7 +73,11 @@ export class PlannerPage {
       }
       const { mode, form } = this.pending;
       this.pending = undefined;
-      untracked(() => panel.restore(form, mode));
+      untracked(() => {
+        if (panel.restore(form, mode) === 'invalid') {
+          this.state.restoreFailed.set(true);
+        }
+      });
     });
   }
 

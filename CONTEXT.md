@@ -3,10 +3,10 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-107, révision de D-04 dans son fichier) ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-108, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -148,11 +148,12 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-100](docs/decisions/D-100.md) | Front : alternatives accordées par une recherche cochée, dans un groupe de chips à part, surlignées. |
 | [D-101](docs/decisions/D-101.md) | Front : une case par recherche du MAM, avec les recettes qu'elle débloque. |
 | [D-102](docs/decisions/D-102.md) | Front : arbres du MAM repliables, repliés au départ, avec le nombre de cases cochées. |
-| [D-103](docs/decisions/D-103.md) | Front : « Réessayer » de la vue du plan garde le formulaire (`sessionStorage`) et ne dit plus « Plan calculé ». |
+| [D-103](docs/decisions/D-103.md) | Front : « Réessayer » de la vue du plan garde le formulaire (`sessionStorage`) et ne dit plus « Plan calculé ». Révisée par D-108. |
 | [D-104](docs/decisions/D-104.md) | Graphe : police des libellés attendue (1 s au plus) avant la première mise en page, graphe jamais recréé. |
 | [D-105](docs/decisions/D-105.md) | Front : item de l'objectif choisi par son id, nom ambigu refusé. |
-| [D-106](docs/decisions/D-106.md) | Front : erreurs de champ du serveur levées à chaque soumission. |
+| [D-106](docs/decisions/D-106.md) | Front : erreurs de champ du serveur levées à chaque soumission. Révisée par D-108. |
 | [D-107](docs/decisions/D-107.md) | REST : schémas de requête OpenAPI détectés depuis les `requestBody`. |
+| [D-108](docs/decisions/D-108.md) | Front : mode choisi pendant le chargement gardé, erreur du serveur gardée sans envoi, instantané illisible signalé. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

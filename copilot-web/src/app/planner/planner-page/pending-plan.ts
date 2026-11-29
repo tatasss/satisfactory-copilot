@@ -20,10 +20,11 @@ export function savePendingPlan(win: Window | null, pending: PendingPlan): void 
 }
 
 /**
- * Lit l'instantané laissé avant un rechargement, et l'efface : il ne sert qu'une fois. `undefined` s'il n'y en a pas,
- * si le stockage est inaccessible ou si son contenu n'a pas la forme attendue.
+ * Lit l'instantané laissé avant un rechargement, et l'efface : il ne sert qu'une fois. `undefined` s'il n'y en a pas ou
+ * si le stockage est inaccessible ; `'invalid'` si son contenu n'a pas la forme attendue, le plus souvent celui d'un
+ * client d'avant un déploiement (D-108).
  */
-export function takePendingPlan(win: Window | null): PendingPlan | undefined {
+export function takePendingPlan(win: Window | null): PendingPlan | 'invalid' | undefined {
   let raw: string | null | undefined;
   try {
     raw = win?.sessionStorage.getItem(KEY);
@@ -40,11 +41,11 @@ export function takePendingPlan(win: Window | null): PendingPlan | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || !('mode' in parsed) || !('form' in parsed)) {
-      return undefined;
+      return 'invalid';
     }
     const { mode, form } = parsed;
-    return mode === 'FIXED' || mode === 'MAXIMISE' ? { mode, form } : undefined;
+    return mode === 'FIXED' || mode === 'MAXIMISE' ? { mode, form } : 'invalid';
   } catch {
-    return undefined;
+    return 'invalid';
   }
 }

@@ -77,6 +77,12 @@ export class PlannerState {
   private readonly dismissed = signal<Problem | undefined>(undefined);
 
   /**
+   * L'instantané laissé par « Réessayer » avant le rechargement n'a pas pu être relu (D-108) : la page l'annonce par un
+   * bandeau, jusqu'au calcul suivant ou à {@link reset}.
+   */
+  readonly restoreFailed = signal(false);
+
+  /**
    * Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). Vides pendant un calcul : leurs
    * indices (`resourceLimits[i]`) suivent la requête qui les a produites, pas celle en cours.
    */
@@ -99,6 +105,16 @@ export class PlannerState {
     this.dismissed.set(untracked(this.problem));
   }
 
+  /**
+   * Remet les erreurs de champ du serveur que le dernier {@link dismissFieldErrors} a levées (D-108) : la soumission
+   * n'est pas partie, une autre erreur l'a bloquée, et rien n'a été renvoyé au serveur. La levée n'agit qu'entre
+   * {@link dismissFieldErrors} et la requête suivante : pendant un calcul, {@link fieldErrors} est vide, et la réponse
+   * apporte une nouvelle erreur. Il n'y a donc jamais d'autre levée à remettre que « aucune ».
+   */
+  restoreFieldErrors(): void {
+    this.dismissed.set(undefined);
+  }
+
   /** Items consommés ou produits par les étapes du plan affiché, pour proposer les alternatives (D-34). */
   readonly planItemIds = computed(() => {
     const ids = new Set<string>();
@@ -119,12 +135,14 @@ export class PlannerState {
     if (filled.length > 0) {
       body.resourceLimits = filled;
     }
+    this.restoreFailed.set(false);
     this.keepDisplayedPlan();
     this.request.set(body);
   }
 
   reset(): void {
     this.mode.set('FIXED');
+    this.restoreFailed.set(false);
     this.kept.set(undefined);
     this.keptRequest.set(undefined);
     this.keptProblem.set(undefined);
