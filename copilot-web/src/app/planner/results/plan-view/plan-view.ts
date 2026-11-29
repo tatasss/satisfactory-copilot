@@ -26,4 +26,6 @@ export class PlanView {
   protected readonly mode = signal<ViewMode>('graph');
   /** Orientation du graphe, gardée au passage par le Tableau et d'un plan à l'autre (D-42). */
   protected readonly orientation = signal<Orientation>('horizontal');
+  /** Mini-carte masquée par l'utilisateur, gardée de la même façon (D-91). */
+  protected readonly minimapHidden = signal(false);
 }
