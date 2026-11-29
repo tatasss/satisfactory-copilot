@@ -103,7 +103,7 @@ class PlanQueryValidatorTest {
         assertThat(e.errors()).containsExactly(
                 new FieldError("resourceLimits[0].itemId", "item inconnu : Desc_Inconnu_C"),
                 new FieldError("resourceLimits[1].itemId",
-                        "l'eau n'a pas de plafond : son extracteur est une recette (D-09)"),
+                        "Eau (Desc_Water_C) n'a pas de plafond : son extraction est une recette, pas une source libre (D-09)"),
                 new FieldError("resourceLimits[2].itemId",
                         "Desc_Plastic_C n'est pas une ressource brute plafonnable"));
     }

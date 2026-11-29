@@ -177,8 +177,8 @@ class CopilotToolsTest {
                 "resourceLimits", List.of(Map.of("itemId", "Desc_Water_C", "ratePerMinute", 10))));
 
         assertThat(outcome.error()).isTrue();
-        assertThat(outcome.text()).isEqualTo("Référence inconnue :\n- resourceLimits[0].itemId : l'eau n'a pas de"
-                + " plafond : son extracteur est une recette (D-09)");
+        assertThat(outcome.text()).isEqualTo("Référence inconnue :\n- resourceLimits[0].itemId : Eau (Desc_Water_C) n'a pas de"
+                + " plafond : son extraction est une recette, pas une source libre (D-09)");
     }
 
     @Test

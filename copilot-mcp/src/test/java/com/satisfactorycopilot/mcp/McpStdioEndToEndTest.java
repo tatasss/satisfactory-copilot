@@ -135,7 +135,7 @@ class McpStdioEndToEndTest {
                 "targets", List.of(Map.of("itemId", "Desc_HeavyOilResidue_C", "ratePerMinute", 20)),
                 "resourceLimits", List.of(Map.of("itemId", "Desc_Water_C", "ratePerMinute", 10))));
         assertThat(invalid.path("isError").asBoolean()).isTrue();
-        assertThat(invalid.path("content").get(0).path("text").asString()).contains("l'eau n'a pas de plafond");
+        assertThat(invalid.path("content").get(0).path("text").asString()).contains("Eau (Desc_Water_C) n'a pas de plafond : son extraction est une recette");
 
         // D-61 : rien d'autre que du JSON-RPC sur stdout.
         assertThat(lines).allSatisfy(line ->

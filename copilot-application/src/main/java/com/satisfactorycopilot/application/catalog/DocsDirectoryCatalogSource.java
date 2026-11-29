@@ -7,16 +7,21 @@ import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.gamedata.DocsCatalogLoader;
 import com.satisfactorycopilot.gamedata.GameDataFormatException;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * {@link CatalogSource} chargé une seule fois, à la construction, depuis {@code <dossier>/en-US.json} et
- * {@code <dossier>/<langue>.json} (noms fixes, D-24). Tout problème lève une {@link CatalogUnavailableException} en
+ * {@code <dossier>/<langue>.json} (D-24 ; le second trouvé sans tenir compte de la casse, D-113). Tout problème lève une {@link CatalogUnavailableException} en
  * français : pas de repli silencieux vers l'anglais. Partagé par les adaptateurs entrants (D-64), qui nomment chacun
  * leur réglage dans les messages ({@link Settings}).
  */
@@ -55,7 +60,7 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
                                       Settings settings) {
         Path dir = docsDir(docsDir, settings);
         Path structure = requireFile(dir.resolve(STRUCTURE_FILE), settings.docsDir(), settings.docsAction());
-        Path localized = requireFile(dir.resolve(language + ".json"), settings.locale(), settings.localeAction());
+        Path localized = requireFile(languageFile(dir, language, settings), settings.locale(), settings.localeAction());
         try {
             this.catalog = DocsCatalogLoader.load(structure, localized);
         } catch (GameDataFormatException e) {
@@ -116,6 +121,42 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
                     READ_ACTION);
         }
         return dir;
+    }
+
+    /**
+     * Le fichier de la langue (D-113) : {@code <langue>.json}, ou l'unique fichier du dossier de ce nom à la casse près
+     * ({@code en-us} trouve {@code en-US.json} sous Linux aussi). Sans aucun, le chemin exact, que {@link #requireFile}
+     * dit introuvable.
+     */
+    private static Path languageFile(Path dir, String language, Settings settings) {
+        String wanted = language + ".json";
+        List<String> names;
+        // Fichiers seulement : un sous-dossier de ce nom ne doit ni gagner ni rendre le choix ambigu (revue Dylan Dog).
+        try (Stream<Path> files = Files.list(dir)) {
+            names = files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).toList();
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
+            // L'ouverture lève une IOException, le parcours et la fermeture des exceptions non vérifiées : toutes
+            // doivent finir en message français, que le REST et le MCP savent afficher.
+            throw new CatalogUnavailableException("Le dossier " + dir.toAbsolutePath() + " ne peut pas être lu ("
+                    + e.getClass().getSimpleName() + ").", READ_ACTION, e);
+        }
+        List<String> found = languageFiles(names, wanted);
+        if (found.size() > 1) {
+            throw new CatalogUnavailableException("Plusieurs fichiers correspondent à la langue " + language + " dans "
+                    + dir.toAbsolutePath() + " : " + String.join(", ", found) + ".", settings.localeAction());
+        }
+        return dir.resolve(found.isEmpty() ? wanted : found.getFirst());
+    }
+
+    /**
+     * Parmi les noms de fichiers d'un dossier, ceux qui désignent {@code wanted} : le nom exact s'il y est, sinon ceux qui
+     * lui sont égaux à la casse près, triés (plusieurs seulement sur un système de fichiers sensible à la casse).
+     */
+    static List<String> languageFiles(Collection<String> names, String wanted) {
+        if (names.contains(wanted)) {
+            return List.of(wanted);
+        }
+        return names.stream().filter(name -> name.equalsIgnoreCase(wanted)).sorted().toList();
     }
 
     private static Path requireFile(Path file, String setting, String action) {

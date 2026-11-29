@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/mcp-small-points` (D-113, 2026-11-29) :
+- Langue sensible à la casse : le fichier de langue est trouvé à la casse près (`en-us` trouve `en-US.json` sous Linux), pour le MCP et le REST.
+- Message de l'eau : le refus d'un plafond sur une ressource brute qui n'est pas une source libre nomme l'item, au lieu de parler toujours de l'eau.
+
 Points clos par `feat/mam-missing-research` (D-112, 2026-11-29) :
 - Diagnostic sans la recherche manquante : le message `UNREACHABLE` nomme les recherches du MAM qui débloqueraient la cible (REST et MCP, ids en plus dans le MCP).
 - Pas de prérequis, sa conséquence visible : le carburant de fusée avec la seule « Carburant de fusée » cite « Charbon compacté » et « Turbocarburant » au lieu d'une boucle. Les prérequis eux-mêmes restent à la charge du joueur (D-94).

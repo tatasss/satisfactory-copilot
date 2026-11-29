@@ -3,10 +3,10 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-112, révision de D-04 dans son fichier) ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-113, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111, diagnostic du MAM D-112, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111 et D-113, diagnostic du MAM D-112, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -69,7 +69,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-21](docs/decisions/D-21.md) | Ordre des `steps` par distance à l'objectif, non reliées en fin. |
 | [D-22](docs/decisions/D-22.md) | Erreurs en ProblemDetail (400, 422, 500). |
 | [D-23](docs/decisions/D-23.md) | `GET /api/items` et `GET /api/alternate-recipes`. |
-| [D-24](docs/decisions/D-24.md) | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. |
+| [D-24](docs/decisions/D-24.md) | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. Révisée par D-113. |
 | [D-25](docs/decisions/D-25.md) | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
 | [D-26](docs/decisions/D-26.md) | Structure et tests de `copilot-app`. |
 | [D-27](docs/decisions/D-27.md) | CORS et Swagger. |
@@ -158,6 +158,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-110](docs/decisions/D-110.md) | Front : items de même nom suffixés de leur forme. |
 | [D-111](docs/decisions/D-111.md) | MCP : erreur inattendue au démarrage expliquée en français, erreurs graves d'un outil traduites, recherche repliée et comptée en lettres ou chiffres. |
 | [D-112](docs/decisions/D-112.md) | Diagnostic : les recherches du MAM qui débloqueraient une cible inatteignable sont nommées. |
+| [D-113](docs/decisions/D-113.md) | Fichier de langue trouvé sans tenir compte de la casse ; refus d'un plafond qui nomme l'item. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
