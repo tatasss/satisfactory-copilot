@@ -95,6 +95,8 @@ export const BY_PRODUCT_NODE_HEIGHT = 92;
 const LABEL_CHAR_WIDTH = 7;
 const LABEL_HEIGHT = 20;
 const LABEL_PADDING = 12;
+/** Sous cet écart (en pixels), deux points sont alignés : pas de coude entre eux. */
+const ALIGNED = 0.5;
 
 /** Sous cette échelle d'ajustement, le plan ne tient plus lisiblement dans la zone : la mini-carte s'affiche (D-43). */
 export const MINIMAP_SCALE_THRESHOLD = 0.6;
@@ -189,12 +191,100 @@ export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGr
   const left = boxes.length ? Math.min(...boxes.map((box) => box.x)) : 0;
   const top = boxes.length ? Math.min(...boxes.map((box) => box.y)) : 0;
   const shift = <T extends Point>(item: T): T => ({ ...item, x: item.x - left, y: item.y - top });
+  const placed = new Map(centered.map((node) => [node.id, shift(node)]));
+  const labelBoxes = routed.map((edge) => shift(edge.labelBox));
+  const ranks = new RankGaps([...placed.values(), ...labelBoxes], orientation);
   return {
-    nodes: centered.map(shift),
-    edges: routed.map((edge): GraphEdge => ({ ...edge, waypoints: edge.waypoints.map(shift), labelBox: shift(edge.labelBox) })),
+    nodes: [...placed.values()],
+    edges: routed.map((edge, index): GraphEdge => {
+      const from = placed.get(edge.from);
+      const to = placed.get(edge.to);
+      const waypoints = edge.waypoints.map(shift);
+      return {
+        ...edge,
+        waypoints:
+          from && to
+            ? withElbows(connectorPoint(from, 'out', orientation), waypoints, connectorPoint(to, 'in', orientation), ranks)
+            : waypoints,
+        labelBox: labelBoxes[index],
+      };
+    }),
     width: boxes.length ? Math.max(...boxes.map((box) => box.x + box.width)) - left : 0,
     height: boxes.length ? Math.max(...boxes.map((box) => box.y + box.height)) - top : 0,
   };
+}
+
+/** Centre du connecteur d'entrée ou de sortie d'un nœud, tel que le place `graph-node.scss`. */
+function connectorPoint(node: GraphNode, side: 'in' | 'out', orientation: Orientation): Point {
+  if (orientation === 'horizontal') {
+    return { x: side === 'out' ? node.x + node.width : node.x, y: node.y + node.height / 2 };
+  }
+  return { x: node.x + node.width / 2, y: side === 'out' ? node.y + node.height : node.y };
+}
+
+/**
+ * Rangs du graphe dans le sens des liens (x en horizontal, y en vertical). dagre aligne nœuds et libellés par rangs
+ * séparés : les boîtes qui couvrent une même coordonnée sont celles d'un même rang.
+ */
+class RankGaps {
+  constructor(
+    private readonly boxes: readonly Rect[],
+    readonly orientation: Orientation,
+  ) {}
+
+  /** Coordonnée d'un point dans le sens des rangs. */
+  along(point: Point): number {
+    return this.orientation === 'horizontal' ? point.x : point.y;
+  }
+
+  /**
+   * Milieu de l'espace libre entre le rang de `a` et celui de `b`, dans le sens des rangs. Sans espace libre (rangs qui
+   * se touchent), le milieu des deux points.
+   */
+  middle(a: Point, b: Point): number {
+    const [from, to] = [this.along(a), this.along(b)];
+    const forward = to >= from;
+    const end = (value: number) => {
+      const extents = this.boxes
+        .map((box) => (this.orientation === 'horizontal' ? [box.x, box.x + box.width] : [box.y, box.y + box.height]))
+        .filter(([low, high]) => low <= value && value <= high);
+      // Un connecteur est sur le bord de son nœud : le rang s'arrête là, du côté où part le lien.
+      return {
+        low: Math.min(value, ...extents.map(([low]) => low)),
+        high: Math.max(value, ...extents.map(([, high]) => high)),
+      };
+    };
+    const gapStart = forward ? end(from).high : end(from).low;
+    const gapEnd = forward ? end(to).low : end(to).high;
+    const free = forward ? gapEnd > gapStart : gapEnd < gapStart;
+    return free ? (gapStart + gapEnd) / 2 : (from + to) / 2;
+  }
+}
+
+/**
+ * Coudes d'un lien à angles droits (D-87). dagre relie ses points en diagonale ; laissé seul, Foblex choisirait entre
+ * deux points le chemin au moins de virages, et pourrait longer la colonne des libellés d'un rang, sous ceux des
+ * autres liens. Entre deux points qui ne sont pas alignés, le lien fait donc un Z dont la partie transversale passe au
+ * milieu de l'espace libre entre leurs deux rangs. Renvoie les points de passage, sans les deux connecteurs.
+ */
+function withElbows(start: Point, waypoints: readonly Point[], end: Point, ranks: RankGaps): Point[] {
+  const points = [start, ...waypoints, end];
+  const route: Point[] = [];
+  for (let index = 1; index < points.length; index++) {
+    const [a, b] = [points[index - 1], points[index]];
+    if (Math.abs(a.x - b.x) >= ALIGNED && Math.abs(a.y - b.y) >= ALIGNED) {
+      const middle = ranks.middle(a, b);
+      if (ranks.orientation === 'horizontal') {
+        route.push({ x: middle, y: a.y }, { x: middle, y: b.y });
+      } else {
+        route.push({ x: a.x, y: middle }, { x: b.x, y: middle });
+      }
+    }
+    if (index < points.length - 1) {
+      route.push(b);
+    }
+  }
+  return route;
 }
 
 /** Place que dagre réserve au libellé d'un lien (D-41). */

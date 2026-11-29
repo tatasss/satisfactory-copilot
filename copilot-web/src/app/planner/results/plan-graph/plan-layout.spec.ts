@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PlanResponse } from '../../../api/generated';
-import { COMPUTER_PLAN, COPPER_ORE, HEAVY_OIL, PLASTIC, step } from '../../../testing/samples';
+import { COMPUTER_PLAN, COPPER_ORE, CRUDE_OIL, HEAVY_OIL, PLASTIC, step } from '../../../testing/samples';
 import { MINIMAP_SCALE_THRESHOLD, type GraphNode, fitScale, layoutPlan, showMinimap } from './plan-layout';
 
 const nodeById = (nodes: readonly GraphNode[], id: string): GraphNode => {
@@ -299,10 +299,11 @@ describe('layoutPlan', () => {
     const plastic = nodeById(graph.nodes, 'recipe:Recipe_Plastic_C');
 
     expect(back?.waypoints.length).toBeGreaterThan(0);
-    // Le lien repart vers la gauche : ses points de passage sont entre les deux nœuds, de droite à gauche.
+    // Le lien repart vers la gauche : ses points de passage restent entre les côtés extérieurs des deux nœuds (les
+    // coudes voisins d'un connecteur peuvent être dans l'emprise de son nœud, qui les cache).
     const xs = back?.waypoints.map((point) => point.x) ?? [];
-    expect(Math.max(...xs)).toBeLessThanOrEqual(computer.x);
-    expect(Math.min(...xs)).toBeGreaterThanOrEqual(plastic.x + plastic.width);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(computer.x + computer.width);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(plastic.x);
   });
 
   it("surligne une ressource brute demandée comme objectif", () => {
@@ -321,6 +322,103 @@ describe('layoutPlan', () => {
   it('ne plante pas sur un plan sans lien', () => {
     expect(layoutPlan({ ...COMPUTER_PLAN, edges: [] }, 'horizontal').nodes).toHaveLength(6);
   });
+});
+
+/** Une ressource qui alimente cinq étapes : dagre empile leurs libellés dans une même colonne. */
+const FAN_OUT_PLAN: PlanResponse = {
+  ...COMPUTER_PLAN,
+  targets: [],
+  byProducts: [],
+  rawResources: [{ id: `source:${COPPER_ORE.id}`, item: COPPER_ORE, ratePerMinute: 50 }],
+  steps: ['A', 'B', 'C', 'D', 'E'].map((suffix) =>
+    step(`Recipe_${suffix}_C`, `Recette ${suffix}`, 'Fonderie', 1, 1, 100, 4, [{ item: COPPER_ORE, ratePerMinute: 10 }], [{ item: PLASTIC, ratePerMinute: 10 }]),
+  ),
+  edges: ['A', 'B', 'C', 'D', 'E'].map((suffix) => ({
+    from: `source:${COPPER_ORE.id}`,
+    to: `recipe:Recipe_${suffix}_C`,
+    item: COPPER_ORE.id,
+    ratePerMinute: 10,
+  })),
+};
+
+const LOOP_PLAN: PlanResponse = {
+  ...COMPUTER_PLAN,
+  edges: [...COMPUTER_PLAN.edges, { from: 'recipe:Recipe_Computer_C', to: 'recipe:Recipe_Plastic_C', item: PLASTIC.id, ratePerMinute: 1 }],
+};
+
+/**
+ * Un lien long (source → B) traverse le rang des libellés de A → B, larges parce qu'ils nomment leur item : son nœud
+ * factice y est au centre d'une colonne plus large que l'espace entre les rangs.
+ */
+const LONG_EDGE_PLAN: PlanResponse = {
+  ...COMPUTER_PLAN,
+  targets: [],
+  byProducts: [],
+  rawResources: [{ id: `source:${CRUDE_OIL.id}`, item: CRUDE_OIL, ratePerMinute: 90 }],
+  steps: [
+    step('Recipe_A_C', 'Recette A', 'Raffinerie', 1, 1, 100, 30, [{ item: CRUDE_OIL, ratePerMinute: 30 }], [{ item: PLASTIC, ratePerMinute: 20 }, { item: HEAVY_OIL, ratePerMinute: 10 }]),
+    step('Recipe_A2_C', 'Recette A2', 'Raffinerie', 1, 1, 100, 30, [{ item: CRUDE_OIL, ratePerMinute: 30 }], [{ item: PLASTIC, ratePerMinute: 20 }, { item: HEAVY_OIL, ratePerMinute: 10 }]),
+    step('Recipe_B_C', 'Recette B', 'Raffinerie', 1, 1, 100, 30, [{ item: CRUDE_OIL, ratePerMinute: 30 }, { item: HEAVY_OIL, ratePerMinute: 20 }], [{ item: PLASTIC, ratePerMinute: 10 }]),
+  ],
+  edges: [
+    { from: `source:${CRUDE_OIL.id}`, to: 'recipe:Recipe_A_C', item: CRUDE_OIL.id, ratePerMinute: 30 },
+    { from: `source:${CRUDE_OIL.id}`, to: 'recipe:Recipe_A2_C', item: CRUDE_OIL.id, ratePerMinute: 30 },
+    { from: 'recipe:Recipe_A_C', to: 'recipe:Recipe_B_C', item: HEAVY_OIL.id, ratePerMinute: 10 },
+    { from: 'recipe:Recipe_A2_C', to: 'recipe:Recipe_B_C', item: HEAVY_OIL.id, ratePerMinute: 10 },
+    { from: `source:${CRUDE_OIL.id}`, to: 'recipe:Recipe_B_C', item: CRUDE_OIL.id, ratePerMinute: 30 },
+  ],
+};
+
+describe('tracé des liens (D-87)', () => {
+  /** Connecteurs tels que les place `graph-node.scss` : milieu des côtés gauche / droit, ou haut / bas. */
+  const connector = (node: GraphNode, side: 'in' | 'out', orientation: 'horizontal' | 'vertical') =>
+    orientation === 'horizontal'
+      ? { x: side === 'out' ? node.x + node.width : node.x, y: node.y + node.height / 2 }
+      : { x: node.x + node.width / 2, y: side === 'out' ? node.y + node.height : node.y };
+
+  /** Le tracé complet d'un lien : connecteur de sortie, points de passage, connecteur d'entrée. */
+  const route = (graph: ReturnType<typeof layoutPlan>, edge: (typeof graph.edges)[number], orientation: 'horizontal' | 'vertical') => [
+    connector(nodeById(graph.nodes, edge.from), 'out', orientation),
+    ...edge.waypoints,
+    connector(nodeById(graph.nodes, edge.to), 'in', orientation),
+  ];
+
+  /** Un segment horizontal ou vertical traverse-t-il l'intérieur du rectangle (bords exclus) ? */
+  const crosses = (a: { x: number; y: number }, b: { x: number; y: number }, box: Rect): boolean => {
+    const [x1, x2] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+    const [y1, y2] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+    return x1 < box.x + box.width - 1 && x2 > box.x + 1 && y1 < box.y + box.height - 1 && y2 > box.y + 1;
+  };
+
+  const cases = [
+    ['le plan de l’ordinateur', COMPUTER_PLAN],
+    ['une ressource à cinq sorties', FAN_OUT_PLAN],
+    ['un plan avec une boucle', LOOP_PLAN],
+    ['un lien long à travers une colonne de libellés larges', LONG_EDGE_PLAN],
+  ] as const;
+
+  for (const [name, plan] of cases) {
+    for (const orientation of ['horizontal', 'vertical'] as const) {
+      it(`trace chaque lien à angles droits, sans passer sous un autre libellé ni un autre nœud : ${name}, ${orientation}`, () => {
+        const graph = layoutPlan(plan, orientation);
+
+        for (const edge of graph.edges) {
+          const points = route(graph, edge, orientation);
+          const foreign: (Rect & { id: string })[] = [
+            ...graph.nodes.filter((node) => node.id !== edge.from && node.id !== edge.to),
+            ...graph.edges.filter((other) => other.id !== edge.id).map((other) => ({ ...other.labelBox, id: `libellé ${other.id}` })),
+          ];
+          for (let index = 1; index < points.length; index++) {
+            const [a, b] = [points[index - 1], points[index]];
+            expect(Math.abs(a.x - b.x) < 0.01 || Math.abs(a.y - b.y) < 0.01, `${edge.id}, segment ${index}`).toBe(true);
+            for (const box of foreign) {
+              expect(crosses(a, b, box), `${edge.id}, segment ${index} / ${box.id}`).toBe(false);
+            }
+          }
+        }
+      });
+    }
+  }
 });
 
 describe('showMinimap', () => {
