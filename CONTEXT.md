@@ -141,7 +141,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-93](docs/decisions/D-93.md) | Graphe : bouton « Mini-carte » toujours présent, inactif mais focalisable quand elle n'est pas proposée. |
 | [D-94](docs/decisions/D-94.md) | Recherches du MAM cochées une à une, sans déduction des prérequis. |
 | [D-95](docs/decisions/D-95.md) | Recherches du MAM proposées : celles qui débloquent une recette de production. |
-| [D-96](docs/decisions/D-96.md) | Arbre d'une recherche du MAM déduit du nom de classe, noms français écrits à la main. |
+| [D-96](docs/decisions/D-96.md) | Arbre d'une recherche du MAM déduit du nom de classe, noms français et anglais écrits à la main. |
 | [D-97](docs/decisions/D-97.md) | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
 | [D-98](docs/decisions/D-98.md) | Recherches du MAM livrées en deux PR : back, puis front. |
 | [D-99](docs/decisions/D-99.md) | Front : section repliable « Recherches du MAM », cases groupées par arbre. |

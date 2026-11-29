@@ -2,6 +2,9 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/mam-tree-english` (D-96 révisée, 2026-11-29) :
+- Noms des arbres du MAM toujours en français : avec une langue autre que `fr`, les arbres portent leur nom anglais (« Sulfur »), écrit à la main comme le français.
+
 Points clos par `feat/maximise-sweep-1e6` (D-75, 2026-11-29) :
 - Marge de D-75 vérifiée sur 8 cas seulement : `RealGameLimitsTest` balaie les 143 items produits par une recette, sources à 1e6, en MAXIMISE et en FIXED, sans exception.
 - `UNBOUNDED` près de 1e9 non réexaminé à 1e6 : seuls l'eau et la matière photonique excitée sont illimitées, à raison (aucune ressource plafonnée ne les limite) ; aucun conseil d'ajouter un plafond déjà présent.

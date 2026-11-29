@@ -1,14 +1,14 @@
-# Spec — Balayage de la marge de D-75 à 1e6 (feat/maximise-sweep-1e6)
+# Spec — Noms des arbres du MAM dans la langue des données (feat/mam-tree-english)
 
-- Statut : **validée le 2026-11-29** (lot F de `.sixth-sense/specs/conclude-open-points.md`)
-- Depuis `feat/lambda-scale-message` @ `123d80f` (pas encore sur `master`).
-- **Petite tâche** : `RealGameLimitsTest` et les docs. Pas de revue.
+- Statut : **validée le 2026-11-29** (lot G de `.sixth-sense/specs/conclude-open-points.md`)
+- Depuis `feat/maximise-sweep-1e6` @ `b53f804` (pas encore sur `master`).
+- **Petite tâche** : `MamTree`, `CatalogQueries.MamTreeResearch`, `MamTreeDto`, `CopilotTools`, leurs tests, plus les docs. Pas de revue.
 
-## Objectif
+## Comportement
 
-Vérifier sur les vraies données (palier 9, toutes les alternatives) que des plafonds à 1e6 sur toutes les sources libres donnent, pour chaque item produit par une recette, un plan ou un résultat métier (`Infeasible`, `Unbounded`), jamais une exception, en MAXIMISE (cible 1) et en FIXED (cible 1). Et qu'aucun `Unbounded` n'apparaît là où chaque ressource utilisée est plafonnée (le cas « conseil d'ajouter un plafond qui existe déjà »).
+- `MamTree` porte un nom français et un nom anglais, écrits à la main (Sulfur, Caterium, Quartz, Mycelia, Power Slugs, Nutrients, Alien Technology, Alien Organisms, Other). `label(Locale)` rend le français pour une langue `fr`, l'anglais pour toute autre (les fichiers du jeu dans une autre langue sont plus proches de l'anglais que du français). `label()` sans langue disparaît, pour qu'aucun adaptateur n'oublie la langue.
+- `CatalogQueries.MamTreeResearch` gagne `name`, le nom de l'arbre dans la langue du catalogue (`CatalogSource.locale()`) ; le REST (`MamTreeDto.name`) et le MCP (`name`) le reprennent. Contrat inchangé.
 
-## Issue
+## Tests
 
-- Tout passe : le balayage devient un test `RealGame…` s'il tourne en moins d'une minute, sinon son résultat est noté dans D-75 ; les deux points « marge vérifiée sur 8 cas » et « UNBOUNDED près de 1e9 » sont clos.
-- Un cas rompt : il devient un point ouvert précis (item, mode, exception), sans correctif dans cette branche.
+`MamTreeTest` : `label(fr)` = « Soufre », `label(en-US)` = « Sulfur », `label(de)` = « Sulfur », « Autres » / « Other ». `CatalogQueriesTest` : avec une source en `en-US`, l'arbre du soufre s'appelle « Sulfur ». Les tests REST et MCP existants (français) restent verts.

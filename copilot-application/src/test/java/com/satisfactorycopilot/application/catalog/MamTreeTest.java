@@ -9,6 +9,7 @@ import com.satisfactorycopilot.domain.SchematicType;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,11 +45,21 @@ class MamTreeTest {
 
     @Test
     void trees_have_french_names_and_others_comes_last() {
-        assertThat(MamTree.SULFUR.label()).isEqualTo("Soufre");
-        assertThat(MamTree.ALIEN_ORGANISMS.label()).isEqualTo("Organismes aliens");
+        assertThat(MamTree.SULFUR.label(Locale.FRENCH)).isEqualTo("Soufre");
+        assertThat(MamTree.ALIEN_ORGANISMS.label(Locale.FRENCH)).isEqualTo("Organismes aliens");
         assertThat(MamTree.SULFUR.id()).isEqualTo("sulfur");
         assertThat(MamTree.values()[MamTree.values().length - 1]).isEqualTo(MamTree.OTHERS);
         assertThat(MamTree.OTHERS.id()).isEqualTo("other");
+    }
+
+    @Test
+    void trees_are_named_in_english_for_any_language_but_french() {
+        // Lot G : avec des données en anglais, « Soufre » côtoyait des recherches et des recettes en anglais.
+        assertThat(MamTree.SULFUR.label(Locale.forLanguageTag("en-US"))).isEqualTo("Sulfur");
+        assertThat(MamTree.POWER_SLUGS.label(Locale.forLanguageTag("en-US"))).isEqualTo("Power Slugs");
+        assertThat(MamTree.SULFUR.label(Locale.GERMAN)).isEqualTo("Sulfur");
+        assertThat(MamTree.OTHERS.label(Locale.forLanguageTag("en-US"))).isEqualTo("Other");
+        assertThat(MamTree.OTHERS.label(Locale.forLanguageTag("fr-CA"))).isEqualTo("Autres");
     }
 
     private final GameCatalog catalog = FixtureCatalog.catalogSource().catalog();
