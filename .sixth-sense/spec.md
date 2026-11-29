@@ -26,6 +26,11 @@ Fermer deux limites de `docs/points-ouverts/rest-mcp.md` (« Serveur MCP », rev
 1. Une ressource brute qui n'est pas une source libre reçoit « <nom de l'item> n'a pas de plafond : son extraction est une recette, pas une source libre (D-09) », avec le nom localisé (« Eau n'a pas de plafond : … »).
 2. Les autres refus ne changent pas (« item inconnu », « n'est pas une ressource brute plafonnable »).
 
+### Ajustements des revues
+
+- Seuls les fichiers réguliers comptent, et toute erreur de lecture du dossier finit en message français (revue Dylan Dog).
+- Le refus du plafond donne aussi l'id, comme les refus voisins : « Eau (Desc_Water_C) n'a pas de plafond : … » (revue Opus). D-24 est marquée « Révisée par D-113 ».
+
 ## Fichiers
 
 - `copilot-application/.../catalog/DocsDirectoryCatalogSource.java` (+ test).

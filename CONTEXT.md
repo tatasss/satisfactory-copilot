@@ -69,7 +69,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-21](docs/decisions/D-21.md) | Ordre des `steps` par distance à l'objectif, non reliées en fin. |
 | [D-22](docs/decisions/D-22.md) | Erreurs en ProblemDetail (400, 422, 500). |
 | [D-23](docs/decisions/D-23.md) | `GET /api/items` et `GET /api/alternate-recipes`. |
-| [D-24](docs/decisions/D-24.md) | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. |
+| [D-24](docs/decisions/D-24.md) | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. Révisée par D-113. |
 | [D-25](docs/decisions/D-25.md) | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
 | [D-26](docs/decisions/D-26.md) | Structure et tests de `copilot-app`. |
 | [D-27](docs/decisions/D-27.md) | CORS et Swagger. |

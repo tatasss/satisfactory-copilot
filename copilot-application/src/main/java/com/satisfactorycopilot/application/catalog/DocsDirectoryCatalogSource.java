@@ -21,7 +21,7 @@ import java.util.stream.Stream;
 
 /**
  * {@link CatalogSource} chargé une seule fois, à la construction, depuis {@code <dossier>/en-US.json} et
- * {@code <dossier>/<langue>.json} (noms fixes, D-24). Tout problème lève une {@link CatalogUnavailableException} en
+ * {@code <dossier>/<langue>.json} (D-24 ; le second trouvé sans tenir compte de la casse, D-113). Tout problème lève une {@link CatalogUnavailableException} en
  * français : pas de repli silencieux vers l'anglais. Partagé par les adaptateurs entrants (D-64), qui nomment chacun
  * leur réglage dans les messages ({@link Settings}).
  */
