@@ -105,7 +105,7 @@ export class ObjectivePanel {
    * plan les utilise sans qu'elles soient cochées (D-100).
    */
   protected readonly grantedAlternates = computed(() => {
-    const checked = new Set(this.model().mamResearchIds);
+    const checked = new Set(this.objective.mamResearchIds().value());
     const granted = new Map<string, RecipeRefDto>();
     for (const tree of this.mamTrees()) {
       for (const research of tree.researches) {

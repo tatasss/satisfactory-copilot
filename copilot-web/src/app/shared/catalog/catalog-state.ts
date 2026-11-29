@@ -9,9 +9,8 @@ import {
 
 /**
  * Catalogue du jeu (D-85) : items, recettes alternatives, sources plafonnables et recherches du MAM, lus une fois au
- * démarrage. Partagé
- * par la barre du haut et par les écrans ; il ne dépend d'aucun écran, pour que la barre n'emporte pas l'état d'un
- * écran chargé en lazy dans le bundle initial (D-31).
+ * démarrage. Partagé par la barre du haut et par les écrans ; il ne dépend d'aucun écran, pour que la barre n'emporte
+ * pas l'état d'un écran chargé en lazy dans le bundle initial (D-31).
  */
 @Service()
 export class CatalogState {

@@ -300,18 +300,50 @@ describe('AlternateRecipes', () => {
       expect(await chip.getText()).toBe('Barre électromagnétique alternative');
     });
 
-    it('garde sous le pointeur une alternative accordée qu’on décoche à la main, jusqu’au prochain repli', async () => {
+    it('range dans le groupe une alternative accordée qu’on décoche à la main, sans perdre le focus', async () => {
       host.model.set({ alternatesEnabled: true, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
       host.granted.set([COMPUTER_REF]);
       await fixture.whenStable();
 
       const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
       await chip.deselect();
+      await fixture.whenStable();
 
       expect(host.model().alternateIds).toEqual([]);
-      const [still] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
-      expect(await still.getText()).toBe('Ordinateur en caterium');
-      expect(await still.isSelected()).toBe(false);
+      expect(await chipTexts()).toEqual([]);
+      const [granted] = (await grantedChips()) as MatChipHarness[];
+      expect(await granted.getText()).toBe('Ordinateur en caterium');
+      expect(document.activeElement).not.toBe(document.body);
+      expect(element.contains(document.activeElement)).toBe(true);
+    });
+
+    it('range dans le groupe une alternative cochée puis décochée avant d’être accordée', async () => {
+      host.model.set({ alternatesEnabled: true, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
+      await fixture.whenStable();
+      host.model.set({ alternatesEnabled: true, alternateIds: [] });
+      await fixture.whenStable();
+
+      host.granted.set([COMPUTER_REF]);
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual([]);
+      expect(await grantedChips()).toHaveLength(1);
+    });
+
+    it('switch coupé, montre dans le groupe une alternative accordée cochée à la main, sans la décocher', async () => {
+      host.model.set({ alternatesEnabled: false, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
+      host.granted.set([COMPUTER_REF]);
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual([]);
+      expect(await grantedChips()).toHaveLength(1);
+      expect(host.model().alternateIds).toEqual(['Recipe_Alternate_Computer_1_C']);
+
+      host.model.update(model => ({ ...model, alternatesEnabled: true }));
+      await fixture.whenStable();
+
+      const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
+      expect(await chip.isSelected()).toBe(true);
       expect(await grantedChips()).toEqual([]);
     });
   });

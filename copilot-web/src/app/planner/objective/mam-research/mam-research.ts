@@ -24,12 +24,17 @@ export class MamResearch {
 
   protected readonly checked = computed(() => new Set(this.selected()().value()));
 
-  /** Noms des recettes de chaque recherche, pour le texte sous sa case. */
+  /**
+   * Noms des recettes de chaque recherche, pour le texte sous sa case ; absent quand il répéterait le nom de la
+   * recherche (« Poudre noire » débloque « Poudre noire »), qui serait lu et affiché deux fois.
+   */
   protected readonly recipeNames = computed(
     () =>
       new Map(
         this.trees().flatMap(tree =>
-          tree.researches.map(research => [research.id, research.recipes.map(recipe => recipe.name).join(', ')]),
+          tree.researches
+            .map(research => [research.id, research.recipes.map(recipe => recipe.name).join(', ')] as const)
+            .filter(([id, names]) => names !== tree.researches.find(research => research.id === id)?.name),
         ),
       ),
   );

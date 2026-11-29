@@ -23,6 +23,7 @@
   multiple
   aria-label="Recettes alternatives proposées"
   [formField]="selected()"
+  (change)="keepFocus()"
 >
   @for (recipe of visible(); track recipe.id) {
     <mat-chip-option [value]="recipe.id">{{ recipe.name }}</mat-chip-option>
@@ -45,6 +46,7 @@
   <mat-label>Ajouter une alternative</mat-label>
   <input
     matInput
+    #addInput
     class="add-input"
     [value]="query()"
     [disabled]="!enabled()().value()"

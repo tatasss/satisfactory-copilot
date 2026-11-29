@@ -6,18 +6,25 @@
   @for (tree of trees(); track tree.id) {
     @let treeId = 'mam-tree-' + tree.id;
     <div class="mam-tree" role="group" [attr.aria-labelledby]="treeId">
-      <h3 class="mam-tree-name" [id]="treeId">{{ tree.name }}</h3>
+      <p class="mam-tree-name" [id]="treeId">{{ tree.name }}</p>
       @for (research of tree.researches; track research.id) {
+        @let recipes = recipeNames().get(research.id);
         @let recipesId = 'mam-recipes-' + research.id;
         <div class="mam-research-row">
-          <mat-checkbox
-            class="mam-box"
-            [checked]="checked().has(research.id)"
-            [aria-describedby]="recipesId"
-            (change)="toggle(research.id, $event.checked)"
-            >{{ research.name }}</mat-checkbox
-          >
-          <p class="mam-recipes" [id]="recipesId">{{ recipeNames().get(research.id) }}</p>
+          @if (recipes) {
+            <mat-checkbox
+              class="mam-box"
+              [checked]="checked().has(research.id)"
+              [aria-describedby]="recipesId"
+              (change)="toggle(research.id, $event.checked)"
+              >{{ research.name }}</mat-checkbox
+            >
+            <p class="mam-recipes" [id]="recipesId">{{ recipes }}</p>
+          } @else {
+            <mat-checkbox class="mam-box" [checked]="checked().has(research.id)" (change)="toggle(research.id, $event.checked)">{{
+              research.name
+            }}</mat-checkbox>
+          }
         </div>
       }
     </div>

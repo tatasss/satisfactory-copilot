@@ -1,4 +1,15 @@
-import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
@@ -73,8 +84,9 @@ export class AlternateRecipes {
 
   /**
    * Le groupe « Acquises » : les alternatives accordées qui ne sont pas dans la liste. Une alternative cochée à la main
-   * y reste (hors de la liste, la chip-listbox la retirerait de la sélection au prochain clic), et une décochée y reste
-   * jusqu'au prochain repli, sous le pointeur et avec le focus, comme toute chip décochée (D-69).
+   * reste dans la liste tant que le switch est actif (hors de la liste, la chip-listbox la retirerait de la sélection au
+   * prochain clic) ; switch coupé, la liste est inactive et ne touche pas à la sélection, et la chip passe dans le
+   * groupe, puisque le plan l'utilise quand même (D-100).
    */
   protected readonly grantedShown = computed(() => {
     const inList = new Set(this.proposed().map(recipe => recipe.id));
@@ -87,9 +99,9 @@ export class AlternateRecipes {
     const relevant = this.relevantItemIds();
     const selected = new Set(this.selected()().value());
     const granted = this.grantedIds();
-    const kept = this.kept();
+    const enabled = this.enabled()().value();
     return this.alternates().filter(recipe => {
-      if (granted.has(recipe.id) && !selected.has(recipe.id) && !kept.has(recipe.id)) {
+      if (granted.has(recipe.id) && !(enabled && selected.has(recipe.id))) {
         return false;
       }
       const mainProduct = recipe.outputs[0]?.item.id;
@@ -130,6 +142,32 @@ export class AlternateRecipes {
       this.kept.set(new Set(this.selected()().value()));
     }
     this.expanded.update(expanded => !expanded);
+  }
+
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly listbox = viewChild(MatChipListbox);
+  private readonly addInput = viewChild<ElementRef<HTMLInputElement>>('addInput');
+
+  /**
+   * Une alternative accordée qu'on décoche quitte la liste pour le groupe « Acquises » : sa chip disparaît avec le
+   * focus. Il revient alors à la liste, ou au champ d'ajout si elle est vide.
+   */
+  protected keepFocus(): void {
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (active && active !== document.body && this.host.nativeElement.contains(active)) {
+          return;
+        }
+        if (this.visible().length > 0) {
+          this.listbox()?.focus();
+        } else {
+          this.addInput()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected readonly addable = computed(() => {

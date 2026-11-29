@@ -145,7 +145,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | D-97 | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
 | D-98 | Recherches du MAM livrées en deux PR : back, puis front. |
 | D-99 | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
-| D-100 | Front : alternatives accordées par une recherche cochée, chips cochées et inactives. |
+| D-100 | Front : alternatives accordées par une recherche cochée, dans un groupe de chips à part, surlignées. |
 | D-101 | Front : une case par recherche du MAM, avec les recettes qu'elle débloque. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).

@@ -439,8 +439,9 @@ describe('ObjectivePanel', () => {
       expect(await (await box('Tissu')).isChecked()).toBe(false);
     });
 
-    it('montre cochée et inactive l’alternative qu’une recherche cochée accorde, sans l’envoyer', async () => {
+    it('montre à part l’alternative qu’une recherche cochée accorde, sans l’envoyer parmi les alternatives', async () => {
       await fill('plast', 'Plastique', '10');
+      await (await loader.getHarness(MatSlideToggleHarness)).toggle();
       await (await research()).expand();
       await (await box('Turbocarburant')).check();
 
@@ -451,7 +452,8 @@ describe('ObjectivePanel', () => {
 
       await clickCalculate();
       const [request] = plans();
-      expect(request.request.body.alternateRecipeIds).toBeUndefined();
+      // Switch activé : les alternatives partent, et l'alternative accordée n'y est pas.
+      expect(request.request.body.alternateRecipeIds).toEqual([]);
       expect(request.request.body.mamResearchIds).toEqual(['Research_Sulfur_TurboFuel_C']);
       request.flush(COMPUTER_PLAN);
     });
@@ -459,7 +461,7 @@ describe('ObjectivePanel', () => {
 });
 
 describe('ObjectivePanel sans recherches du MAM', () => {
-  it('n’affiche pas la section tant qu’aucune recherche n’est reçue', async () => {
+  it('n’affiche pas la section quand la liste reçue est vide', async () => {
     TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ObjectivePanel);

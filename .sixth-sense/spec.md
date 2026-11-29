@@ -27,9 +27,9 @@ Dans le panneau Objectif, le joueur coche les recherches du MAM qu'il a faites. 
 3. **Formulaire** : le modèle du panneau reçoit `mamResearchIds: string[]` (vide au départ). « Calculer » envoie `mamResearchIds` seulement s'il n'est pas vide. « Réinitialiser » le vide et replie la section. Changer de mode recalcule avec les cases actuelles (D-81).
 4. **Alternatives accordées (D-100)** : les recettes `alternate: true` des recherches cochées forment l'ensemble des alternatives accordées. `AlternateRecipes` le reçoit en entrée.
    - Leur chip est proposée même si son produit n'est pas dans l'objectif ou le dernier plan.
-   - Elle reste visible au repli (D-69), comme une chip cochée.
+   - Elle reste visible au repli (D-69) : le groupe est hors de la liste repliable.
    - Elle s'affiche dans un groupe de chips à part (`mat-chip-set`), surlignée et non cliquable, que le switch soit actif ou non, sous la légende visible « Acquises par une recherche du MAM cochée », reliée par `aria-labelledby`. Écart à la première version de cette spec : une infobulle ne s'affiche pas sur une chip inactive, et une chip cochée sans être dans la valeur de la chip-listbox y entrerait au prochain clic.
-   - Elle n'entre pas dans `alternateIds` : décocher la recherche la rend à son état d'avant. Si l'utilisateur l'avait cochée lui-même, elle reste cochée dans la liste, reste dans `alternateIds` et part comme aujourd'hui.
+   - Elle n'entre pas dans `alternateIds` : décocher la recherche la rend à son état d'avant. Si l'utilisateur l'avait cochée lui-même, elle reste cochée dans la liste tant que le switch est actif, reste dans `alternateIds` et part comme aujourd'hui ; switch coupé, elle passe dans le groupe sans quitter `alternateIds`. La décocher à la main l'envoie dans le groupe, et le focus revient à la liste (revues Dylan Dog et Opus).
    - Le champ « Ajouter une alternative » ne propose pas une alternative déjà accordée.
 5. **Erreurs (D-36)** : un id refusé par le serveur répond 400 `unknown-reference` : le bandeau existant l'affiche. Une liste venue du serveur ne peut pas produire ce cas en usage normal.
 
@@ -37,8 +37,8 @@ Dans le panneau Objectif, le joueur coche les recherches du MAM qu'il a faites. 
 
 - `shared/catalog/catalog-state.ts` (+ spec) : `mamResearch`.
 - `planner/objective/mam-research/` : `mam-research.ts`, `.html`, `.scss`, `.spec.ts`.
-- `planner/objective/objective-panel/` : modèle, envoi, réinitialisation, `grantedAlternateIds`, template (+ spec).
-- `planner/objective/alternate-recipes/` : entrée `grantedIds`, chips cochées et inactives, champ d'ajout (+ spec).
+- `planner/objective/objective-panel/` : modèle, envoi, réinitialisation, `grantedAlternates`, template (+ spec).
+- `planner/objective/alternate-recipes/` : entrée `granted` (les `RecipeRefDto` accordées), groupe « Acquises » à part, champ d'ajout (+ spec).
 - `testing/samples.ts` : un échantillon de `MamTreeDto[]`.
 - Doc : `copilot-web/CLAUDE.md` (section MAM), `docs/points-ouverts.md` (le point du MAM passe dans `docs/historique.md`), README si l'écran y est décrit.
 
@@ -56,7 +56,7 @@ Dans le panneau Objectif, le joueur coche les recherches du MAM qu'il a faites. 
   - changer de mode garde les cases ;
   - la section est absente tant que la liste n'est pas chargée.
 - `AlternateRecipes` :
-  - une alternative accordée est proposée, cochée, inactive, décrite et gardée au repli ;
+  - une alternative accordée s'affiche dans le groupe « Acquises », surlignée, nommée par la légende, même switch coupé ;
   - elle n'entre pas dans `alternateIds` ;
   - elle revient à son état d'avant quand la recherche est décochée, y compris quand l'utilisateur l'avait cochée lui-même ;
   - elle n'est plus proposée dans le champ d'ajout.
@@ -64,7 +64,7 @@ Dans le panneau Objectif, le joueur coche les recherches du MAM qu'il a faites. 
 ## Vérification et revues
 
 - `npm run lint`, `npm test -- --watch=false`, `npm run build`. Le back ne change pas : `./mvnw -q verify` n'est pas nécessaire.
-- Vérification dans le navigateur, sur le back lancé avec les vraies données. Je coche « Turbocarburant », « Charbon compacté » et « Carburant de fusée », je vérifie que le carburant de fusée se planifie, et que les chips du turbocarburant conditionné paraissent cochées et inactives. Je joins une capture.
+- Vérification dans le navigateur, sur le back lancé avec les vraies données. Je coche « Turbocarburant », « Charbon compacté » et « Carburant de fusée », je vérifie que le carburant de fusée se planifie, et que le turbocarburant conditionné et non conditionné s'affichent dans le groupe « Acquises ». Je joins une capture.
 - Revue Dylan Dog puis revue Opus, une fois chacune, à la fin.
 
 ## Points à confirmer

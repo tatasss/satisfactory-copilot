@@ -62,6 +62,14 @@ describe('MamResearch', () => {
     expect(described).toContain('Plastique recyclé, Turbocarburant');
   });
 
+  it('ne décrit pas une recherche dont la seule recette porte son nom', () => {
+    const boxes = [...element.querySelectorAll('.mam-box')];
+    const powder = boxes.find(box => text(box) === 'Poudre noire');
+
+    expect(powder?.querySelector('input')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(element.querySelector('[id="mam-recipes-Research_Sulfur_1_C"]')).toBeNull();
+  });
+
   it('coche et décoche une recherche dans le champ', async () => {
     await (await panel()).expand();
     await (await box('Tissu')).check();
