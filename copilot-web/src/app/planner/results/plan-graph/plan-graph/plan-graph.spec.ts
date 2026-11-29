@@ -285,6 +285,17 @@ describe('PlanGraph au redimensionnement de la zone (D-88)', () => {
     expect(fit).toHaveBeenCalledOnce();
   });
 
+  it('ne réajuste pas une zone de taille nulle, et réajuste quand elle retrouve une taille', () => {
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    ManualResizeObserver.resize(zone(), 0, 480);
+    vi.advanceTimersByTime(1000);
+    expect(fit).not.toHaveBeenCalled();
+
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    vi.advanceTimersByTime(1000);
+    expect(fit).toHaveBeenCalledOnce();
+  });
+
   it('ne réajuste pas quand la taille signalée ne change pas', () => {
     ManualResizeObserver.resize(zone(), 1000, 480);
     ManualResizeObserver.resize(zone(), 1000, 480);

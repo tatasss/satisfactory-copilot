@@ -105,9 +105,10 @@ const SURPLUS_PREFIX = 'surplus:';
 const pointsFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
 /**
- * Échelle que donne l'ajustement à l'écran de Foblex (`FitToFlow.fitToParent`) : la boîte des nœuds, plus la marge
+ * Échelle que donne l'ajustement à l'écran de Foblex (`FitToFlow.fitToParent`) : la boîte du graphe, plus la marge
  * une fois, doit tenir dans la zone, sans dépasser `maxScale`. Calculée ici plutôt que relue sur Foblex, qui
- * n'applique la nouvelle échelle qu'après coup.
+ * n'applique la nouvelle échelle qu'après coup. Foblex mesure ses nœuds, libellés compris (D-87), mais pas les points
+ * de passage, que `graph` compte aussi : ils restent en pratique dans la boîte des nœuds et des libellés.
  */
 export function fitScale(
   graph: { readonly width: number; readonly height: number },

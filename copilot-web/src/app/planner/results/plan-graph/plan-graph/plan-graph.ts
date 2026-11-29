@@ -114,6 +114,11 @@ export class PlanGraph {
         const size = { width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height) };
         const changed = last !== undefined && (size.width !== last.width || size.height !== last.height);
         last = size;
+        // Une zone de taille nulle mettrait l'échelle de Foblex à 0, d'où aucun ajustement ne revient (revue Dylan Dog).
+        if (size.width === 0 || size.height === 0) {
+          clearTimeout(pending);
+          return;
+        }
         if (changed) {
           clearTimeout(pending);
           pending = setTimeout(() => this.fit(), RESIZE_DEBOUNCE_MS);
