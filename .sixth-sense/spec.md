@@ -1,56 +1,52 @@
-# Spec — Formulaire du client : trois points ouverts (feat/web-form-open-points)
+# Spec — Robustesse du serveur MCP (feat/mcp-robustness)
 
 - Statut : **validée le 2026-11-29** (choix A à D acceptés)
-- Une PR : `feat/web-form-open-points`, depuis `master` @ `e681f74` (merge de la PR #36).
-- Spec précédente : `.sixth-sense/specs/split-docs.md`
-- Module : `copilot-web` seulement. Fonctionnalité (logique de formulaire sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
+- Une PR : `feat/mcp-robustness`, depuis `master` @ `c51e64a` (merge de la PR #37 ; la PR #38 est encore ouverte, seuls des fichiers de docs sont communs).
+- Spec précédente : `.sixth-sense/specs/web-form-open-points.md` (celle de la PR #38 sera archivée à la fusion).
+- Modules : `copilot-mcp` et `copilot-application` (recherche). Fonctionnalité (logique sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Fermer trois limites notées dans `docs/points-ouverts/web.md` (« Vue Graphe, suite », revues de D-103 et D-106) :
+Fermer trois limites de `docs/points-ouverts/rest-mcp.md` (« Serveur MCP », revue Dylan Dog du 2026-11-28) :
 
-1. **Mode choisi pendant le chargement du catalogue écrasé** (D-103) : la bascule Débit fixe / Maximiser avant le premier calcul ne rend pas le formulaire `dirty` ; la restauration de « Réessayer » remet alors le mode sauvegardé et recalcule, contre le choix de l'utilisateur.
-2. **Erreur du serveur effacée sans envoi** (D-106) : `submitForm()` lève les erreurs de champ du serveur avant de savoir si la requête partira ; si une autre erreur, côté client, bloque l'envoi, l'erreur du serveur disparaît jusqu'au prochain envoi.
-3. **Instantané refusé en silence** (D-103) : une sauvegarde illisible (le plus souvent un client périmé après un déploiement, cas même où « Réessayer » sert) est effacée et le formulaire reste vide, sans message.
+1. **Exception inattendue au démarrage** : `McpMain` ne traduit que `CatalogUnavailableException`. Une `UncheckedIOException` du chargeur ou de `MapMaxima.load()` sort en trace anglaise sur stderr (code 1, stdout vide).
+2. **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException`. Une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.
+3. **Recherche** : les lettres sans décomposition Unicode (ß, ł, ø, œ) ne sont pas repliées ; la longueur minimale compte des unités UTF-16 (un emoji passe pour 2 caractères) ; une recherche faite seulement de séparateurs (« -- ») répond une liste vide.
 
 ## Comportement
 
-### 1. Changer de mode compte comme une saisie
+### 1. Toute erreur de démarrage a son message français
 
-1. `ObjectivePanel.changeMode()` note que l'utilisateur a choisi un mode (booléen privé `modeChosen`). `restore()` ne restaure rien si le formulaire est `dirty` **ou** si un mode a été choisi : la saisie de l'utilisateur l'emporte, comme pour les champs (D-103).
-2. Réinitialiser remet `modeChosen` à faux, comme il remet le formulaire à l'état neuf.
+1. `McpMain.run` attrape, après `CatalogUnavailableException`, toute autre `RuntimeException` levée en construisant les outils. Sur stderr : « Satisfactory Copilot (MCP) ne peut pas démarrer : erreur inattendue en chargeant les données du jeu (<message>). », puis « Correction : vérifier que le dossier de SATISFACTORY_DOCS_DIR est lisible et que ses fichiers sont ceux du jeu ; la trace suit pour un rapport de bogue. », puis la trace. Code 1, stdout vide, protocole jamais ouvert.
+2. Pour le tester, `run` reçoit la fabrique des outils (`Function<Map<String, String>, CopilotTools>`) ; `main` passe `McpMain::tools`.
 
-### 2. L'erreur du serveur reste tant que rien n'est envoyé
+### 2. Les erreurs graves d'un outil répondent « Erreur interne du serveur. »
 
-1. `submitForm()` lève toujours les erreurs du serveur avant de valider (sinon la même valeur ne pourrait pas être renvoyée, D-106), puis appelle `submit()` : si le formulaire reste invalide sans elles, `onInvalid` les remet (`PlannerState.restoreFieldErrors()`, qui revient à « aucune levée ») et déplie « Mes ressources » si un plafond est en erreur.
-2. Résultat : une soumission bloquée montre à la fois l'erreur du client et l'erreur du serveur ; une soumission qui part les lève comme aujourd'hui. Vaut pour Calculer, la bascule de mode, « Passer en débit fixe » et la restauration.
+1. `guarded` attrape aussi `StackOverflowError` et `OutOfMemoryError` : trace sur stderr, réponse « Erreur interne du serveur. » (`isError`), le serveur reste en vie. Les autres `Error` (liaison, assertion) sortent comme aujourd'hui : elles signalent un jar cassé.
+2. `guarded` devient visible du paquet pour être testé directement.
 
-### 3. Un instantané illisible est signalé
+### 3. Recherche
 
-1. `takePendingPlan()` distingue « rien à reprendre » (pas de clé, stockage inaccessible ou clé impossible à effacer : silencieux, comme aujourd'hui, pour ne pas répéter le message à chaque démarrage) et « instantané illisible » (JSON invalide, mode inconnu) : il renvoie alors `'invalid'`.
-2. `restore()` renvoie `'restored'`, `'kept'` (saisie de l'utilisateur, point 1 : silencieux) ou `'invalid'` (forme refusée par `readObjective`).
-3. Sur `'invalid'`, la page affiche un bandeau d'avertissement (`ProblemBanner`, `tone="warning"`, `role="alert"`) en tête des résultats : « Ton formulaire n'a pas pu être repris après le rechargement : saisis-le à nouveau. » Il disparaît au prochain calcul ou à Réinitialiser (signal `PlannerState.restoreFailed`, remis à faux par `calculate()` et `reset()`).
-4. L'état vide (« Choisis un item… ») reste affiché sous le bandeau.
+1. `normalize` replie, après la décomposition NFD, les lettres sans décomposition : ß → ss, ẞ → ss, æ → ae, œ → oe, ø → o, ł → l, đ → d, ð → d, þ → th, ı → i (et leurs majuscules, par la mise en minuscules faite avant). « grosse » trouve « Große », « oeuf » trouve « Œuf ».
+2. La longueur minimale compte les **lettres et chiffres** (points de code `Character.isLetterOrDigit`) de la recherche normalisée, et non plus les unités UTF-16. « -- », « 😀 » ou « a- » sont refusés : « query : doit contenir au moins 2 lettres ou chiffres, reçu « -- » ». Le schéma d'entrée de l'outil dit « at least 2 letters or digits ».
 
 ## Fichiers
 
-- `planner/objective/objective-panel/objective-panel.ts` (+ `.spec.ts`) : `modeChosen`, `restore()` à trois issues, remise des erreurs du serveur.
-- `planner/planner-state.ts` : `restoreFieldErrors()`, `restoreFailed` (testés par le panneau et la page).
-- `planner/planner-page/pending-plan.ts` : `'invalid'` (testé par la page, comme jusqu'ici).
-- `planner/planner-page/planner-page.ts`, `.html` (+ `.spec.ts`) : bandeau.
-- Docs : `docs/decisions/D-108.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/web.md` vers `docs/historique.md`, `docs/web/vue-du-plan.md` si la restauration y est décrite.
+- `copilot-mcp/.../McpMain.java` (+ `McpStdioEndToEndTest` ou un nouveau `McpMainTest`) : point 1.
+- `copilot-mcp/.../CopilotTools.java` (+ `CopilotToolsTest`) : point 2 ; message mis à jour.
+- `copilot-mcp/.../ToolDefinitions.java` : description de `query`.
+- `copilot-application/.../CatalogQueries.java` (+ `CatalogQueriesTest`) : point 3.
+- Docs : `docs/decisions/D-111.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/rest-mcp.md` vers `docs/historique.md`, `copilot-mcp/CLAUDE.md` (erreurs de démarrage et des outils).
 
 ## Tests (TDD)
 
-1. Panneau : un changement de mode avant la restauration la fait refuser (`'kept'`), le mode choisi reste et rien n'est calculé ; après Réinitialiser, la restauration repasse.
-2. Panneau : une erreur du serveur sur le débit, puis une soumission avec l'item vidé : les deux erreurs s'affichent et aucune requête ne part ; corriger l'item et resoumettre la même valeur de débit envoie la requête (D-106 gardé).
-3. `takePendingPlan` : JSON invalide et mode inconnu → `'invalid'` ; pas de clé, `getItem` ou `removeItem` qui lèvent → `undefined`.
-4. Panneau : instantané mal formé → `'invalid'`, formulaire inchangé.
-5. Page : instantané illisible → bandeau d'avertissement ; il disparaît au calcul suivant et à Réinitialiser ; instantané refusé parce que l'utilisateur a saisi → pas de bandeau.
+1. `McpMainTest` : une fabrique qui lève `UncheckedIOException("disque illisible")` → code 1, stderr contient le message français et la correction, stdout vide.
+2. `CopilotToolsTest` : `guarded` avec une `StackOverflowError`, puis une `OutOfMemoryError` → `isError`, « Erreur interne du serveur. ».
+3. `CatalogQueriesTest` : `normalize` replie « Große Œuf Ølstrøm Łódź » en « grosse oeuf olstrom lodz » ; « -- », « 😀 » et « a- » refusés avec le nouveau message ; « é1 » accepté.
 
 ## Choix à valider
 
-- **A.** Point 1 : changer de mode **annule toute la restauration** (règle de `dirty`). Écarté : restaurer les champs en gardant le mode choisi (deux règles différentes pour une même « saisie de l'utilisateur »).
-- **B.** Point 2 : lever puis **remettre** les erreurs du serveur si l'envoi est bloqué. Écarté : valider sans les erreurs du serveur (Signal Forms ne sépare pas les validateurs ; il faudrait un second arbre de validation).
-- **C.** Point 3 : **bandeau d'avertissement visible**, jusqu'au calcul suivant ou Réinitialiser. Écartés : annonce seule dans la région `role="status"` (invisible pour un voyant) ; bandeau avec bouton Fermer (un contrôle de plus pour un cas rare).
-- **D.** Point 3 : stockage inaccessible ou clé impossible à effacer restent **silencieux** (pas d'instantané lisible, ou message répété à chaque démarrage).
+- **A.** Point 1 : un message générique « erreur inattendue » plus la trace, plutôt qu'un message par type d'exception (les causes réelles sont inconnues ; `UncheckedIOException` n'a jamais été observée).
+- **B.** Point 2 : attraper `StackOverflowError` et `OutOfMemoryError` seulement, pas `Throwable`. Après un débordement de pile ou un manque de mémoire, la pile est déroulée et le serveur peut répondre ; les autres `Error` restent fatales.
+- **C.** Point 3 : table explicite de lettres repliées (latin courant), pas de bibliothèque de translittération (ICU, dépendance lourde pour 195 items).
+- **D.** Point 3 : le minimum compte les lettres et chiffres ; ce refus remplace la liste vide de « -- ».

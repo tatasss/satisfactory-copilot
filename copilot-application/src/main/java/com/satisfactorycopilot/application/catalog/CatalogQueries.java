@@ -31,6 +31,12 @@ public final class CatalogQueries {
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final Pattern WORD_SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
+    /**
+     * Lettres latines sans décomposition Unicode (D-111), que NFD ne ramène pas à une lettre de base : repliées une à
+     * une, après la mise en minuscules (ẞ devient ß, Œ devient œ…).
+     */
+    private static final Map<String, String> FOLDED_LETTERS = Map.of(
+            "ß", "ss", "æ", "ae", "œ", "oe", "ø", "o", "ł", "l", "đ", "d", "ð", "d", "þ", "th", "ı", "i");
 
     private final CatalogSource source;
     private final Map<ItemId, String> englishNames;
@@ -139,9 +145,11 @@ public final class CatalogQueries {
             throw new InvalidCatalogQueryException("query", "est obligatoire");
         }
         String needle = normalize(query);
-        if (needle.length() < MIN_QUERY_LENGTH) {
-            throw new InvalidCatalogQueryException("query",
-                    "doit contenir au moins " + MIN_QUERY_LENGTH + " caractères, reçu « " + query.strip() + " »");
+        // Des points de code, pas des unités UTF-16, et seulement des lettres ou chiffres : « -- » ou un emoji ne
+        // désignent rien (D-111).
+        if (needle.codePoints().filter(Character::isLetterOrDigit).count() < MIN_QUERY_LENGTH) {
+            throw new InvalidCatalogQueryException("query", "doit contenir au moins " + MIN_QUERY_LENGTH
+                    + " lettres ou chiffres, reçu « " + query.strip() + " »");
         }
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new InvalidCatalogQueryException("limit",
@@ -188,10 +196,19 @@ public final class CatalogQueries {
         return Objects.requireNonNullElse(englishNames.get(item.id()), item.name());
     }
 
-    /** Sans accents (NFD puis marques retirées), en minuscules, espaces de bord retirés. */
+    /**
+     * Sans accents (NFD puis marques retirées), en minuscules, lettres sans décomposition repliées (« ß » en « ss »,
+     * « œ » en « oe », D-111), espaces de bord retirés.
+     */
     static String normalize(String text) {
         String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
-        return DIACRITICS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT).strip();
+        String lower = DIACRITICS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
+        StringBuilder folded = new StringBuilder(lower.length());
+        lower.codePoints().forEach(codePoint -> {
+            String letter = Character.toString(codePoint);
+            folded.append(FOLDED_LETTERS.getOrDefault(letter, letter));
+        });
+        return folded.toString().strip();
     }
 
     private Comparator<Item> byName() {

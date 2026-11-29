@@ -59,7 +59,27 @@ class CopilotToolsTest {
         ToolOutcome outcome = tools.searchItems(Map.of("query", "c"));
 
         assertThat(outcome.error()).isTrue();
-        assertThat(outcome.text()).isEqualTo("Requête invalide :\n- query : doit contenir au moins 2 caractères, reçu « c »");
+        assertThat(outcome.text()).isEqualTo("Requête invalide :\n- query : doit contenir au moins 2 lettres ou chiffres, reçu « c »");
+    }
+
+    @Test
+    void a_stack_overflow_in_a_tool_answers_an_internal_error_and_keeps_the_server_alive() {
+        ToolOutcome outcome = CopilotTools.guarded(() -> {
+            throw new StackOverflowError();
+        });
+
+        assertThat(outcome.error()).isTrue();
+        assertThat(outcome.text()).isEqualTo("Erreur interne du serveur.");
+    }
+
+    @Test
+    void an_out_of_memory_error_in_a_tool_answers_an_internal_error() {
+        ToolOutcome outcome = CopilotTools.guarded(() -> {
+            throw new OutOfMemoryError("Java heap space");
+        });
+
+        assertThat(outcome.error()).isTrue();
+        assertThat(outcome.text()).isEqualTo("Erreur interne du serveur.");
     }
 
     @Test

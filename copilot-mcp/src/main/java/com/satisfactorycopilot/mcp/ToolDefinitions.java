@@ -108,7 +108,7 @@ final class ToolDefinitions {
 
     private static final String SEARCH_INPUT = """
             {"type": "object", "properties": {
-              "query": {"type": "string", "minLength": 2, "description": "Name or id, at least 2 characters"},
+              "query": {"type": "string", "minLength": 2, "description": "Name or id, at least 2 letters or digits"},
               "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}},
              "required": ["query"], "additionalProperties": false}""";
 

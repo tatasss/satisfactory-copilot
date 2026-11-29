@@ -71,16 +71,44 @@ class CatalogQueriesTest {
     }
 
     @Test
-    void a_query_needs_two_characters_and_a_limit_between_1_and_50() {
+    void a_query_needs_two_letters_or_digits_and_a_limit_between_1_and_50() {
         assertThatThrownBy(() -> queries.searchItems(" é ", 20))
                 .isInstanceOf(InvalidCatalogQueryException.class)
-                .hasMessage("query : doit contenir au moins 2 caractères, reçu « é »");
+                .hasMessage("query : doit contenir au moins 2 lettres ou chiffres, reçu « é »");
         assertThatThrownBy(() -> queries.searchItems(null, 20))
                 .isInstanceOf(InvalidCatalogQueryException.class)
                 .hasMessage("query : est obligatoire");
         assertThatThrownBy(() -> queries.searchItems("petrole", 51))
                 .isInstanceOf(InvalidCatalogQueryException.class)
                 .hasMessage("limit : doit être un entier entre 1 et 50, reçu 51");
+    }
+
+    @Test
+    void normalize_folds_letters_without_unicode_decomposition() {
+        assertThat(CatalogQueries.normalize(" Große Œuf Ølstrøm Łódź ÆĐÞı ẞ ")).isEqualTo("grosse oeuf olstrom lodz aedthi ss");
+    }
+
+    @Test
+    void search_finds_an_item_typed_with_folded_letters() {
+        assertThat(names("pÉtrØle brut")).containsExactly("Pétrole brut");
+    }
+
+    @Test
+    void a_query_of_separators_or_symbols_only_is_refused() {
+        assertThatThrownBy(() -> queries.searchItems("--", 20))
+                .isInstanceOf(InvalidCatalogQueryException.class)
+                .hasMessage("query : doit contenir au moins 2 lettres ou chiffres, reçu « -- »");
+        assertThatThrownBy(() -> queries.searchItems("😀", 20))
+                .isInstanceOf(InvalidCatalogQueryException.class)
+                .hasMessage("query : doit contenir au moins 2 lettres ou chiffres, reçu « 😀 »");
+        assertThatThrownBy(() -> queries.searchItems("a-", 20))
+                .isInstanceOf(InvalidCatalogQueryException.class)
+                .hasMessage("query : doit contenir au moins 2 lettres ou chiffres, reçu « a- »");
+    }
+
+    @Test
+    void a_query_of_one_letter_and_one_digit_is_accepted() {
+        assertThat(queries.searchItems("é1", 20)).isEmpty();
     }
 
     @Test
