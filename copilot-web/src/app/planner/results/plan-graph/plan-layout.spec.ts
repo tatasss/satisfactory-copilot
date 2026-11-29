@@ -12,7 +12,9 @@ const nodeById = (nodes: readonly GraphNode[], id: string): GraphNode => {
   return node;
 };
 
-const overlaps = (a: GraphNode, b: GraphNode): boolean =>
+type Rect = Pick<GraphNode, 'x' | 'y' | 'width' | 'height'>;
+
+const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 describe('layoutPlan', () => {
@@ -206,12 +208,101 @@ describe('layoutPlan', () => {
     expect(graph).toMatchObject({ width: 0, height: 0 });
   });
 
-  it('mesure le graphe par la boîte englobante de ses nœuds', () => {
+  it('mesure le graphe par la boîte englobante de ses nœuds, de ses libellés et de ses points de passage', () => {
     const graph = layoutPlan(COMPUTER_PLAN, 'horizontal');
+    const boxes: Rect[] = [
+      ...graph.nodes,
+      ...graph.edges.map((edge) => edge.labelBox),
+      ...graph.edges.flatMap((edge) => edge.waypoints.map((point) => ({ ...point, width: 0, height: 0 }))),
+    ];
 
-    expect(graph.width).toBe(Math.max(...graph.nodes.map((node) => node.x + node.width)) - Math.min(...graph.nodes.map((node) => node.x)));
-    expect(Math.min(...graph.nodes.map((node) => node.x))).toBe(0);
-    expect(Math.min(...graph.nodes.map((node) => node.y))).toBe(0);
+    expect(Math.min(...boxes.map((box) => box.x))).toBe(0);
+    expect(Math.min(...boxes.map((box) => box.y))).toBe(0);
+    expect(graph.width).toBe(Math.max(...boxes.map((box) => box.x + box.width)));
+    expect(graph.height).toBe(Math.max(...boxes.map((box) => box.y + box.height)));
+  });
+
+  it('passe à chaque lien les points de passage de dagre, entre ses deux nœuds et dans le graphe (D-87)', () => {
+    for (const orientation of ['horizontal', 'vertical'] as const) {
+      const graph = layoutPlan(COMPUTER_PLAN, orientation);
+
+      for (const edge of graph.edges) {
+        expect(edge.waypoints.length, edge.id).toBeGreaterThan(0);
+        for (const point of edge.waypoints) {
+          expect(point.x, edge.id).toBeGreaterThanOrEqual(0);
+          expect(point.y, edge.id).toBeGreaterThanOrEqual(0);
+          expect(point.x, edge.id).toBeLessThanOrEqual(graph.width);
+          expect(point.y, edge.id).toBeLessThanOrEqual(graph.height);
+        }
+      }
+    }
+  });
+
+  it('fait passer les liens en avant entre la sortie du nœud de départ et l’entrée du nœud d’arrivée', () => {
+    const graph = layoutPlan(COMPUTER_PLAN, 'horizontal');
+    const fromOil = graph.edges.find((edge) => edge.from === 'source:Desc_LiquidOil_C');
+    const oil = nodeById(graph.nodes, 'source:Desc_LiquidOil_C');
+    const plastic = nodeById(graph.nodes, 'recipe:Recipe_Plastic_C');
+
+    for (const point of fromOil?.waypoints ?? []) {
+      expect(point.x).toBeGreaterThanOrEqual(oil.x + oil.width);
+      expect(point.x).toBeLessThanOrEqual(plastic.x);
+    }
+  });
+
+  it('pose le libellé de chaque lien sur un de ses points de passage : le lien passe sous son libellé (D-87)', () => {
+    for (const orientation of ['horizontal', 'vertical'] as const) {
+      for (const edge of layoutPlan(COMPUTER_PLAN, orientation).edges) {
+        const center = { x: edge.labelBox.x + edge.labelBox.width / 2, y: edge.labelBox.y + edge.labelBox.height / 2 };
+        const nearest = Math.min(...edge.waypoints.map((point) => Math.hypot(point.x - center.x, point.y - center.y)));
+        expect(nearest, edge.id).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it('ne superpose aucun libellé à un autre libellé ni à un nœud, et le graphe les contient tous (D-87)', () => {
+    for (const orientation of ['horizontal', 'vertical'] as const) {
+      const graph = layoutPlan(COMPUTER_PLAN, orientation);
+      const boxes = [...graph.nodes, ...graph.edges.map((edge) => ({ ...edge.labelBox, id: `libellé ${edge.id}` }))];
+
+      for (const [index, box] of boxes.entries()) {
+        for (const other of boxes.slice(index + 1)) {
+          expect(overlaps(box, other), `${box.id} / ${other.id}`).toBe(false);
+        }
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(graph.width);
+        expect(box.y + box.height).toBeLessThanOrEqual(graph.height);
+      }
+    }
+  });
+
+  it('réserve au libellé une place qui grandit avec son texte', () => {
+    const graph = layoutPlan(COMPUTER_PLAN, 'horizontal');
+    const [short, long] = [...graph.edges].sort((a, b) => a.label.length - b.label.length).filter((_, i, all) => i === 0 || i === all.length - 1);
+
+    expect(long.labelBox.width).toBeGreaterThan(short.labelBox.width);
+    expect(short.labelBox.height).toBe(long.labelBox.height);
+  });
+
+  it('fait contourner le lien de retour d’une boucle par des points de passage hors de la ligne droite', () => {
+    const plan: PlanResponse = {
+      ...COMPUTER_PLAN,
+      edges: [
+        ...COMPUTER_PLAN.edges,
+        { from: 'recipe:Recipe_Computer_C', to: 'recipe:Recipe_Plastic_C', item: PLASTIC.id, ratePerMinute: 1 },
+      ],
+    };
+    const graph = layoutPlan(plan, 'horizontal');
+    const back = graph.edges.find((edge) => edge.from === 'recipe:Recipe_Computer_C' && edge.to === 'recipe:Recipe_Plastic_C');
+    const computer = nodeById(graph.nodes, 'recipe:Recipe_Computer_C');
+    const plastic = nodeById(graph.nodes, 'recipe:Recipe_Plastic_C');
+
+    expect(back?.waypoints.length).toBeGreaterThan(0);
+    // Le lien repart vers la gauche : ses points de passage sont entre les deux nœuds, de droite à gauche.
+    const xs = back?.waypoints.map((point) => point.x) ?? [];
+    expect(Math.max(...xs)).toBeLessThanOrEqual(computer.x);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(plastic.x + plastic.width);
   });
 
   it("surligne une ressource brute demandée comme objectif", () => {

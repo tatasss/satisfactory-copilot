@@ -1,4 +1,17 @@
-import { Component, ElementRef, Injector, ViewEncapsulation, computed, input, model, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  ViewEncapsulation,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  model,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   EFMarkerType,
   FCanvasComponent,
@@ -25,6 +38,8 @@ const FIT_PADDING = 40;
 const FIT_MAX_SCALE = 1;
 /** Pas de déplacement au clavier, en pixels de l'écran. */
 const PAN_STEP = 40;
+/** Attente après le dernier changement de taille de la zone avant de réajuster : un seul recadrage par geste (D-88). */
+const RESIZE_DEBOUNCE_MS = 150;
 
 const never = () => false;
 
@@ -87,6 +102,30 @@ export class PlanGraph {
   private readonly zoom = viewChild(FZoomDirective);
   /** Injecteur de `f-flow`, qui fournit le `FMediator` de Foblex (absent de l'injecteur de ce composant). */
   private readonly flowInjector = viewChild(FFlowComponent, { read: Injector });
+
+  constructor() {
+    // Réajustement quand la zone change de taille (D-88) : fenêtre redimensionnée, passage en écran étroit, rotation.
+    // Le premier signal donne la taille initiale, déjà couverte par l'ajustement au rendu (D-47).
+    let last: { width: number; height: number } | undefined;
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    let observer: ResizeObserver | undefined;
+    afterNextRender(() => {
+      observer = new ResizeObserver(([entry]) => {
+        const size = { width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height) };
+        const changed = last !== undefined && (size.width !== last.width || size.height !== last.height);
+        last = size;
+        if (changed) {
+          clearTimeout(pending);
+          pending = setTimeout(() => this.fit(), RESIZE_DEBOUNCE_MS);
+        }
+      });
+      observer.observe(this.zone().nativeElement);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      observer?.disconnect();
+      clearTimeout(pending);
+    });
+  }
 
   /** Ajuste le plan à la zone et décide de la mini-carte d'après l'échelle obtenue (D-43). */
   fit(): void {

@@ -15,7 +15,8 @@
               [class.by-product]="edge.byProduct"
             >
               <f-connection-marker-arrow [type]="endMarker" />
-              <span fConnectionContent class="edge-label">{{ edge.label }}</span>
+              <!-- Tracé de dagre (D-87) : le lien passe par la place réservée à son libellé. -->
+              <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="false" />
             </f-connection>
           }
         </ng-container>
@@ -30,6 +31,23 @@
               [node]="node"
               [orientation]="orientation()"
             />
+          }
+          <!--
+            Libellés de liens rendus comme des nœuds sans connecteur, à la place exacte que dagre leur a réservée (D-87) :
+            Foblex repousserait un contenu de lien trop proche d'un bout de son tracé.
+          -->
+          @for (edge of graph.edges; track edge.id) {
+            <span
+              fNode
+              [fNodeId]="'label:' + edge.id"
+              [fNodePosition]="{ x: edge.labelBox.x, y: edge.labelBox.y }"
+              [fNodeDraggingDisabled]="true"
+              [fNodeSelectionDisabled]="true"
+              [fMinimapClass]="['edge-label-node']"
+              class="edge-label"
+              [fNodeSize]="{ width: edge.labelBox.width, height: edge.labelBox.height }"
+              >{{ edge.label }}</span
+            >
           }
         </ng-container>
       </f-canvas>

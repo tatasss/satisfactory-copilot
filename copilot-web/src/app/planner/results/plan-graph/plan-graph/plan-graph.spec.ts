@@ -93,6 +93,18 @@ describe('PlanGraph', () => {
     expect(element.querySelectorAll('f-connection.by-product')).toHaveLength(1);
   });
 
+  it('rend chaque libellé comme un nœud à la taille réservée par la mise en page, et chaque lien avec ses points de passage', () => {
+    const labels = [...element.querySelectorAll<HTMLElement>('.edge-label')];
+
+    expect(labels.map((label) => [label.classList.contains('f-node'), label.closest('f-connection')])).toEqual(
+      labels.map(() => [true, null]),
+    );
+    expect(labels.map((label) => [Number.parseFloat(label.style.width) > 0, label.style.height])).toEqual(
+      labels.map(() => [true, '20px']),
+    );
+    expect(element.querySelectorAll('f-connection f-connection-waypoints')).toHaveLength(5);
+  });
+
   it('annonce le graphe et renvoie au tableau pour le détail', () => {
     expect(zone().getAttribute('aria-label')).toBe('Graphe du plan, 3 étapes. Le détail est dans la vue Tableau.');
     expect(zone().tabIndex).toBe(0);
@@ -198,6 +210,101 @@ describe('PlanGraph', () => {
     graph.fit();
     fixture.detectChanges();
     expect(element.querySelector('f-minimap')).not.toBeNull();
+  });
+});
+
+/** Doublure de `ResizeObserver` qu'un test déclenche à la main, pour les éléments qu'elle observe. */
+class ManualResizeObserver implements ResizeObserver {
+  static readonly instances: ManualResizeObserver[] = [];
+  private readonly targets = new Set<Element>();
+  disconnected = false;
+
+  constructor(private readonly callback: ResizeObserverCallback) {
+    ManualResizeObserver.instances.push(this);
+  }
+
+  /** Signale à chaque observateur de `target` sa nouvelle taille. */
+  static resize(target: Element, width: number, height: number): void {
+    for (const observer of ManualResizeObserver.instances.filter((candidate) => candidate.targets.has(target))) {
+      const entry = { target, contentRect: { width, height } as DOMRectReadOnly } as ResizeObserverEntry;
+      observer.callback([entry], observer);
+    }
+  }
+
+  observe(target: Element): void {
+    this.targets.add(target);
+  }
+
+  unobserve(target: Element): void {
+    this.targets.delete(target);
+  }
+
+  disconnect(): void {
+    this.targets.clear();
+    this.disconnected = true;
+  }
+}
+
+describe('PlanGraph au redimensionnement de la zone (D-88)', () => {
+  let fixture: ComponentFixture<PlanGraphHost>;
+  let graph: PlanGraph;
+  let fit: ReturnType<typeof vi.spyOn>;
+  const zone = () => fixture.nativeElement.querySelector('.zone') as HTMLElement;
+
+  beforeEach(async () => {
+    ManualResizeObserver.instances.length = 0;
+    vi.stubGlobal('ResizeObserver', ManualResizeObserver);
+    fixture = TestBed.createComponent(PlanGraphHost);
+    await fixture.whenStable();
+    graph = fixture.debugElement.children[0].componentInstance as PlanGraph;
+    fit = vi.spyOn(graph, 'fit');
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('ne réajuste pas au premier signal, que le rendu du graphe couvre déjà', () => {
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    vi.advanceTimersByTime(1000);
+
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it('réajuste une seule fois, après un court délai, quand la zone change de taille', () => {
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    ManualResizeObserver.resize(zone(), 900, 480);
+    ManualResizeObserver.resize(zone(), 800, 480);
+    ManualResizeObserver.resize(zone(), 500, 360);
+
+    vi.advanceTimersByTime(100);
+    expect(fit).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(fit).toHaveBeenCalledOnce();
+  });
+
+  it('ne réajuste pas quand la taille signalée ne change pas', () => {
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    vi.advanceTimersByTime(1000);
+
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it('cesse d’observer la zone et annule le réajustement prévu quand le graphe disparaît', () => {
+    ManualResizeObserver.resize(zone(), 1000, 480);
+    ManualResizeObserver.resize(zone(), 600, 480);
+    const target = zone();
+
+    fixture.destroy();
+    vi.advanceTimersByTime(1000);
+
+    expect(fit).not.toHaveBeenCalled();
+    ManualResizeObserver.resize(target, 400, 480);
+    vi.advanceTimersByTime(1000);
+    expect(fit).not.toHaveBeenCalled();
   });
 });
 
