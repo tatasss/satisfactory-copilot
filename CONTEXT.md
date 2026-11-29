@@ -4,7 +4,7 @@ Langage du domaine, index des décisions et points ouverts. Chaque décision por
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-69 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87/D-88, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -129,6 +129,8 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-84 | Front : « Mes ressources » est extraite dans le composant `resource-limits`, qui reçoit le `FieldTree` des plafonds, les ressources et l'état replié (`model`). Les validations et l'ouverture sur erreur restent dans le formulaire unique du panneau Objectif. |
 | D-85 | Front : le catalogue (items, recettes alternatives, ressources plafonnables, comptes, chargement, échec, relecture) passe de `PlannerState` à `CatalogState` dans `shared/catalog/`. La barre du haut n'importe plus `planner/`, et l'état du planificateur ne part plus dans le bundle initial (D-31). `PlannerState` ne garde que le mode, la requête et le plan. |
 | D-86 | Front : `PlannerState.scale`, sans lecteur depuis D-80, est retiré ; `plan-problem` lit le λ du plan partiel dans le problème lui-même. |
+| D-87 | Graphe : chaque lien suit le tracé de dagre (`f-connection-waypoints` invisibles, lien `segment`), avec des coudes calculés au milieu de l'espace libre entre deux rangs, pour ne jamais longer une colonne de libellés ; son libellé est un nœud Foblex sans connecteur posé à la place que dagre lui réserve, masqué dans la mini-carte. La boîte du graphe englobe nœuds, libellés et points de passage. Le libellé dans le lien (`fConnectionContent`) est écarté : Foblex le repousse près d'un bout. Spec : [`docs/spec-web-graph-links.md`](docs/spec-web-graph-links.md). |
+| D-88 | Graphe : un `ResizeObserver` sur la zone réajuste le plan 150 ms après le dernier changement de taille, sauf au premier signal ; toujours, même après un zoom de l'utilisateur. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -140,8 +142,8 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
-  - **Libellés de liens qui se chevauchent** sur les plans denses et les boucles (eau des lingots d'aluminium) : Foblex trace ses propres chemins à angles droits entre les connecteurs, sans suivre les points de passage de dagre. Piste : passer à Foblex les points de passage déjà calculés par dagre (`<f-connection-waypoints [visibility]="false">`, suivi par les liens `segment`), ou ELK.
-  - **Pas de réajustement au redimensionnement de la fenêtre** (D-43, D-47) : après un passage en écran étroit, le bouton « Ajuster » recadre.
+  - **Largeur des libellés de liens estimée** (D-87) : 7 px par caractère de Roboto Mono ; une police plus large déborderait de la place réservée par dagre.
+  - **Réajustement sur une barre de défilement** (D-88, second avis Opus) : l'apparition d'une barre de défilement de la page (par exemple en dépliant « Mes ressources ») réduit la zone d'environ 17 px et réajuste le graphe, ce qui efface un zoom de l'utilisateur. Piste : ignorer les variations de quelques pixels.
   - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
   - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
   - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).

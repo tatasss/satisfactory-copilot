@@ -1,4 +1,4 @@
-import { Graph, layout } from '@dagrejs/dagre';
+import { type EdgeLabel, Graph, layout } from '@dagrejs/dagre';
 
 import type { ItemDto, PlanResponse } from '../../../api/generated';
 import { type ItemForm, formatNumber, formatRate } from '../../../shared/format/format';
@@ -6,13 +6,17 @@ import { type ItemForm, formatNumber, formatRate } from '../../../shared/format/
 /** Sens du graphe (D-42) : de gauche à droite, ou de haut en bas. */
 export type Orientation = 'horizontal' | 'vertical';
 
-/** Position (coin haut gauche) et taille d'un nœud, en pixels du graphe. */
-interface Box {
-  readonly id: string;
+/** Rectangle (coin haut gauche et taille), en pixels du graphe. */
+export interface Rect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/** Position et taille d'un nœud. */
+interface Box extends Rect {
+  readonly id: string;
 }
 
 /** Étape (recette) : « Façonneuse ×2 », recette et badge alt, débit du produit principal (D-44). */
@@ -45,6 +49,12 @@ export interface ByProductNode extends Box {
 
 export type GraphNode = StepNode | RawNode | ByProductNode;
 
+/** Point du graphe, en pixels du graphe. */
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** Lien entre deux nœuds, libellé par son débit (D-41). */
 export interface GraphEdge {
   readonly id: string;
@@ -53,9 +63,20 @@ export interface GraphEdge {
   readonly label: string;
   /** Le lien part vers un sous-produit : il est en pointillés (D-40). */
   readonly byProduct: boolean;
+  /**
+   * Points de passage calculés par dagre, sans les deux bouts : Foblex y fait passer le lien (D-87). Tableau non
+   * `readonly` parce que `f-connection-waypoints` attend un `IPoint[]` ; le graphe étant en lecture seule, Foblex n'y
+   * touche pas.
+   */
+  readonly waypoints: Point[];
+  /**
+   * Place que dagre a réservée au libellé (coin haut gauche et taille) : le libellé y est rendu comme un nœud, centré
+   * sur un point de passage du lien (D-87).
+   */
+  readonly labelBox: Rect;
 }
 
-/** Graphe positionné, prêt à rendre. `width` et `height` : boîte englobante des nœuds, celle qu'ajuste Foblex. */
+/** Graphe positionné, prêt à rendre. `width` et `height` : boîte englobante des nœuds, des points de passage et des libellés. */
 export interface PlanGraph {
   readonly nodes: readonly GraphNode[];
   readonly edges: readonly GraphEdge[];
@@ -74,6 +95,8 @@ export const BY_PRODUCT_NODE_HEIGHT = 92;
 const LABEL_CHAR_WIDTH = 7;
 const LABEL_HEIGHT = 20;
 const LABEL_PADDING = 12;
+/** Sous cet écart (en pixels), deux points sont alignés : pas de coude entre eux. */
+const ALIGNED = 0.5;
 
 /** Sous cette échelle d'ajustement, le plan ne tient plus lisiblement dans la zone : la mini-carte s'affiche (D-43). */
 export const MINIMAP_SCALE_THRESHOLD = 0.6;
@@ -84,9 +107,10 @@ const SURPLUS_PREFIX = 'surplus:';
 const pointsFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
 /**
- * Échelle que donne l'ajustement à l'écran de Foblex (`FitToFlow.fitToParent`) : la boîte des nœuds, plus la marge
+ * Échelle que donne l'ajustement à l'écran de Foblex (`FitToFlow.fitToParent`) : la boîte du graphe, plus la marge
  * une fois, doit tenir dans la zone, sans dépasser `maxScale`. Calculée ici plutôt que relue sur Foblex, qui
- * n'applique la nouvelle échelle qu'après coup.
+ * n'applique la nouvelle échelle qu'après coup. Foblex mesure ses nœuds, libellés compris (D-87), mais pas les points
+ * de passage, que `graph` compte aussi : ils restent en pratique dans la boîte des nœuds et des libellés.
  */
 export function fitScale(
   graph: { readonly width: number; readonly height: number },
@@ -116,9 +140,9 @@ export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGr
     ...plan.steps.map((step) => [step.id, step.outputs[0]?.item.id ?? ''] as const),
     ...plan.rawResources.map((raw) => [raw.id, raw.item.id] as const),
   ]);
-  const edges = plan.edges
+  const labelled = plan.edges
     .filter((edge) => nodes.has(edge.from) && nodes.has(edge.to))
-    .map((edge): GraphEdge => {
+    .map((edge) => {
       const item = items.get(edge.item);
       const rate = formatRate(edge.ratePerMinute, item?.form ?? 'SOLID');
       const byProduct = edge.to.startsWith(SURPLUS_PREFIX);
@@ -138,13 +162,8 @@ export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGr
   for (const node of nodes.values()) {
     graph.setNode(node.id, { width: node.width, height: node.height });
   }
-  for (const edge of edges) {
-    graph.setEdge(
-      edge.from,
-      edge.to,
-      { width: edge.label.length * LABEL_CHAR_WIDTH + LABEL_PADDING, height: LABEL_HEIGHT, labelpos: 'c' },
-      edge.id,
-    );
+  for (const edge of labelled) {
+    graph.setEdge(edge.from, edge.to, { width: labelWidth(edge.label), height: LABEL_HEIGHT, labelpos: 'c' }, edge.id);
   }
   layout(graph);
 
@@ -152,16 +171,125 @@ export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGr
     const center = graph.node(node.id);
     return { ...node, x: center.x - node.width / 2, y: center.y - node.height / 2 };
   });
-  // Origine au coin de la boîte des nœuds (dagre peut décaler les nœuds pour la place des libellés).
-  const left = Math.min(...centered.map((node) => node.x));
-  const top = Math.min(...centered.map((node) => node.y));
-  const placed = centered.map((node): GraphNode => ({ ...node, x: node.x - left, y: node.y - top }));
+  const routed = labelled.map((edge) => {
+    const route: EdgeLabel = graph.edge({ v: edge.from, w: edge.to, name: edge.id });
+    // dagre donne aussi les deux bouts, sur le bord des nœuds : Foblex part de ses connecteurs, seuls comptent les
+    // points intermédiaires, dont le centre du libellé.
+    const waypoints: Point[] = (route.points ?? []).slice(1, -1).map(({ x, y }) => ({ x, y }));
+    const width = labelWidth(edge.label);
+    const labelBox: Rect = { x: (route.x ?? 0) - width / 2, y: (route.y ?? 0) - LABEL_HEIGHT / 2, width, height: LABEL_HEIGHT };
+    return { ...edge, waypoints, labelBox };
+  });
+
+  // Origine au coin de la boîte des nœuds, des libellés et des points de passage : un lien de retour peut contourner
+  // les nœuds, et dagre peut décaler les nœuds pour la place des libellés.
+  const boxes: Rect[] = [
+    ...centered,
+    ...routed.map((edge) => edge.labelBox),
+    ...routed.flatMap((edge) => edge.waypoints.map((point) => ({ ...point, width: 0, height: 0 }))),
+  ];
+  const left = boxes.length ? Math.min(...boxes.map((box) => box.x)) : 0;
+  const top = boxes.length ? Math.min(...boxes.map((box) => box.y)) : 0;
+  const shift = <T extends Point>(item: T): T => ({ ...item, x: item.x - left, y: item.y - top });
+  const placed = new Map(centered.map((node) => [node.id, shift(node)]));
+  const labelBoxes = routed.map((edge) => shift(edge.labelBox));
+  const ranks = new RankGaps([...placed.values(), ...labelBoxes], orientation);
   return {
-    nodes: placed,
-    edges,
-    width: placed.length ? Math.max(...placed.map((node) => node.x + node.width)) : 0,
-    height: placed.length ? Math.max(...placed.map((node) => node.y + node.height)) : 0,
+    nodes: [...placed.values()],
+    edges: routed.map((edge, index): GraphEdge => {
+      const from = placed.get(edge.from);
+      const to = placed.get(edge.to);
+      const waypoints = edge.waypoints.map(shift);
+      return {
+        ...edge,
+        waypoints:
+          from && to
+            ? withElbows(connectorPoint(from, 'out', orientation), waypoints, connectorPoint(to, 'in', orientation), ranks)
+            : waypoints,
+        labelBox: labelBoxes[index],
+      };
+    }),
+    width: boxes.length ? Math.max(...boxes.map((box) => box.x + box.width)) - left : 0,
+    height: boxes.length ? Math.max(...boxes.map((box) => box.y + box.height)) - top : 0,
   };
+}
+
+/** Centre du connecteur d'entrée ou de sortie d'un nœud, tel que le place `graph-node.scss`. */
+function connectorPoint(node: GraphNode, side: 'in' | 'out', orientation: Orientation): Point {
+  if (orientation === 'horizontal') {
+    return { x: side === 'out' ? node.x + node.width : node.x, y: node.y + node.height / 2 };
+  }
+  return { x: node.x + node.width / 2, y: side === 'out' ? node.y + node.height : node.y };
+}
+
+/**
+ * Rangs du graphe dans le sens des liens (x en horizontal, y en vertical). dagre aligne nœuds et libellés par rangs
+ * séparés : les boîtes qui couvrent une même coordonnée sont celles d'un même rang.
+ */
+class RankGaps {
+  constructor(
+    private readonly boxes: readonly Rect[],
+    readonly orientation: Orientation,
+  ) {}
+
+  /** Coordonnée d'un point dans le sens des rangs. */
+  along(point: Point): number {
+    return this.orientation === 'horizontal' ? point.x : point.y;
+  }
+
+  /**
+   * Milieu de l'espace libre entre le rang de `a` et celui de `b`, dans le sens des rangs. Sans espace libre (rangs qui
+   * se touchent), le milieu des deux points.
+   */
+  middle(a: Point, b: Point): number {
+    const [from, to] = [this.along(a), this.along(b)];
+    const forward = to >= from;
+    const end = (value: number) => {
+      const extents = this.boxes
+        .map((box) => (this.orientation === 'horizontal' ? [box.x, box.x + box.width] : [box.y, box.y + box.height]))
+        .filter(([low, high]) => low <= value && value <= high);
+      // Un connecteur est sur le bord de son nœud : le rang s'arrête là, du côté où part le lien.
+      return {
+        low: Math.min(value, ...extents.map(([low]) => low)),
+        high: Math.max(value, ...extents.map(([, high]) => high)),
+      };
+    };
+    const gapStart = forward ? end(from).high : end(from).low;
+    const gapEnd = forward ? end(to).low : end(to).high;
+    const free = forward ? gapEnd > gapStart : gapEnd < gapStart;
+    return free ? (gapStart + gapEnd) / 2 : (from + to) / 2;
+  }
+}
+
+/**
+ * Coudes d'un lien à angles droits (D-87). dagre relie ses points en diagonale ; laissé seul, Foblex choisirait entre
+ * deux points le chemin au moins de virages, et pourrait longer la colonne des libellés d'un rang, sous ceux des
+ * autres liens. Entre deux points qui ne sont pas alignés, le lien fait donc un Z dont la partie transversale passe au
+ * milieu de l'espace libre entre leurs deux rangs. Renvoie les points de passage, sans les deux connecteurs.
+ */
+function withElbows(start: Point, waypoints: readonly Point[], end: Point, ranks: RankGaps): Point[] {
+  const points = [start, ...waypoints, end];
+  const route: Point[] = [];
+  for (let index = 1; index < points.length; index++) {
+    const [a, b] = [points[index - 1], points[index]];
+    if (Math.abs(a.x - b.x) >= ALIGNED && Math.abs(a.y - b.y) >= ALIGNED) {
+      const middle = ranks.middle(a, b);
+      if (ranks.orientation === 'horizontal') {
+        route.push({ x: middle, y: a.y }, { x: middle, y: b.y });
+      } else {
+        route.push({ x: a.x, y: middle }, { x: b.x, y: middle });
+      }
+    }
+    if (index < points.length - 1) {
+      route.push(b);
+    }
+  }
+  return route;
+}
+
+/** Place que dagre réserve au libellé d'un lien (D-41). */
+function labelWidth(label: string): number {
+  return label.length * LABEL_CHAR_WIDTH + LABEL_PADDING;
 }
 
 /** Index des items dénormalisés de la réponse : les arcs ne portent que l'identifiant de leur item. */

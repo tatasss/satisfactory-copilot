@@ -68,8 +68,12 @@ app-plan-graph {
     }
   }
 
+  // Libellé de lien, nœud Foblex de la taille réservée par dagre (D-87), texte centré.
   .edge-label {
-    padding: 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     border-radius: 4px;
     background: var(--mat-sys-surface-container-low);
     color: var(--mat-sys-on-surface-variant);
@@ -97,6 +101,11 @@ app-plan-graph {
 
   .f-minimap-node {
     fill: var(--mat-sys-outline-variant);
+  }
+
+  // Les libellés de liens sont des nœuds pour Foblex, pas pour la mini-carte.
+  .f-minimap-node.edge-label-node {
+    display: none;
   }
 
   .f-minimap-view {

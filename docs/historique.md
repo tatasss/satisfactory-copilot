@@ -2,6 +2,10 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/graph-links-resize` (D-87, D-88, 2026-11-29) :
+- Libellés de liens qui se chevauchent sur les plans denses et les boucles : les liens suivent le tracé de dagre et les libellés sont des nœuds posés à la place que dagre leur réserve. 0 chevauchement mesuré sur les lingots d'aluminium et sur le Superordinateur avec toutes les alternatives.
+- Pas de réajustement au redimensionnement de la fenêtre : un `ResizeObserver` sur la zone réajuste le plan.
+
 Point clos par T8 (2026-11-27) :
 - LP de λ non borné en mode fixe ({LiquidTurboFuel 9 × 10⁷, SpaceElevatorPart_9 0,5}, [POWER], base MAX, ε = 1 %, contre-épreuve de T5) : avec la borne λ ≤ 1, ojAlgo rendait UNBOUNDED à tort (IllegalStateException). Cette borne est redondante en mode fixe (on n'arrive au LP de λ que si λ = 1 est infaisable, pourvu que le premier niveau, avec presolve, et le LP de λ, sans presolve, soient d'accord) : un LP UNBOUNDED y est repris sans elle, λ ramené à 1 au plus ; la borne reste la règle. Cause probable : le rapport d'environ 1,8 × 10⁸ entre les cibles (le cas redevient optimal en le réduisant), donc un symptôme du point ouvert « Cibles d'ordres de grandeur très différents ». Le cas donne le λ et le goulot du mode maximiser ; 8 000 demandes aléatoires réelles, 0 exception, une seule reprise. Limite : la reprise ne se déclenche que sur UNBOUNDED ; un faux état d'une autre nature avec la borne (non optimal → λ = 0 sans goulot) ne serait pas repris.
 
