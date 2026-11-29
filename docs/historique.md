@@ -2,6 +2,9 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/search-nfkd` (2026-11-29) :
+- Repli de la recherche : `normalize` décompose en NFKD, si bien que la pleine chasse (« ｐｅｔｒｏｌｅ »), les ligatures (« ﬁ ») et les exposants (« ² ») sont aussi repliés ; la table de D-111 reste pour ß, œ, ø, ł…
+
 Point clos par `feat/docker-smoke-api` (2026-11-29) :
 - Test de fumée Docker sans `GET /api/resources` ni MAXIMISE : `docker.yml` lit aussi `/api/resources` et `/api/mam-research` à travers le front, calcule un plan MAXIMISE borné par un plafond (goulot `CAP`) et vérifie que le 422 `unbounded-plan` de l'eau est relayé tel quel.
 

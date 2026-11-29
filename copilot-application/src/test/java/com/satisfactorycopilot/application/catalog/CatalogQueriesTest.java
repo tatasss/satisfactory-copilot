@@ -89,6 +89,12 @@ class CatalogQueriesTest {
     }
 
     @Test
+    void normalize_folds_full_width_forms_ligatures_and_superscripts() {
+        assertThat(CatalogQueries.normalize("ｐｅｔｒｏｌｅ ﬁ ²")).isEqualTo("petrole fi 2");
+        assertThat(names("ｐｅｔｒｏｌｅ")).contains("Pétrole brut");
+    }
+
+    @Test
     void search_finds_an_item_typed_with_folded_letters() {
         assertThat(names("pÉtrØle brut")).containsExactly("Pétrole brut");
     }
