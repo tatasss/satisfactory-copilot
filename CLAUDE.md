@@ -8,7 +8,7 @@ Satisfactory Copilot: a production planner for the game Satisfactory. It reads t
 
 Code comments, Javadoc, messages and UI texts are written in **French**, so keep new ones in French. Tests have names that describe the behavior.
 
-The domain language and the decision index (D-xx) are in [CONTEXT.md](CONTEXT.md), the open points in [docs/points-ouverts.md](docs/points-ouverts.md); the details are in `docs/`, to read only when needed. How to work is in « Démarche » below.
+The domain language and the decision index (D-xx) are in [CONTEXT.md](CONTEXT.md), the open points in [docs/points-ouverts.md](docs/points-ouverts.md); the details are in `docs/`, to read only when needed. What to do when the game's expansion comes out, and the import of the progression from a save file, are in [docs/extension.md](docs/extension.md). How to work is in « Démarche » below.
 
 ## Modules
 
