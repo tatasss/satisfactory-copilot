@@ -54,6 +54,12 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 - `summary-cards` montre la carte « Débit maximal » (débit obtenu et goulots) quand `plan.mode === 'MAXIMISE'` (D-80). Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan). Les deux utilisent `formatQuantity`, qui n'affiche pas 0 pour un très petit débit (D-82).
 - Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `changeMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
 
+## Recherches du MAM (D-99 à D-101)
+
+- `CatalogState.mamResearch` lit `GET /api/mam-research` au démarrage ; il compte dans `catalogLoading`, `catalogFailed` et `retryCatalog`.
+- `mamResearchIds` est un champ du modèle du panneau Objectif ; `MamResearch` (`planner/objective/mam-research/`) l'affiche : un groupe par arbre (`role="group"`), une `mat-checkbox` par recherche, décrite par les recettes qu'elle débloque (`aria-describedby`), en-tête « Recherches du MAM · N cochée(s) ». L'état replié appartient au panneau ; « Réinitialiser » vide et replie. `mamResearchIds` ne part que s'il n'est pas vide.
+- Alternatives accordées (D-100) : le panneau calcule `grantedAlternateIds` (les recettes `alternate` des recherches cochées) et le passe à `AlternateRecipes`. Celles qui ne sont pas cochées à la main sortent de la chip-listbox et du champ d'ajout pour un `mat-chip-set` à part (`.granted-chips`, chips `highlighted` sans action ni case : `disabled` les grisait au point d'effacer le surlignage) sous « Acquises par une recherche du MAM cochée », visible même switch coupé. Une alternative cochée à la main reste dans la liste : hors de la liste, la chip-listbox la retirerait de la sélection au prochain clic. Elle ne part jamais dans `alternateRecipeIds` du seul fait d'être accordée.
+
 ## Vue Graphe (D-38 à D-48)
 
 - Foblex Flow (`@foblex/flow`) pour le rendu, le zoom, le déplacement et la mini-carte, installé **sans `ng add`** : pas de thème Foblex dans `angular.json` (D-33). Ses chemins, marqueurs et sa mini-carte sont stylés dans `plan-graph.scss`, en encapsulation `None`, préfixé par `app-plan-graph`.

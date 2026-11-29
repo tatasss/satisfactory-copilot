@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
-import { MatChipListboxHarness } from '@angular/material/chips/testing';
+import { MatChipHarness, MatChipListboxHarness, MatChipSetHarness } from '@angular/material/chips/testing';
 import { MatSlideToggleHarness } from '@angular/material/slide-toggle/testing';
 import { disabled, form } from '@angular/forms/signals';
 
@@ -20,6 +20,7 @@ import { AlternateRecipes } from './alternate-recipes';
       [alternates]="alternates()"
       [relevantItemIds]="relevantItemIds()"
       [serverError]="serverError()"
+      [grantedIds]="grantedIds()"
     />
   `,
 })
@@ -31,6 +32,7 @@ class Host {
   readonly alternates = signal<AlternateRecipeDto[]>(ALTERNATES);
   readonly relevantItemIds = signal(new Set<string>(['Desc_Computer_C']));
   readonly serverError = signal<string | undefined>(undefined);
+  readonly grantedIds = signal<ReadonlySet<string>>(new Set());
 }
 
 describe('AlternateRecipes', () => {
@@ -210,4 +212,79 @@ describe('AlternateRecipes', () => {
       expect(await chipTexts()).toEqual(names(1, 6));
     });
   });
+
+  describe('alternatives accordées par une recherche du MAM cochée (D-100)', () => {
+    const ELECTRO = 'Recipe_Alternate_ElectroAluminumScrap_C';
+    const grantedChips = async () =>
+      (await loader.getHarnessOrNull(MatChipSetHarness.with({ selector: '.granted-chips' })))?.getChips() ?? [];
+
+    it('n’affiche aucun groupe tant que rien n’est accordé', async () => {
+      expect(await grantedChips()).toEqual([]);
+    });
+
+    it('montre une alternative accordée, même hors de l’objectif et du plan, surlignée et non cliquable', async () => {
+      host.grantedIds.set(new Set([ELECTRO]));
+      await fixture.whenStable();
+
+      const [chip] = (await grantedChips()) as MatChipHarness[];
+      expect(await chip.getText()).toBe('Barre électromagnétique alternative');
+      // Une mat-chip d'un mat-chip-set n'a ni case ni action : surlignée, elle se lit comme acquise.
+      expect(await (await chip.host()).hasClass('mat-mdc-chip-highlighted')).toBe(true);
+      expect(element.querySelector('.granted-chips [role="option"], .granted-chips button')).toBeNull();
+      expect(element.querySelector('.granted-chips')?.getAttribute('aria-labelledby')).toBe('granted-title');
+      expect(element.querySelector('#granted-title')?.textContent?.trim()).toBe(
+        'Acquises par une recherche du MAM cochée',
+      );
+    });
+
+    it('la montre même quand le switch des alternatives est désactivé', async () => {
+      host.grantedIds.set(new Set([ELECTRO]));
+      await fixture.whenStable();
+
+      expect(host.model().alternatesEnabled).toBe(false);
+      expect(await grantedChips()).toHaveLength(1);
+    });
+
+    it('la retire des chips à cocher et du champ d’ajout, sans la mettre dans la sélection', async () => {
+      host.model.set({ alternatesEnabled: true, alternateIds: [] });
+      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C', ELECTRO]));
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual([]);
+      expect(await grantedChips()).toHaveLength(2);
+      const add = await loader.getHarness(MatAutocompleteHarness);
+      await add.focus();
+      const options = await Promise.all((await add.getOptions()).map(option => option.getText()));
+      expect(options).not.toContain('Barre électromagnétique alternative');
+      expect(options).not.toContain('Ordinateur en caterium');
+      expect(host.model().alternateIds).toEqual([]);
+    });
+
+    it('laisse cochée dans la liste une alternative que l’utilisateur avait cochée lui-même', async () => {
+      host.model.set({ alternatesEnabled: true, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
+      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C']));
+      await fixture.whenStable();
+
+      const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
+      expect(await chip.getText()).toBe('Ordinateur en caterium');
+      expect(await chip.isSelected()).toBe(true);
+      expect(await grantedChips()).toEqual([]);
+      expect(host.model().alternateIds).toEqual(['Recipe_Alternate_Computer_1_C']);
+    });
+
+    it('la rend à son état d’avant quand la recherche est décochée', async () => {
+      host.model.set({ alternatesEnabled: true, alternateIds: [] });
+      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C']));
+      await fixture.whenStable();
+
+      host.grantedIds.set(new Set());
+      await fixture.whenStable();
+
+      const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
+      expect(await chip.getText()).toBe('Ordinateur en caterium');
+      expect(await chip.isSelected()).toBe(false);
+      expect(await grantedChips()).toEqual([]);
+    });
+  });
 });
+

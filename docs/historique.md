@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/mam-research` et `feat/web-mam-research` (D-94 à D-101, 2026-11-29) :
+- Recherches du MAM inaccessibles par l'API : le joueur coche ses recherches une à une, par le REST (`mamResearchIds`, `GET /api/mam-research`), le MCP (`list_mam_research`) et la section « Recherches du MAM » du panneau Objectif ; leurs recettes, alternatives accordées comprises, deviennent utilisables.
+- Alternatives accordées par une recherche cochée, case décochée alors que le plan les utilise (revue Opus de la PR 1) : elles s'affichent dans un groupe à part, surligné et inactif, « Acquises par une recherche du MAM cochée » (D-100).
+
 Point clos par `feat/graph-minimap-always` (D-93, 2026-11-29) :
 - Mini-carte masquée sans bouton : le bouton reste dans la barre, inactif mais focalisable (`aria-disabled`) quand la mini-carte n'est pas proposée. Le focus n'est plus perdu quand un réajustement la retire, et `aria-pressed` annonce toujours le choix « masquée ».
 

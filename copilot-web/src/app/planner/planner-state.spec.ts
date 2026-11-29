@@ -49,6 +49,7 @@ describe('PlannerState', () => {
     http.expectNone('/api/items');
     http.expectNone('/api/alternate-recipes');
     http.expectNone('/api/resources');
+    http.expectNone('/api/mam-research');
   });
 
   it('n’envoie aucun plan avant le premier calcul', async () => {

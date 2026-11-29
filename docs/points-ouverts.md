@@ -10,7 +10,6 @@ Questions de conception à trancher et limites connues, relevées en spec ou en 
 Reportées en v2 (décision du 2026-11-22 : la v1 est un MVP), sauf mention contraire.
 
 - **Horloge des machines à puissance variable (T4)** : le wiki ne dit pas comment l'horloge agit sur l'intervalle [min, max] du Converter, du Particle Accelerator et du Quantum Encoder. Hypothèse retenue : la loi (x / 100)^1,321928 s'applique aux deux bornes. À vérifier en jeu.
-- **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier. **En cours (D-94 à D-99)** : le back (`feat/mam-research`) accepte `mamResearchIds` et liste les recherches proposées ; le point passe dans l'historique avec la PR du front (D-98).
 - **λ cédé pour un critère secondaire (T7)** : dans l'échelle de λ, λ est de fait le premier critère ; une rupture d'un niveau suivant fait descendre d'un palier (E-01), soit 1 % de λ perdu sur le cas connu et jusqu'à 90 % au palier 0,1, sans signal dans le résultat. Alternative : rendre, au même λ, le plan déjà optimal pour les niveaux 0..k−1 et évaluer les suivants sans les résoudre ; elle couvrirait aussi le mode fixe à λ = 1 (E-02), qui lève encore une exception.
 - **Plancher de précision du figement (T6)** : ε minimal (1e-6) est de l'ordre de l'arrondi du presolve d'ojAlgo. Si d'autres ruptures apparaissent, relever ε minimal (1e-5) ou donner à la marge un plancher égal à la tolérance du solveur, plutôt qu'ajouter des reprises.
 
@@ -29,7 +28,8 @@ Risques résiduels sans correction, reportés en v2.
 
 ### REST et MCP
 
-- **Recherches du MAM, back (`feat/mam-research`, D-94 à D-98 ; limites acceptées)** :
+- **Recherches du MAM (`feat/mam-research`, `feat/web-mam-research`, D-94 à D-101 ; limites acceptées)** :
+  - **Rien n'est gardé entre deux visites** : comme le reste du formulaire, les recherches cochées sont perdues au rechargement de la page.
   - **Table des arbres écrite à la main** (`MamTree`, D-96) : un arbre ajouté par une mise à jour du jeu, ou un préfixe renommé, range ses recherches dans « Autres » sans échec ; `RealGameMamResearchTest` vérifie qu'aucune n'y tombe sur la version du 2026-11-29. Les noms français des arbres ne viennent pas des fichiers du jeu.
   - **Pas de prérequis** (D-94) : le joueur coche chaque recherche. Le carburant de fusée demande « Carburant de fusée », « Turbocarburant » et « Charbon compacté » ; avec la seule première, le diagnostic `UNREACHABLE` parle d'une boucle (conditionné ↔ déconditionné) au lieu de nommer la recherche manquante.
   - **Machines non liées au palier** : une recherche peut débloquer une recette dont la machine arrive à un palier plus haut (le mélangeur du carburant de fusée), comme les alternatives.
@@ -38,7 +38,6 @@ Risques résiduels sans correction, reportés en v2.
   - **Noms des arbres toujours en français** (D-96, revue Opus) : avec `COPILOT_GAME_DATA_LOCALE=en-US`, « Soufre » côtoie des recherches et des recettes en anglais.
   - **Diagnostic sans la recherche manquante** (revue Dylan Dog) : le message `UNREACHABLE` nomme l'item verrouillé et cite les recherches du MAM, sans dire laquelle le débloquerait ; un client MCP doit lire `list_mam_research`.
   - **Tri dans un arbre non testé sur la fixture** (revue Opus) : la fixture n'a qu'une recherche par arbre proposé ; le tri par nom puis id et la place d'« Autres » ne sont testés que sur `MamTree` et sur les vraies données (aucune n'y tombe).
-  - **Pour la PR 2 du front (D-99, revue Opus)** : `GET /api/alternate-recipes` liste aussi les alternatives qu'une recherche cochée accorde (turbocarburant, charbon enrichi). Leur case paraîtra décochée alors que le plan les utilise : les marquer « acquise par une recherche cochée » ou les retirer, à trancher dans la spec du front.
 
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.

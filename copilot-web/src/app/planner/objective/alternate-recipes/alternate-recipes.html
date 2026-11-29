@@ -6,6 +6,17 @@
   <mat-slide-toggle [formField]="enabled()" aria-labelledby="alternates-title" />
 </div>
 
+@if (granted().length > 0) {
+  <div class="granted">
+    <p class="granted-title" id="granted-title">Acquises par une recherche du MAM cochée</p>
+    <mat-chip-set class="granted-chips" aria-labelledby="granted-title">
+      @for (recipe of granted(); track recipe.id) {
+        <mat-chip class="granted-chip" highlighted>{{ recipe.name }}</mat-chip>
+      }
+    </mat-chip-set>
+  </div>
+}
+
 <mat-chip-listbox
   id="alternates-chips"
   class="chips"

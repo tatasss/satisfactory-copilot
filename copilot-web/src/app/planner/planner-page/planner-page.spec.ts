@@ -6,7 +6,7 @@ import { MatInputHarness } from '@angular/material/input/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
-import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
+import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
 import { PlannerState } from '../planner-state';
 import { PlannerPage } from './planner-page';
 
@@ -54,6 +54,7 @@ describe('PlannerPage', () => {
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
     http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
     await settle();
   });
 
@@ -221,6 +222,7 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
     http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
     await settle();
   });
 
