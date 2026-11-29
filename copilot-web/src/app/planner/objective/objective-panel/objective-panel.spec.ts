@@ -481,6 +481,31 @@ describe('ObjectivePanel', () => {
       expect(await (await resources()).isExpanded()).toBe(true);
     });
 
+    it('garde l’erreur du serveur sur un plafond et déplie sa section quand une autre erreur bloque l’envoi (D-108)', async () => {
+      await (await resources()).expand();
+      await setLimit(1, '300');
+      await fill('ordi', 'Ordinateur', '5');
+      await clickCalculate();
+      plans()[0].flush(
+        {
+          type: '/problems/invalid-request',
+          status: 400,
+          detail: 'Requête invalide.',
+          errors: [{ field: 'resourceLimits[0].ratePerMinute', message: 'plafond refusé' }],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await stable();
+      await (await resources()).collapse();
+
+      await (await itemInput()).clear();
+      await clickCalculate();
+
+      expect(plans()).toEqual([]);
+      expect(await (await resources()).isExpanded()).toBe(true);
+      expect(element.querySelector('.limit-row mat-error')?.textContent).toContain('plafond refusé');
+    });
+
     it('refuse un plafond négatif', async () => {
       await (await resources()).expand();
       await setLimit(0, '-1');

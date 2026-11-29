@@ -358,31 +358,37 @@ export class ObjectivePanel {
     // Une erreur de champ du serveur ne doit pas empêcher de renvoyer la même valeur (D-106) ; elle revient avec la
     // réponse si le serveur la refuse encore.
     this.state.dismissFieldErrors();
-    if (this.objective().invalid()) {
-      // Une autre erreur bloque l'envoi : rien ne part, l'erreur du serveur reste affichée à côté (D-108).
-      this.state.restoreFieldErrors();
-    }
-    if (this.objective.limits().invalid()) {
-      this.resourcesOpen.set(true);
-    }
-    submit(this.objective, async () => {
-      const item = this.selectedItem();
-      if (!item) {
-        return;
-      }
-      const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
-      const request: PlanRequestDto = {
-        targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
-        resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
-      };
-      if (alternatesEnabled) {
-        request.alternateRecipeIds = [...alternateIds];
-      }
-      if (mamResearchIds.length > 0) {
-        request.mamResearchIds = [...mamResearchIds];
-      }
-      this.state.calculate(request);
+    submit(this.objective, {
+      // Une autre erreur bloque l'envoi : rien ne part, l'erreur du serveur reste affichée à côté (D-108). Les plafonds
+      // en erreur, du client ou du serveur, déplient leur section.
+      onInvalid: () => {
+        this.state.restoreFieldErrors();
+        if (this.objective.limits().invalid()) {
+          this.resourcesOpen.set(true);
+        }
+      },
+      action: async () => this.send(),
     });
+  }
+
+  /** Construit la requête depuis le formulaire, valide, et lance le calcul. */
+  private send(): void {
+    const item = this.selectedItem();
+    if (!item) {
+      return;
+    }
+    const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
+    const request: PlanRequestDto = {
+      targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
+      resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
+    };
+    if (alternatesEnabled) {
+      request.alternateRecipeIds = [...alternateIds];
+    }
+    if (mamResearchIds.length > 0) {
+      request.mamResearchIds = [...mamResearchIds];
+    }
+    this.state.calculate(request);
   }
 
   protected reset(): void {

@@ -5,10 +5,12 @@
   - **Un échec de `GET /api/mam-research` seul** (front déployé avant le back, hors compose) affiche le bandeau général « Les données du jeu sont indisponibles », comme toute lecture du catalogue (D-85, revue Dylan Dog).
   - **« N débloquables via les disques durs »** compte aussi les alternatives qu'une recherche accorde (libellé antérieur, revue Dylan Dog).
 
+- **Formulaire, suite (`feat/web-form-open-points`, D-108, revues du 2026-11-29 ; limites acceptées)** :
+  - **Réinitialiser pendant le chargement du catalogue** (revue Dylan Dog) : la restauration de « Réessayer » a lieu quand même une fois le catalogue lu, la page n'étant pas prévenue de la réinitialisation ; préexistant pour un formulaire `dirty`.
+  - **Bandeau d'instantané illisible au démarrage** (revue Dylan Dog) : son `role="alert"` est rendu avec la page, chargée en lazy ; l'annonce par un lecteur d'écran n'est pas vérifiée. Avec un catalogue en échec, deux alertes partent ensemble.
+
 - **Vue Graphe, suite (`feat/web-graph-open-points`, D-103 à D-107, revues du 2026-11-29 ; limites acceptées)** :
   - **Zone vide pendant l'attente de la police** (D-104) : si `document.fonts.load` ne répond pas, chaque nouveau plan ou bascule d'orientation montre la zone vide jusqu'à 1 s, l'ancien graphe étant retiré tout de suite. Inatteignable avec les polices embarquées (D-66) ; piste : retenir l'échéance pour la session.
-  - **Réinitialiser pendant le chargement du catalogue** (D-108, revue Dylan Dog) : la restauration de « Réessayer » a lieu quand même une fois le catalogue lu, la page n'étant pas prévenue de la réinitialisation ; préexistant pour un formulaire `dirty`.
-  - **Bandeau d'instantané illisible au démarrage** (D-108, revue Dylan Dog) : son `role="alert"` est rendu avec la page, chargée en lazy ; l'annonce par un lecteur d'écran n'est pas vérifiée. Avec un catalogue en échec, deux alertes partent ensemble.
   - **Deux options de même nom indiscernables** (D-105, revue Opus) : la liste montre le nom seul ; aucun doublon dans les vraies données. Piste : suffixer la forme (« liquide ») quand deux noms se confondent.
   - **Parcours OpenAPI partiel** (D-107) : les mots-clés OpenAPI 3.1 (`prefixItems`, `not`, `if`/`then`/`else`…) et un `requestBody` en `$ref` vers `components/requestBodies` ne sont pas suivis ; aucun DTO n'en a, et `OpenApiContractTest` verrait la dérive d'`openapi.json`.
 - **Finitions du client (`feat/web-polish`, D-66 à D-69, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :

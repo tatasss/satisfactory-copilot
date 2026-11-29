@@ -107,8 +107,9 @@ export class PlannerState {
 
   /**
    * Remet les erreurs de champ du serveur que le dernier {@link dismissFieldErrors} a levées (D-108) : la soumission
-   * n'est pas partie, une autre erreur l'a bloquée, et rien n'a été renvoyé au serveur. Comme chaque soumission bloquée
-   * les remet, aucune erreur n'était levée avant elle.
+   * n'est pas partie, une autre erreur l'a bloquée, et rien n'a été renvoyé au serveur. La levée n'agit qu'entre
+   * {@link dismissFieldErrors} et la requête suivante : pendant un calcul, {@link fieldErrors} est vide, et la réponse
+   * apporte une nouvelle erreur. Il n'y a donc jamais d'autre levée à remettre que « aucune ».
    */
   restoreFieldErrors(): void {
     this.dismissed.set(undefined);

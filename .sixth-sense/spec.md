@@ -17,12 +17,12 @@ Fermer trois limites notées dans `docs/points-ouverts/web.md` (« Vue Graphe, s
 
 ### 1. Changer de mode compte comme une saisie
 
-1. `ObjectivePanel.changeMode()` note que l'utilisateur a choisi un mode (signal privé `modeChosen`). `restore()` ne restaure rien si le formulaire est `dirty` **ou** si un mode a été choisi : la saisie de l'utilisateur l'emporte, comme pour les champs (D-103).
+1. `ObjectivePanel.changeMode()` note que l'utilisateur a choisi un mode (booléen privé `modeChosen`). `restore()` ne restaure rien si le formulaire est `dirty` **ou** si un mode a été choisi : la saisie de l'utilisateur l'emporte, comme pour les champs (D-103).
 2. Réinitialiser remet `modeChosen` à faux, comme il remet le formulaire à l'état neuf.
 
 ### 2. L'erreur du serveur reste tant que rien n'est envoyé
 
-1. `submitForm()` lève toujours les erreurs du serveur avant de valider (sinon la même valeur ne pourrait pas être renvoyée, D-106), puis lit `valid()` : si le formulaire reste invalide sans elles, il les remet (`PlannerState.restoreFieldErrors()`, qui remet la levée précédente), avant `submit()` qui marque les champs touchés.
+1. `submitForm()` lève toujours les erreurs du serveur avant de valider (sinon la même valeur ne pourrait pas être renvoyée, D-106), puis appelle `submit()` : si le formulaire reste invalide sans elles, `onInvalid` les remet (`PlannerState.restoreFieldErrors()`, qui revient à « aucune levée ») et déplie « Mes ressources » si un plafond est en erreur.
 2. Résultat : une soumission bloquée montre à la fois l'erreur du client et l'erreur du serveur ; une soumission qui part les lève comme aujourd'hui. Vaut pour Calculer, la bascule de mode, « Passer en débit fixe » et la restauration.
 
 ### 3. Un instantané illisible est signalé
