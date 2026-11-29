@@ -2,6 +2,9 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/docker-smoke-api` (2026-11-29) :
+- Test de fumée Docker sans `GET /api/resources` ni MAXIMISE : `docker.yml` lit aussi `/api/resources` et `/api/mam-research` à travers le front, calcule un plan MAXIMISE borné par un plafond (goulot `CAP`) et vérifie que le 422 `unbounded-plan` de l'eau est relayé tel quel.
+
 Points clos par `feat/mcp-small-points` (D-113, 2026-11-29) :
 - Langue sensible à la casse : le fichier de langue est trouvé à la casse près (`en-us` trouve `en-US.json` sous Linux), pour le MCP et le REST.
 - Message de l'eau : le refus d'un plafond sur une ressource brute qui n'est pas une source libre nomme l'item, au lieu de parler toujours de l'eau.

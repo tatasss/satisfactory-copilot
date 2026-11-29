@@ -105,6 +105,26 @@ jobs:
         test "$(code -H "Origin: $front" -H 'Content-Type: application/json' -d "$plan" "$front/api/plans")" = 200
         test "$(code -X OPTIONS -H 'Origin: http://evil.test' -H 'Access-Control-Request-Method: POST' \
           "$front/api/plans")" = 403
+        # Lectures du catalogue que le client fait au démarrage, en plus des items : ressources plafonnables (D-74) et
+        # recherches du MAM (D-95).
+        resources=$(curl -fsS "$front/api/resources")
+        grep -q '"mapMaximumPerMinute"' <<< "$resources"
+        grep -q 'Desc_LiquidOil_C' <<< "$resources"
+        mam=$(curl -fsS "$front/api/mam-research")
+        grep -q 'Research_Sulfur_LiquidFuel_C' <<< "$mam"
+        # MAXIMISE (D-71 à D-73) : plan borné par un plafond, puis 422 unbounded-plan rendu tel quel par le relais.
+        post() { curl -s -H "Origin: $front" -H 'Content-Type: application/json' -d "$1" "$front/api/plans"; }
+        maximise='{"targets":[{"itemId":"Desc_HeavyOilResidue_C","ratePerMinute":1}],"mode":"MAXIMISE",'
+        maximise+='"resourceLimits":[{"itemId":"Desc_LiquidOil_C","ratePerMinute":60}]}'
+        test "$(code -H "Origin: $front" -H 'Content-Type: application/json' -d "$maximise" "$front/api/plans")" = 200
+        bounded=$(post "$maximise")
+        grep -q '"mode":"MAXIMISE"' <<< "$bounded"
+        grep -q '"kind":"CAP"' <<< "$bounded"
+        water='{"targets":[{"itemId":"Desc_Water_C","ratePerMinute":1}],"mode":"MAXIMISE"}'
+        test "$(code -H "Origin: $front" -H 'Content-Type: application/json' -d "$water" "$front/api/plans")" = 422
+        unbounded=$(post "$water")
+        grep -q '"type":"/problems/unbounded-plan"' <<< "$unbounded"
+
         test "$(code -L "$front/swagger-ui.html")" = 200
         test "$(code "$front/v3/api-docs")" = 200
 

@@ -11,7 +11,6 @@
 
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.
-  - **Test de fumée Docker** : `docker.yml` n'appelle ni `GET /api/resources` ni une requête MAXIMISE ; le relais nginx de `/api/` est générique.
 - **Serveur MCP (`feat/mcp-server`, revue Dylan Dog du 2026-11-28 ; limites acceptées en v1)** :
   - **Erreur grave hors de `guarded`** (D-111, revue Dylan Dog) : un `StackOverflowError` ou un `OutOfMemoryError` pendant `toResult` (construction du `CallToolResult`), la sérialisation par le transport ou le `LOG.error` lui-même ne serait pas traduit ; aucun déclencheur connu. Si l'erreur survient dans l'initialiseur statique d'une classe chargée tard (ojAlgo), les appels suivants lèvent `NoClassDefFoundError`, que `guarded` laisse sortir (revue Opus).
   - **Repli de la recherche** (D-111, revue Opus) : NFD ne replie ni les ligatures (« ﬁ »), ni la pleine chasse (« ｐｅｔｒｏｌｅ »), ni les exposants ; NFKD les couvrirait, en complément de la table.
