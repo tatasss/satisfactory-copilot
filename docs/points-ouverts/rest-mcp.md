@@ -1,9 +1,6 @@
 # Points ouverts — REST et MCP
 
 - **Recherches du MAM (`feat/mam-research`, `feat/web-mam-research`, D-94 à D-101 ; limites acceptées)** :
-  - **Rien n'est gardé entre deux visites** : comme le reste du formulaire, les recherches cochées sont perdues au rechargement de la page.
-  - **Un échec de `GET /api/mam-research` seul** (front déployé avant le back, hors compose) affiche le bandeau général « Les données du jeu sont indisponibles », comme toute lecture du catalogue (D-85, revue Dylan Dog).
-  - **« N débloquables via les disques durs »** compte aussi les alternatives qu'une recherche accorde (libellé antérieur, revue Dylan Dog).
   - **Table des arbres écrite à la main** (`MamTree`, D-96) : un arbre ajouté par une mise à jour du jeu, ou un préfixe renommé, range ses recherches dans « Autres » sans échec ; `RealGameMamResearchTest` vérifie qu'aucune n'y tombe sur la version du 2026-11-29. Les noms français des arbres ne viennent pas des fichiers du jeu.
   - **Pas de prérequis** (D-94) : le joueur coche chaque recherche. Le carburant de fusée demande « Carburant de fusée », « Turbocarburant » et « Charbon compacté » ; avec la seule première, le diagnostic `UNREACHABLE` parle d'une boucle (conditionné ↔ déconditionné) au lieu de nommer la recherche manquante.
   - **Machines non liées au palier** : une recherche peut débloquer une recette dont la machine arrive à un palier plus haut (le mélangeur du carburant de fusée), comme les alternatives.

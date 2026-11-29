@@ -1,5 +1,10 @@
 # Points ouverts — Client (`copilot-web`)
 
+- **Recherches du MAM, côté client (`feat/web-mam-research`, D-99 à D-101 ; limites acceptées)** :
+  - **Rien n'est gardé entre deux visites** : comme le reste du formulaire, les recherches cochées sont perdues au rechargement de la page.
+  - **Un échec de `GET /api/mam-research` seul** (front déployé avant le back, hors compose) affiche le bandeau général « Les données du jeu sont indisponibles », comme toute lecture du catalogue (D-85, revue Dylan Dog).
+  - **« N débloquables via les disques durs »** compte aussi les alternatives qu'une recherche accorde (libellé antérieur, revue Dylan Dog).
+
 - **Vue Graphe, suite (`feat/web-graph-open-points`, D-103 à D-107, revues du 2026-11-29 ; limites acceptées)** :
   - **Zone vide pendant l'attente de la police** (D-104) : si `document.fonts.load` ne répond pas, chaque nouveau plan ou bascule d'orientation montre la zone vide jusqu'à 1 s, l'ancien graphe étant retiré tout de suite. Inatteignable avec les polices embarquées (D-66) ; piste : retenir l'échéance pour la session.
   - **Mode choisi pendant le chargement du catalogue écrasé** (D-103, revue Opus) : un changement de mode avant le premier calcul ne rend pas le formulaire `dirty`, la restauration remet donc le mode sauvegardé.

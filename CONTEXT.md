@@ -4,7 +4,7 @@ Langage du domaine et index des décisions. Chaque décision porte un identifian
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-107, révision de D-04 dans son fichier) ;
-- [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par module ;
+- [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
