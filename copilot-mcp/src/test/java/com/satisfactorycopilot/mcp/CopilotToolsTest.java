@@ -153,6 +153,15 @@ class CopilotToolsTest {
     }
 
     @Test
+    void a_target_locked_by_mam_research_names_the_research_and_its_id() {
+        ToolOutcome outcome = tools.planProduction(Map.of("targets", List.of(target("Desc_LiquidFuel_C", 10))));
+
+        assertThat(outcome.error()).isTrue();
+        assertThat(outcome.text()).contains(" Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.")
+                .endsWith("\nmamResearchIds à ajouter : Research_Sulfur_LiquidFuel_C");
+    }
+
+    @Test
     void an_unbounded_maximisation_advises_a_fixed_rate() {
         ToolOutcome outcome = tools.planProduction(Map.of("targets", List.of(target("Desc_Water_C", 1)),
                 "mode", "MAXIMISE"));

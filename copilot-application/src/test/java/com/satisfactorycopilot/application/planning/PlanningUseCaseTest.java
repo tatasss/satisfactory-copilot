@@ -7,6 +7,9 @@ import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import com.satisfactorycopilot.solver.Bottleneck;
 import com.satisfactorycopilot.solver.Criterion;
 import com.satisfactorycopilot.solver.Infeasible;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -180,6 +184,61 @@ class PlanningUseCaseTest {
                 List.of("Research_Sulfur_LiquidFuel_C")));
 
         assertThat(available(request)).contains(FUEL).doesNotContain(PLASTIC);
+    }
+
+    @Test
+    void names_the_mam_research_that_would_unlock_an_unreachable_target() {
+        PlanQuery query = fuel(null, null);
+        Infeasible infeasible = (Infeasible) service.plan(query);
+
+        PlanningUseCase.Explanation explanation = service.explain(query, infeasible);
+
+        // Deux recherches débloquent le carburant : la première dans l'ordre d'affichage (Soufre avant Mycélium) reste,
+        // l'autre, superflue une fois la première cochée, n'est pas citée (D-112).
+        assertThat(explanation.missingResearch()).extracting(s -> s.id().value())
+                .containsExactly("Research_Sulfur_LiquidFuel_C");
+        assertThat(explanation.text()).isEqualTo("Objectif inatteignable : il manque une recherche du MAM pour produire"
+                + " Carburant. Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.");
+    }
+
+    @Test
+    void suggests_no_research_when_the_target_is_reachable_once_checked() {
+        assertThat(service.plan(fuel(null, List.of("Research_Sulfur_LiquidFuel_C")))).isNotInstanceOf(Infeasible.class);
+    }
+
+    @Test
+    void suggests_no_research_when_no_research_would_unlock_the_target() {
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_Plastic_C", 10.0)), null, 0);
+        Infeasible infeasible = (Infeasible) service.plan(query);
+
+        PlanningUseCase.Explanation explanation = service.explain(query, infeasible);
+
+        assertThat(explanation.missingResearch()).isEmpty();
+        assertThat(explanation.text()).isEqualTo(InfeasibleExplanation.of(catalog, infeasible)).doesNotContain("Coche");
+    }
+
+    @Test
+    void discontinued_research_are_removed_first_and_current_ones_keep_their_display_order() {
+        Schematic current1 = research("Fusil");
+        Schematic discontinued = research("Discontinued - Rifle Cartridges");
+        Schematic current2 = research("Poudre noire");
+
+        assertThat(PlanningUseCase.removalOrder(List.of(discontinued, current1, current2)))
+                .containsExactly(current1, current2, discontinued);
+    }
+
+    private static Schematic research(String name) {
+        return new Schematic(SchematicId.of("Research_" + name.hashCode() + "_C"), name, SchematicType.MAM, 0, Set.of(),
+                Set.of(), false, false);
+    }
+
+    @Test
+    void lists_several_missing_research_in_one_sentence() {
+        assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B", "C")))
+                .isEqualTo(" Coche les recherches du MAM « A », « B » et « C » pour débloquer l'objectif.");
+        assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B")))
+                .isEqualTo(" Coche les recherches du MAM « A » et « B » pour débloquer l'objectif.");
+        assertThat(InfeasibleExplanation.researchSentence(List.of())).isEmpty();
     }
 
     @Test

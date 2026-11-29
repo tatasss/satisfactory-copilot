@@ -1,5 +1,6 @@
 package com.satisfactorycopilot.app.planning;
 
+import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
 import com.satisfactorycopilot.app.FixtureDocs;
 import com.satisfactorycopilot.app.api.dto.BottleneckDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
@@ -44,7 +45,7 @@ class InfeasibleMappingTest {
         Infeasible infeasible = new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(), "cap reached",
                 plan.scale(), Optional.of(plan), List.of(new Bottleneck(Bottleneck.Kind.CAP, LIQUID_OIL)));
 
-        InfeasibleDto dto = PlanMapper.toInfeasible(catalog, infeasible, "FIXED");
+        InfeasibleDto dto = PlanMapper.toInfeasible(catalog, infeasible, "FIXED", InfeasibleExplanation.of(catalog, infeasible));
 
         assertThat(dto.reason()).isEqualTo("LP_INFEASIBLE");
         assertThat(dto.scale()).isEqualTo(1.0);
@@ -64,7 +65,7 @@ class InfeasibleMappingTest {
         Infeasible infeasible = new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(), "",
                 0.6399, Optional.of(scaled), List.of());
 
-        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED").detail()).isEqualTo("Objectif atteignable à 63 %.");
+        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED", InfeasibleExplanation.of(catalog, infeasible)).detail()).isEqualTo("Objectif atteignable à 63 %.");
     }
 
     @Test
@@ -77,7 +78,7 @@ class InfeasibleMappingTest {
         Infeasible infeasible = new Infeasible(Infeasible.Reason.LP_INFEASIBLE, List.of(), List.of(), "",
                 0.29, Optional.of(scaled), List.of());
 
-        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED").detail()).isEqualTo("Objectif atteignable à 29 %.");
+        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED", InfeasibleExplanation.of(catalog, infeasible)).detail()).isEqualTo("Objectif atteignable à 29 %.");
     }
 
     @Test
@@ -87,7 +88,7 @@ class InfeasibleMappingTest {
         Infeasible infeasible = new Infeasible(Infeasible.Reason.UNREACHABLE, List.of(plastic), List.of(plastic),
                 "", 0, Optional.empty(), List.of());
 
-        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED").detail()).isEqualTo(
+        assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED", InfeasibleExplanation.of(catalog, infeasible)).detail()).isEqualTo(
                 "Objectif inatteignable : seules des recettes ni débloquées par le palier ou une recherche du MAM"
                         + " cochée, ni cochées parmi les alternatives produisent Plastique.");
     }

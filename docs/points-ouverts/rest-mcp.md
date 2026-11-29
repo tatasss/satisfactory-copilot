@@ -2,12 +2,11 @@
 
 - **Recherches du MAM (`feat/mam-research`, `feat/web-mam-research`, D-94 à D-101 ; limites acceptées)** :
   - **Table des arbres écrite à la main** (`MamTree`, D-96) : un arbre ajouté par une mise à jour du jeu, ou un préfixe renommé, range ses recherches dans « Autres » sans échec ; `RealGameMamResearchTest` vérifie qu'aucune n'y tombe sur la version du 2026-11-29. Les noms français des arbres ne viennent pas des fichiers du jeu.
-  - **Pas de prérequis** (D-94) : le joueur coche chaque recherche. Le carburant de fusée demande « Carburant de fusée », « Turbocarburant » et « Charbon compacté » ; avec la seule première, le diagnostic `UNREACHABLE` parle d'une boucle (conditionné ↔ déconditionné) au lieu de nommer la recherche manquante.
   - **Machines non liées au palier** : une recherche peut débloquer une recette dont la machine arrive à un palier plus haut (le mélangeur du carburant de fusée), comme les alternatives.
   - **Items ramassés** : le tissu, le carburant ionisé, les éclats de puissance ou les protéines restent inatteignables avec leurs recherches, car le mycélium, les limaces de puissance et les restes de créatures ne sont produits par aucune recette ni source libre.
   - **Recherches « Discontinued - … »** gardées (D-95) : elles ne débloquent rien de nouveau.
   - **Noms des arbres toujours en français** (D-96, revue Opus) : avec `COPILOT_GAME_DATA_LOCALE=en-US`, « Soufre » côtoie des recherches et des recettes en anglais.
-  - **Diagnostic sans la recherche manquante** (revue Dylan Dog) : le message `UNREACHABLE` nomme l'item verrouillé et cite les recherches du MAM, sans dire laquelle le débloquerait ; un client MCP doit lire `list_mam_research`.
+  - **Diagnostic des recherches manquantes** (D-112, revue Dylan Dog) : si une cible est verrouillée à la fois par une recherche et par le palier (ou une alternative), aucune recherche n'est suggérée, même utile ; une recherche retirée du jeu est repérée par son nom anglais « Discontinued », que les fichiers du jeu ne traduisent pas.
   - **Tri dans un arbre non testé sur la fixture** (revue Opus) : la fixture n'a qu'une recherche par arbre proposé ; le tri par nom puis id et la place d'« Autres » ne sont testés que sur `MamTree` et sur les vraies données (aucune n'y tombe).
 
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :

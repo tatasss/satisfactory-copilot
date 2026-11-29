@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/mam-missing-research` (D-112, 2026-11-29) :
+- Diagnostic sans la recherche manquante : le message `UNREACHABLE` nomme les recherches du MAM qui débloqueraient la cible (REST et MCP, ids en plus dans le MCP).
+- Pas de prérequis, sa conséquence visible : le carburant de fusée avec la seule « Carburant de fusée » cite « Charbon compacté » et « Turbocarburant » au lieu d'une boucle. Les prérequis eux-mêmes restent à la charge du joueur (D-94).
+
 Points clos par `feat/mcp-robustness` (D-111, 2026-11-29) :
 - Exception inattendue au démarrage du MCP : toute erreur de chargement a son message français et sa correction sur stderr, puis la trace (code 1).
 - Erreurs graves de la JVM dans un outil : un débordement de pile ou un manque de mémoire répondent « Erreur interne du serveur. », le serveur reste en vie.

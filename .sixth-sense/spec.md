@@ -1,52 +1,59 @@
-# Spec — Robustesse du serveur MCP (feat/mcp-robustness)
+# Spec — Diagnostic : nommer les recherches du MAM qui manquent (feat/mam-missing-research)
 
 - Statut : **validée le 2026-11-29** (choix A à D acceptés)
-- Une PR : `feat/mcp-robustness`, depuis `master` @ `c51e64a` (merge de la PR #37 ; la PR #38 est encore ouverte, seuls des fichiers de docs sont communs).
-- Spec précédente : `.sixth-sense/specs/web-form-open-points.md` (celle de la PR #38 est archivée dans `.sixth-sense/specs/web-polish-open-points.md`).
-- Modules : `copilot-mcp` et `copilot-application` (recherche). Fonctionnalité (logique sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
+- Une PR : `feat/mam-missing-research`, depuis `master` @ `921a1e0` (merge de la PR #39).
+- Spec précédente : `.sixth-sense/specs/mcp-robustness.md`
+- Modules : `copilot-solver` (une méthode publique), `copilot-application` (le cœur), `copilot-app` et `copilot-mcp` (appel). Fonctionnalité avec logique métier : revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Fermer trois limites de `docs/points-ouverts/rest-mcp.md` (« Serveur MCP », revue Dylan Dog du 2026-11-28) :
+Fermer deux points de `docs/points-ouverts/rest-mcp.md` (recherches du MAM, D-94 à D-101) :
 
-1. **Exception inattendue au démarrage** : `McpMain` ne traduit que `CatalogUnavailableException`. Une `UncheckedIOException` du chargeur ou de `MapMaxima.load()` sort en trace anglaise sur stderr (code 1, stdout vide).
-2. **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException`. Une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.
-3. **Recherche** : les lettres sans décomposition Unicode (ß, ł, ø, œ) ne sont pas repliées ; la longueur minimale compte des unités UTF-16 (un emoji passe pour 2 caractères) ; une recherche faite seulement de séparateurs (« -- ») répond une liste vide.
+1. **Diagnostic sans la recherche manquante** : le message `UNREACHABLE` nomme l'item verrouillé et cite les recherches du MAM en général, sans dire laquelle le débloquerait.
+2. **Pas de prérequis** (sa conséquence visible) : le carburant de fusée demande « Carburant de fusée », « Turbocarburant » et « Charbon compacté » ; avec la seule première, le diagnostic parle d'une boucle au lieu de nommer les deux autres.
+
+Les prérequis eux-mêmes restent hors périmètre (D-94 : le joueur coche chaque recherche).
 
 ## Comportement
 
-### 1. Toute erreur de démarrage a son message français
+### 1. Trouver les recherches qui manquent
 
-1. `McpMain.run` attrape, après `CatalogUnavailableException`, toute autre `RuntimeException` levée en construisant les outils. Sur stderr : « Satisfactory Copilot (MCP) ne peut pas démarrer : erreur inattendue en chargeant les données du jeu (<message>). », puis « Correction : vérifier que le dossier de SATISFACTORY_DOCS_DIR est lisible et que ses fichiers sont ceux du jeu ; la trace suit pour un rapport de bogue. », puis la trace. Code 1, stdout vide, protocole jamais ouvert.
-2. Pour le tester, `run` reçoit la fabrique des outils (`Function<Map<String, String>, CopilotTools>`) ; `main` passe `McpMain::tools`.
+1. Nouvelle méthode publique du solveur, `ProductionPlanner.unreachable(catalog, request)` : le seul diagnostic préalable (`Reachability`), sans LP, avec les mêmes recettes, sources libres et cibles que `plan`. Rend `Optional<Infeasible>`.
+2. `PlanningUseCase.missingResearch(query)`, appelée seulement quand le plan est `UNREACHABLE` :
+   1. Ajouter à la demande toutes les recherches proposées (`MamTree.offered`) que la demande ne coche pas, au même palier et avec les mêmes alternatives. Si la cible reste inatteignable, rendre une liste vide : la cause est ailleurs (palier, alternative, item sans recette).
+   2. Sinon, réduire cet ensemble : retirer chaque recherche ajoutée, de la dernière à la première dans l'ordre d'affichage (arbre, puis nom), et la garder retirée si la cible reste atteignable. Le résultat est un ensemble minimal (aucune recherche n'y est superflue), et les premières dans l'ordre d'affichage restent en cas d'alternative.
+   3. Rendre ces recherches dans l'ordre d'affichage.
+3. Chaque essai est un diagnostic d'atteignabilité seul (point fixe sur les recettes), sans LP : 45 recherches proposées sur les vraies données, environ 90 essais au plus.
 
-### 2. Les erreurs graves d'un outil répondent « Erreur interne du serveur. »
+### 2. Le dire
 
-1. `guarded` attrape aussi `StackOverflowError` et `OutOfMemoryError` : trace sur stderr, réponse « Erreur interne du serveur. » (`isError`), le serveur reste en vie. Les autres `Error` (liaison, assertion) sortent comme aujourd'hui : elles signalent un jar cassé.
-2. `guarded` devient visible du paquet pour être testé directement.
+1. `PlanningUseCase.explain(query, infeasible)` rend le texte français : celui d'`InfeasibleExplanation.of` aujourd'hui, suivi, si des recherches manquent, de « Coche la recherche du MAM « A » pour débloquer l'objectif. » ou « Coche les recherches du MAM « A », « B » et « C » pour débloquer l'objectif. ».
+2. Le REST (`PlanMapper.toInfeasible`, `detail` du 422) et le MCP (`plan_production`) utilisent ce texte. Le MCP ajoute une ligne « mamResearchIds à ajouter : Research_…, Research_… », pour que le client puisse relancer sans lire `list_mam_research`.
+3. Le contrat REST ne change pas (aucun nouveau champ, `openapi.json` inchangé) : le client web affiche déjà le `detail`.
 
-### 3. Recherche
+### Ajustements des revues
 
-1. `normalize` replie, après la décomposition NFD, les lettres sans décomposition : ß → ss, ẞ → ss, æ → ae, œ → oe, ø → o, ł → l, đ → d, ð → d, þ → th, ı → i (et leurs majuscules, par la mise en minuscules faite avant). « grosse » trouve « Große », « oeuf » trouve « Œuf ».
-2. La longueur minimale compte les **lettres et chiffres** (points de code `Character.isLetterOrDigit`) de la recherche normalisée, et non plus les unités UTF-16. « -- », « 😀 » ou « a- » sont refusés : « query : doit contenir au moins 2 lettres ou chiffres, reçu « -- » ». Le schéma d'entrée de l'outil dit « at least 2 letters or digits ».
+- La cause générale est remplacée par « Objectif inatteignable : il manque une recherche (des recherches) du MAM pour produire <cibles>. » quand des recherches suffisent : elle parlait d'une boucle pour le carburant de fusée (revue Opus).
+- Les recherches retirées du jeu (« Discontinued - … ») sont retirées les premières (revue Dylan Dog).
 
 ## Fichiers
 
-- `copilot-mcp/.../McpMain.java` (+ `McpStdioEndToEndTest` ou un nouveau `McpMainTest`) : point 1.
-- `copilot-mcp/.../CopilotTools.java` (+ `CopilotToolsTest`) : point 2 ; message mis à jour.
-- `copilot-mcp/.../ToolDefinitions.java` : description de `query`.
-- `copilot-application/.../CatalogQueries.java` (+ `CatalogQueriesTest`) : point 3.
-- Docs : `docs/decisions/D-111.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/rest-mcp.md` vers `docs/historique.md`, `copilot-mcp/CLAUDE.md` (erreurs de démarrage et des outils).
+- `copilot-solver/.../ProductionPlanner.java` (+ test) : `unreachable`.
+- `copilot-application/.../planning/PlanningUseCase.java` (+ `PlanningUseCaseTest`) : `missingResearch`, `explain`. `InfeasibleExplanation` reçoit les recherches manquantes.
+- `copilot-app/.../PlanningService.java`, `PlanMapper.java` (+ test du 422) ; `copilot-mcp/.../CopilotTools.java` (+ `CopilotToolsTest`).
+- Docs : `docs/decisions/D-112.md` (+ index de `CONTEXT.md`, section MAM de `docs/decisions/README.md`), points déplacés de `docs/points-ouverts/rest-mcp.md` vers `docs/historique.md`, `copilot-application/CLAUDE.md` (cas d'usage), `copilot-solver/CLAUDE.md` (nouvelle méthode publique).
 
 ## Tests (TDD)
 
-1. `McpMainTest` : une fabrique qui lève `UncheckedIOException("disque illisible")` → code 1, stderr contient le message français et la correction, stdout vide.
-2. `CopilotToolsTest` : `guarded` avec une `StackOverflowError`, puis une `OutOfMemoryError` → `isError`, « Erreur interne du serveur. ».
-3. `CatalogQueriesTest` : `normalize` replie « Große Œuf Ølstrøm Łódź » en « grosse oeuf olstrom lodz » ; « -- », « 😀 » et « a- » refusés avec le nouveau message ; « é1 » accepté.
+1. Solveur : `unreachable` rend le même `Infeasible` que `plan` pour une cible verrouillée, et vide pour une cible atteignable.
+2. Cas d'usage, fixture : carburant au palier 9 sans recherche → « Coche la recherche du MAM « … » » (la première des deux qui le débloquent dans l'ordre d'affichage) ; avec la recherche cochée, aucune suggestion (le plan existe) ; cible verrouillée par le palier seulement (plastique au palier 4) → message inchangé, sans suggestion.
+3. Cas d'usage : la réduction ne garde que les recherches nécessaires (une recherche superflue ajoutée par l'étape 1 n'est pas citée).
+4. REST : le `detail` du 422 contient la phrase. MCP : le texte contient la phrase et la ligne des ids.
+5. Vraies données (`RealGameMamResearchTest`, conditionné à `SATISFACTORY_DOCS_DIR`) : carburant de fusée avec la seule « Carburant de fusée » cochée → « Turbocarburant » et « Charbon compacté » cités.
 
 ## Choix à valider
 
-- **A.** Point 1 : un message générique « erreur inattendue » plus la trace, plutôt qu'un message par type d'exception (les causes réelles sont inconnues ; `UncheckedIOException` n'a jamais été observée).
-- **B.** Point 2 : attraper `StackOverflowError` et `OutOfMemoryError` seulement, pas `Throwable`. Après un débordement de pile ou un manque de mémoire, la pile est déroulée et le serveur peut répondre ; les autres `Error` restent fatales.
-- **C.** Point 3 : table explicite de lettres repliées (latin courant), pas de bibliothèque de translittération (ICU, dépendance lourde pour 195 items).
-- **D.** Point 3 : le minimum compte les lettres et chiffres ; ce refus remplace la liste vide de « -- ».
+- **A.** Recherche par ajout de toutes puis retrait une à une (ensemble minimal, déterministe). Écartés : n'essayer que des recherches seules (ne trouve pas le carburant de fusée, qui en demande deux de plus) ; chercher le plus petit ensemble possible (combinatoire).
+- **B.** Seulement les recherches du MAM : le palier et les alternatives ne sont pas suggérés (le point ouvert ne porte que sur le MAM ; une suggestion de palier serait une autre fonctionnalité).
+- **C.** Texte seulement pour le REST (pas de champ `missingMamResearch` dans le 422) ; ids en plus dans le MCP. Écarté pour l'instant : un champ structuré que le client web cocherait d'un clic (changement de contrat, à garder en piste).
+- **D.** La suggestion promet l'atteignabilité, pas un plan au débit demandé : les plafonds peuvent encore limiter (plan partiel au calcul suivant).

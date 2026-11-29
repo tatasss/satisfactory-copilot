@@ -1,5 +1,6 @@
 package com.satisfactorycopilot.application.planning;
 
+import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.ItemId;
@@ -7,12 +8,16 @@ import com.satisfactorycopilot.domain.Progression;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
 import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +39,79 @@ public class PlanningUseCase {
     public PlanningUseCase(CatalogSource catalogSource, ProductionPlanner planner) {
         this.catalogSource = catalogSource;
         this.planner = planner;
+    }
+
+    /**
+     * Explication française d'un plan impossible, la même pour le REST et le MCP (D-63, D-64). Pour une cible
+     * inatteignable, elle nomme aussi les recherches du MAM qui la débloqueraient (D-112).
+     *
+     * @param text            le texte à montrer, recherches comprises
+     * @param missingResearch ces recherches, dans l'ordre d'affichage ; vide si aucune ne suffit ou n'est en cause
+     */
+    public record Explanation(String text, List<Schematic> missingResearch) {
+
+        public Explanation {
+            missingResearch = List.copyOf(missingResearch);
+        }
+    }
+
+    /** Explique {@code infeasible}, le résultat de {@link #plan} pour {@code query}. */
+    public Explanation explain(PlanQuery query, Infeasible infeasible) {
+        GameCatalog catalog = catalogSource.catalog();
+        List<Schematic> missing = infeasible.reason() == Infeasible.Reason.UNREACHABLE
+                ? missingResearch(query) : List.of();
+        return new Explanation(InfeasibleExplanation.of(catalog, infeasible,
+                missing.stream().map(Schematic::name).toList()), missing);
+    }
+
+    /**
+     * Recherches du MAM à cocher en plus pour rendre les cibles atteignables (D-112), au même palier et avec les mêmes
+     * alternatives. Toutes les recherches proposées non cochées sont d'abord ajoutées : si les cibles restent
+     * inatteignables, la cause est ailleurs et la liste est vide. Sinon elles sont retirées une à une, de la dernière
+     * à la première dans l'ordre d'affichage, tant que les cibles restent atteignables : il reste un ensemble dont
+     * aucune n'est superflue, les premières affichées gardées en cas d'alternative. Les recherches retirées du jeu
+     * (« Discontinued - … », D-95) sont essayées en premier au retrait : elles ne restent que si aucune recherche
+     * actuelle ne les remplace. Chaque essai n'est que le diagnostic d'atteignabilité du solveur, sans LP.
+     */
+    List<Schematic> missingResearch(PlanQuery query) {
+        Set<String> checked = new HashSet<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
+        List<Schematic> displayed = new CatalogQueries(catalogSource).mamResearch().stream()
+                .flatMap(tree -> tree.researches().stream())
+                .map(CatalogQueries.MamResearch::schematic)
+                .filter(schematic -> !checked.contains(schematic.id().value()))
+                .toList();
+        List<Schematic> kept = new ArrayList<>(removalOrder(displayed));
+        if (kept.isEmpty() || !reachable(query, kept)) {
+            return List.of();
+        }
+        for (int i = kept.size() - 1; i >= 0; i--) {
+            Schematic removed = kept.remove(i);
+            if (!reachable(query, kept)) {
+                kept.add(i, removed);
+            }
+        }
+        return displayed.stream().filter(kept::contains).toList();
+    }
+
+    /**
+     * Ordre des retraits, qui partent du dernier : l'ordre d'affichage, les recherches retirées du jeu déplacées à la
+     * fin (tri stable), pour qu'elles partent d'abord et qu'une recherche actuelle soit préférée.
+     */
+    static List<Schematic> removalOrder(List<Schematic> displayed) {
+        return displayed.stream().sorted(Comparator.comparing(PlanningUseCase::discontinued)).toList();
+    }
+
+    /** Recherche retirée du jeu mais encore dans ses fichiers (D-95) : son nom, non traduit, le dit. */
+    private static boolean discontinued(Schematic research) {
+        return research.name().startsWith("Discontinued");
+    }
+
+    private boolean reachable(PlanQuery query, List<Schematic> extra) {
+        List<String> research = new ArrayList<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
+        extra.forEach(schematic -> research.add(schematic.id().value()));
+        PlanQuery trial = new PlanQuery(query.targets(), query.alternateRecipeIds(), query.tier(), query.mode(),
+                query.resourceLimits(), research);
+        return planner.unreachable(catalogSource.catalog(), toPlanRequest(trial)).isEmpty();
     }
 
     /**

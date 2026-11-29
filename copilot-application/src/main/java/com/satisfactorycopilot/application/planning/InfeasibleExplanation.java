@@ -17,6 +17,34 @@ public final class InfeasibleExplanation {
     private InfeasibleExplanation() {
     }
 
+    /**
+     * {@link #of(GameCatalog, Infeasible)}, ou, si des recherches du MAM suffisent à débloquer la cible (D-112), une
+     * cause qui le dit suivie de ces recherches, par leur nom dans l'ordre d'affichage. La cause générale (recettes
+     * verrouillées, boucle sans entrée) est alors remplacée : elle orientait vers une boucle quand il manquait des
+     * recherches (revue Opus).
+     */
+    public static String of(GameCatalog catalog, Infeasible infeasible, List<String> missingResearchNames) {
+        if (missingResearchNames.isEmpty()) {
+            return of(catalog, infeasible);
+        }
+        return "Objectif inatteignable : il manque " + (missingResearchNames.size() == 1
+                ? "une recherche du MAM" : "des recherches du MAM") + " pour produire "
+                + names(catalog, infeasible.unreachableTargets()) + "." + researchSentence(missingResearchNames);
+    }
+
+    /** « Coche la recherche du MAM « A » pour débloquer l'objectif. », au pluriel pour plusieurs ; vide sans recherche. */
+    static String researchSentence(List<String> names) {
+        if (names.isEmpty()) {
+            return "";
+        }
+        List<String> quoted = names.stream().map(name -> "« " + name + " »").toList();
+        if (quoted.size() == 1) {
+            return " Coche la recherche du MAM " + quoted.getFirst() + " pour débloquer l'objectif.";
+        }
+        return " Coche les recherches du MAM " + String.join(", ", quoted.subList(0, quoted.size() - 1)) + " et "
+                + quoted.getLast() + " pour débloquer l'objectif.";
+    }
+
     public static String of(GameCatalog catalog, Infeasible infeasible) {
         if (infeasible.reason() == Infeasible.Reason.UNREACHABLE) {
             return unreachable(catalog, infeasible);
