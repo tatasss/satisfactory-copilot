@@ -88,7 +88,7 @@ class InfeasibleMappingTest {
                 "", 0, Optional.empty(), List.of());
 
         assertThat(PlanMapper.toInfeasible(catalog, infeasible, "FIXED").detail()).isEqualTo(
-                "Objectif inatteignable : seules des recettes ni débloquées par le palier ni cochées parmi les alternatives"
-                        + " produisent Plastique.");
+                "Objectif inatteignable : seules des recettes ni débloquées par le palier ou une recherche du MAM"
+                        + " cochée, ni cochées parmi les alternatives produisent Plastique.");
     }
 }

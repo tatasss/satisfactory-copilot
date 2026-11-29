@@ -189,4 +189,45 @@ class CopilotToolsTest {
         assertThat(outcome.error()).isTrue();
         assertThat(outcome.text()).isEqualTo("Erreur interne du serveur.");
     }
+
+    @Test
+    void list_mam_research_gives_the_trees_their_research_and_the_recipes_it_unlocks() {
+        ToolOutcome outcome = tools.listMamResearch(Map.of());
+
+        assertThat(outcome.error()).isFalse();
+        List<Map<String, Object>> trees = list(outcome.structured(), "trees");
+        assertThat(trees).extracting(tree -> tree.get("name")).containsExactly("Soufre", "Mycélium");
+        assertThat(list(trees.getFirst(), "researches")).containsExactly(Map.of(
+                "id", "Research_Sulfur_LiquidFuel_C", "name", "Carburant liquide",
+                "recipes", List.of(Map.of("id", "Recipe_LiquidFuel_C", "name", "Carburant", "alternate", false))));
+    }
+
+    @Test
+    void list_mam_research_takes_no_argument() {
+        ToolOutcome outcome = tools.listMamResearch(Map.of("tree", "sulfur"));
+
+        assertThat(outcome.error()).isTrue();
+        assertThat(outcome.text()).contains("tree");
+    }
+
+    @Test
+    void plan_production_uses_the_recipes_of_the_checked_mam_research() {
+        Map<String, Object> args = Map.of("targets", List.of(target("Desc_LiquidFuel_C", 10)),
+                "mamResearchIds", List.of("Research_Sulfur_LiquidFuel_C"));
+
+        ToolOutcome outcome = tools.planProduction(args);
+
+        assertThat(outcome.error()).isFalse();
+        assertThat(outcome.structured()).containsEntry("status", "OPTIMAL");
+    }
+
+    @Test
+    void a_mam_research_that_is_not_offered_is_an_unknown_reference() {
+        ToolOutcome outcome = tools.planProduction(Map.of("targets", List.of(target("Desc_LiquidFuel_C", 10)),
+                "mamResearchIds", List.of("Schematic_5-1_C")));
+
+        assertThat(outcome.error()).isTrue();
+        assertThat(outcome.text()).isEqualTo("Référence inconnue :\n- mamResearchIds[0] : Schematic_5-1_C n'est pas"
+                + " une recherche du MAM proposée");
+    }
 }

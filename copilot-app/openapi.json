@@ -291,6 +291,48 @@
         "required" : [ "exact", "rounded" ],
         "type" : "object"
       },
+      "MamResearchDto" : {
+        "properties" : {
+          "id" : {
+            "example" : "Research_Sulfur_RocketFuel_C",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "recipes" : {
+            "description" : "Recettes de production qu'elle débloque, triées par nom",
+            "items" : {
+              "$ref" : "#/components/schemas/RecipeRefDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "id", "name", "recipes" ],
+        "type" : "object"
+      },
+      "MamTreeDto" : {
+        "properties" : {
+          "id" : {
+            "description" : "Identifiant stable de l'arbre ; « other » pour une recherche d'un arbre inconnu",
+            "example" : "sulfur",
+            "type" : "string"
+          },
+          "name" : {
+            "example" : "Soufre",
+            "type" : "string"
+          },
+          "researches" : {
+            "description" : "Recherches proposées, triées par nom",
+            "items" : {
+              "$ref" : "#/components/schemas/MamResearchDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "id", "name", "researches" ],
+        "type" : "object"
+      },
       "NodeRateDto" : {
         "properties" : {
           "id" : {
@@ -312,6 +354,13 @@
         "properties" : {
           "alternateRecipeIds" : {
             "description" : "Recettes alternatives choisies ; absent = aucune",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "mamResearchIds" : {
+            "description" : "Recherches du MAM faites (GET /api/mam-research), ajoutées au palier ; une recherche ne débloque pas celles qui la précèdent dans son arbre ; absent = aucune",
             "items" : {
               "type" : "string"
             },
@@ -656,6 +705,39 @@
         },
         "summary" : "Liste tous les items, ressources brutes comprises, triés par nom",
         "tags" : [ "item-controller" ]
+      }
+    },
+    "/api/mam-research" : {
+      "get" : {
+        "description" : "Seulement les recherches hors FICSMAS qui débloquent au moins une recette de production. Une recherche cochée ne débloque pas celles qui la précèdent dans son arbre (D-94).",
+        "operationId" : "mamResearch",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MamTreeDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            },
+            "description" : "Erreur interne (`/problems/internal-error`), sans détail"
+          }
+        },
+        "summary" : "Liste les recherches du MAM que mamResearchIds peut cocher, groupées par arbre",
+        "tags" : [ "mam-research-controller" ]
       }
     },
     "/api/plans" : {

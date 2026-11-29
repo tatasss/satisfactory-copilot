@@ -107,4 +107,41 @@ class PlanQueryValidatorTest {
                 new FieldError("resourceLimits[2].itemId",
                         "Desc_Plastic_C n'est pas une ressource brute plafonnable"));
     }
+
+    private static PlanQuery research(String... ids) {
+        return new PlanQuery(List.of(new PlanQuery.Target("Desc_Plastic_C", 10.0)), null, null, null, null,
+                java.util.Arrays.asList(ids));
+    }
+
+    @Test
+    void mam_research_is_optional_and_an_offered_one_is_accepted() {
+        assertThatCode(() -> PlanQueryValidator.validate(research(), catalog)).doesNotThrowAnyException();
+        assertThatCode(() -> PlanQueryValidator.validate(research("Research_Sulfur_LiquidFuel_C"), catalog))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void a_null_blank_or_repeated_mam_research_is_an_invalid_request() {
+        InvalidPlanQueryException e = rejected(research(null, " ", "Research_Sulfur_LiquidFuel_C",
+                "Research_Sulfur_LiquidFuel_C"));
+
+        assertThat(e.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(e.errors()).containsExactly(
+                new FieldError("mamResearchIds[0]", "ne doit pas être nul"),
+                new FieldError("mamResearchIds[1]", "est obligatoire, reçu une chaîne vide"),
+                new FieldError("mamResearchIds[3]", "recherche en double : Research_Sulfur_LiquidFuel_C"));
+    }
+
+    @Test
+    void an_unknown_or_not_offered_mam_research_is_an_unknown_reference() {
+        InvalidPlanQueryException e = rejected(research("Research_Inconnue_C", "Schematic_5-1_C",
+                "Research_Caterium_XenoZapper_C"));
+
+        assertThat(e.kind()).isEqualTo(Kind.UNKNOWN_REFERENCE);
+        assertThat(e.errors()).containsExactly(
+                new FieldError("mamResearchIds[0]", "recherche inconnue : Research_Inconnue_C"),
+                new FieldError("mamResearchIds[1]", "Schematic_5-1_C n'est pas une recherche du MAM proposée"),
+                new FieldError("mamResearchIds[2]",
+                        "Research_Caterium_XenoZapper_C n'est pas une recherche du MAM proposée"));
+    }
 }

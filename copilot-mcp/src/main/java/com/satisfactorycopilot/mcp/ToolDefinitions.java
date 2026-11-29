@@ -34,8 +34,17 @@ final class ToolDefinitions {
                         """
                         List the alternate recipes (unlocked by hard drives), sorted by name. Pass itemId to keep \
                         only those that produce that item. Alternates are never used by plan_production unless \
-                        their ids are passed in alternateRecipeIds.""",
+                        their ids are passed in alternateRecipeIds, or a research passed in mamResearchIds grants \
+                        them (list_mam_research shows them with alternate: true).""",
                         ALTERNATES_INPUT, ALTERNATES_OUTPUT, tools::listAlternateRecipes),
+                spec(json, "list_mam_research", "List MAM research",
+                        """
+                        List the MAM research the player can declare as done, grouped by research tree (Sulfur, \
+                        Caterium, Mycelia...), with the production recipes each one unlocks. Only research that \
+                        unlocks at least one production recipe is listed. Pass the ids of the research the player \
+                        has completed in plan_production's mamResearchIds; a research does not imply the ones \
+                        before it in its tree, so pass each one.""",
+                        NO_INPUT, MAM_OUTPUT, tools::listMamResearch),
                 spec(json, "plan_production", "Plan production",
                         """
                         Compute an optimal production plan with a linear-programming solver: recipes, machine \
@@ -47,9 +56,9 @@ final class ToolDefinitions {
                         resourceLimits caps raw resource extraction per minute, from 0 (the player has none) to 1e6; \
                         resources left out use the whole map's maximum, and from tier 9 the Converter can turn \
                         them into a capped ore, so cap every resource the player can really extract. tier (0-9, \
-                        default 9) unlocks the \
-                        milestones up to that tier; MAM research is never unlocked. Item names in the result are \
-                        in French.""",
+                        default 9) unlocks the milestones up to that tier; MAM research is unlocked only through \
+                        mamResearchIds (ids from list_mam_research), one by one, with all its recipes. Item names \
+                        in the result are in French.""",
                         PLAN_INPUT, PLAN_OUTPUT, tools::planProduction));
     }
 
@@ -120,6 +129,18 @@ final class ToolDefinitions {
               "products": {"type": "array", "items": %s}}}}},
              "required": ["recipes"]}""".formatted(NAMED, NAMED);
 
+    private static final String NO_INPUT = """
+            {"type": "object", "properties": {}, "additionalProperties": false}""";
+
+    private static final String MAM_OUTPUT = """
+            {"type": "object", "properties": {"trees": {"type": "array", "items": {"type": "object", "properties": {
+              "id": {"type": "string"}, "name": {"type": "string"},
+              "researches": {"type": "array", "items": {"type": "object", "properties": {
+                "id": {"type": "string"}, "name": {"type": "string"},
+                "recipes": {"type": "array", "items": {"type": "object", "properties": {
+                  "id": {"type": "string"}, "name": {"type": "string"}, "alternate": {"type": "boolean"}}}}}}}}}}},
+             "required": ["trees"]}""";
+
     private static final String PLAN_INPUT = """
             {"type": "object", "properties": {
               "targets": %s,
@@ -128,7 +149,9 @@ final class ToolDefinitions {
               "tier": {"type": "integer", "minimum": 0, "maximum": 9, "default": 9},
               "alternateRecipeIds": {"type": "array", "items": {"type": "string"},
                                      "description": "Alternate recipe ids from list_alternate_recipes"},
-              "resourceLimits": %s},
+              "resourceLimits": %s,
+              "mamResearchIds": {"type": "array", "items": {"type": "string"},
+                                 "description": "Completed MAM research ids from list_mam_research"}},
              "required": ["targets"], "additionalProperties": false}""".formatted(TARGETS, LIMITS);
 
     private static final String PLAN_OUTPUT = """

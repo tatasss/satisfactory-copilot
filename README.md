@@ -21,7 +21,7 @@ Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/
 - **Sous-produits** : réutilisés dans la chaîne quand c'est possible, sinon envoyés à l'AWESOME Sink avec les points gagnés.
 - **Objectif inatteignable** : le solveur calcule la fraction atteignable (λ), rend le plan partiel et nomme les goulots (plafond d'une ressource, surplus interdit).
 - **Deux vues** : un graphe de flux (zoom, mini-carte, orientation horizontale ou verticale) et un tableau, son équivalent accessible.
-- **API REST** documentée par Swagger : `GET /api/items`, `GET /api/alternate-recipes`, `POST /api/plans`.
+- **API REST** documentée par Swagger : `GET /api/items`, `GET /api/alternate-recipes`, `GET /api/resources`, `GET /api/mam-research`, `POST /api/plans`.
 - **Serveur MCP** : une IA (Claude Code, Claude Desktop) cherche les items, consulte les alternatives et calcule des plans, y compris « combien au maximum avec mes ressources ? » (mode MAXIMISE et plafonds saisis, pour l'instant réservés au MCP).
 
 ## Démarrage rapide
@@ -56,7 +56,7 @@ Le serveur MCP est un jar lancé par le client en stdio. Il faut Java 25 sur le 
 - Sous Windows, le serveur lancé verrouille son jar : désactiver le serveur (`/mcp` dans Claude Code) avant de relancer un build Maven.
 - Claude Code signale `${SATISFACTORY_DOCS_DIR}` comme variable manquante si elle n'est pas définie dans l'environnement où il est lancé.
 
-Outils : `search_items`, `list_alternate_recipes` et `plan_production`. Ce dernier accepte les modes `FIXED` et `MAXIMISE`, et des plafonds `resourceLimits`. Le détail est dans [copilot-mcp/CLAUDE.md](copilot-mcp/CLAUDE.md).
+Outils : `search_items`, `list_alternate_recipes`, `list_mam_research` et `plan_production`. Ce dernier accepte les modes `FIXED` et `MAXIMISE`, des plafonds `resourceLimits`, et les recherches du MAM faites (`mamResearchIds`), cochées une à une. Le détail est dans [copilot-mcp/CLAUDE.md](copilot-mcp/CLAUDE.md).
 
 ## Architecture
 

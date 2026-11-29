@@ -13,7 +13,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@WebMvcTest({ItemController.class, AlternateRecipeController.class, ResourceController.class})
+@WebMvcTest({ItemController.class, AlternateRecipeController.class, ResourceController.class,
+        MamResearchController.class})
 @Import(CatalogReadControllersTest.Fixture.class)
 class CatalogReadControllersTest {
 
@@ -70,6 +71,31 @@ class CatalogReadControllersTest {
                         [{
                           "item": {"id": "Desc_LiquidOil_C", "name": "Pétrole brut", "form": "LIQUID"},
                           "mapMaximumPerMinute": 12600.0
+                        }]
+                        """);
+    }
+
+    @Test
+    void mam_research_lists_the_offered_research_by_tree_with_the_recipes_it_unlocks() {
+        // Catérium absent : sa seule recherche de la fixture ne débloque qu'un équipement fait à l'établi.
+        assertThat(mvc.get().uri("/api/mam-research")).hasStatusOk()
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .bodyJson().isStrictlyEqualTo("""
+                        [{
+                          "id": "sulfur", "name": "Soufre",
+                          "researches": [{
+                            "id": "Research_Sulfur_LiquidFuel_C", "name": "Carburant liquide",
+                            "recipes": [{"id": "Recipe_LiquidFuel_C", "name": "Carburant", "alternate": false}]
+                          }]
+                        }, {
+                          "id": "mycelia", "name": "Mycélium",
+                          "researches": [{
+                            "id": "Research_Mycelia_ResidualFuel_C", "name": "Carburant résiduel",
+                            "recipes": [{"id": "Recipe_Alternate_ResidualFuel_C",
+                                         "name": "Carburant résiduel (alternative)", "alternate": false},
+                                        {"id": "Recipe_Alternate_Plastic_1_C",
+                                         "name": "Plastique recyclé (alternative)", "alternate": true}]
+                          }]
                         }]
                         """);
     }

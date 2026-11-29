@@ -9,6 +9,8 @@ import com.satisfactorycopilot.domain.Machine;
 import com.satisfactorycopilot.domain.MachineId;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +39,21 @@ class DocsCatalogLoaderTest {
     @Test
     void keeps_only_recipes_produced_by_a_machine() {
         assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).extracting(Recipe::id).containsExactlyInAnyOrder(
-                RecipeId.of("Recipe_Plastic_C"), RecipeId.of("Recipe_Alternate_Plastic_1_C"));
+                RecipeId.of("Recipe_Plastic_C"), RecipeId.of("Recipe_Alternate_Plastic_1_C"),
+                RecipeId.of("Recipe_LiquidFuel_C"), RecipeId.of("Recipe_Alternate_ResidualFuel_C"));
+    }
+
+    @Test
+    void reads_mam_research_and_keeps_only_its_machine_recipes() {
+        assertThat(catalog.schematic(SchematicId.of("Research_Sulfur_LiquidFuel_C")).orElseThrow())
+                .satisfies(s -> assertThat(s.type()).isEqualTo(SchematicType.MAM))
+                .satisfies(s -> assertThat(s.unlockedRecipes()).containsExactly(RecipeId.of("Recipe_LiquidFuel_C")));
+        // Le Xeno-Zapper se fabrique à l'établi : la recherche reste, sans recette.
+        assertThat(catalog.schematic(SchematicId.of("Research_Caterium_XenoZapper_C")).orElseThrow().unlockedRecipes())
+                .isEmpty();
+        // Une recette « Alternate: … » débloquée par le seul MAM n'est pas alternative (pas de disque dur).
+        assertThat(catalog.recipe(RecipeId.of("Recipe_Alternate_ResidualFuel_C")).orElseThrow().alternate())
+                .isFalse();
     }
 
     @Test
