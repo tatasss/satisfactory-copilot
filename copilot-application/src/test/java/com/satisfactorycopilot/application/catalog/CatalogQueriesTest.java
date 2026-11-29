@@ -107,6 +107,18 @@ class CatalogQueriesTest {
     }
 
     @Test
+    void a_query_of_combining_marks_only_is_refused() {
+        assertThatThrownBy(() -> queries.searchItems("́́", 20))
+                .isInstanceOf(InvalidCatalogQueryException.class)
+                .hasMessageStartingWith("query : doit contenir au moins 2 lettres ou chiffres");
+    }
+
+    @Test
+    void a_single_sharp_s_counts_as_two_letters_once_folded() {
+        assertThat(queries.searchItems("ß", 20)).isEmpty();
+    }
+
+    @Test
     void a_query_of_one_letter_and_one_digit_is_accepted() {
         assertThat(queries.searchItems("é1", 20)).isEmpty();
     }

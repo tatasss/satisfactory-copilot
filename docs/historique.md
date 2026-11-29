@@ -2,6 +2,11 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/mcp-robustness` (D-111, 2026-11-29) :
+- Exception inattendue au démarrage du MCP : toute erreur de chargement a son message français et sa correction sur stderr, puis la trace (code 1).
+- Erreurs graves de la JVM dans un outil : un débordement de pile ou un manque de mémoire répondent « Erreur interne du serveur. », le serveur reste en vie.
+- Recherche : ß, æ, œ, ø, ł, đ, ð, þ et ı sont repliées ; la longueur minimale compte les lettres et chiffres (points de code), si bien qu'un emoji seul ou « -- » sont refusés au lieu de répondre une liste vide.
+
 Points clos par `feat/web-form-open-points` (D-108, 2026-11-29) :
 - Mode choisi pendant le chargement du catalogue écrasé par la restauration : changer de mode compte comme une saisie, et « Réessayer » ne restaure alors rien.
 - Erreur du serveur effacée sans envoi : si une autre erreur bloque la soumission, l'erreur du serveur est remise et reste affichée.

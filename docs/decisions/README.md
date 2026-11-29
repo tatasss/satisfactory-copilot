@@ -31,7 +31,7 @@ Maquette de référence : `docs/design/maquette-v1.pdf` (vues Graphe et Tableau 
 
 ### Serveur MCP (roundtable du 2026-11-28, D-58 et suivantes)
 
-[D-58](D-58.md), [D-59](D-59.md), [D-60](D-60.md), [D-61](D-61.md), [D-62](D-62.md), [D-63](D-63.md), [D-64](D-64.md), [D-65](D-65.md).
+[D-58](D-58.md), [D-59](D-59.md), [D-60](D-60.md), [D-61](D-61.md), [D-62](D-62.md), [D-63](D-63.md), [D-64](D-64.md), [D-65](D-65.md), [D-111](D-111.md).
 
 ### Finitions du client et du front (roundtable du 2026-11-28, D-66 et suivantes)
 

@@ -14,16 +14,11 @@
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.
   - **Test de fumée Docker** : `docker.yml` n'appelle ni `GET /api/resources` ni une requête MAXIMISE ; le relais nginx de `/api/` est générique.
 - **Serveur MCP (`feat/mcp-server`, revue Dylan Dog du 2026-11-28 ; limites acceptées en v1)** :
-  - **Exception inattendue au démarrage** : `McpMain` ne traduit que `CatalogUnavailableException`. Une `UncheckedIOException` du chargeur ou de `MapMaxima.load()` sort en trace anglaise sur stderr (code 1, stdout vide).
+  - **Erreur grave hors de `guarded`** (D-111, revue Dylan Dog) : un `StackOverflowError` ou un `OutOfMemoryError` pendant `toResult` (construction du `CallToolResult`), la sérialisation par le transport ou le `LOG.error` lui-même ne serait pas traduit ; aucun déclencheur connu.
   - **stdin fermé juste après les requêtes** (usage scripté) : le serveur s'arrête à la fin de stdin et peut perdre des réponses encore en cours. Un vrai client MCP garde stdin ouvert.
   - **Langue sensible à la casse** : `COPILOT_GAME_DATA_LOCALE=en-us` cherche `en-us.json`, absent sur un système de fichiers sensible à la casse. Le message d'erreur reste juste.
-  - **Recherche** :
-    - les lettres sans décomposition Unicode (ß, ł, ø, œ) ne sont pas repliées ;
-    - la longueur minimale compte des unités UTF-16 (un emoji passe pour 2 caractères) ;
-    - une recherche faite seulement de séparateurs (« -- ») répond une liste vide.
   - **Message de l'eau** : toute ressource brute qui n'est pas une source libre reçoit le message de l'eau, ce qui n'est juste qu'avec les données actuelles (D-09).
   - **MAXIMISE aux extrêmes** :
     - des proportions sur 15 ordres de grandeur donnent « Plan impossible » sans cause ;
     - un plafond proche de 1e9 sur une ressource multipliée par les recettes pouvait donner `UNBOUNDED`, avec le conseil d'ajouter un plafond qui existe déjà ; les plafonds sont désormais bornés à 1e6 (D-75), mais le cas n'est pas réexaminé. Il vaut aussi pour le 422 `unbounded-plan` du REST (D-73).
   - **Plafonds partiels** : une ressource sans plafond saisi garde le maximum de toute la carte. Au palier 9, le Converter transforme d'autres minerais en minerai de fer, si bien que « 480 de fer et 240 de cuivre » donne 262 ordinateurs/min, limités par le pétrole brut. C'est conforme au jeu, mais surprenant ; la description de l'outil le dit.
-  - **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException` ; une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.

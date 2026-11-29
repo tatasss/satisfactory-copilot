@@ -14,7 +14,7 @@ SATISFACTORY_DOCS_DIR=... java -jar copilot-mcp/target/copilot-mcp.jar   # parle
 
 - **SDK**: official MCP Java SDK `io.modelcontextprotocol.sdk:mcp` 2.2.0, which is `mcp-core` plus `mcp-json-jackson3`. Its JSON schema validator also uses Jackson 3, and `reactor-core` is pinned to 3.9.0 (the SDK pulls an RC). No Spring, no Jackson 2: both enforcer rules apply.
 - **Transport**: stdio only (D-61). `McpMain` reads `SATISFACTORY_DOCS_DIR` (required) and `COPILOT_GAME_DATA_LOCALE` (default `fr`, a language tag, blank = default).
-  - On a loading failure it writes the French message and fix on stderr and exits with code 1, before opening the protocol.
+  - On a loading failure it writes the French message and fix on stderr and exits with code 1, before opening the protocol. Any other `RuntimeException` at startup gets a generic French message and fix, then its stack trace (D-111); `run` takes the tools factory so `McpMainTest` can make it fail.
   - When the language is not `en-US`, `en-US.json` is loaded a second time for the English names used by the search (≈ +0.1 s; the whole startup takes about 1 s on the real data).
   - The process exits with code 0 when the client closes stdin.
 - **stdout is the protocol**: nothing else may write there.
@@ -33,6 +33,6 @@ SATISFACTORY_DOCS_DIR=... java -jar copilot-mcp/target/copilot-mcp.jar   # parle
   Errors are text with `isError`:
   - « Requête invalide » or « Référence inconnue », followed by one `- champ : message` line per field;
   - « Plan impossible : » followed by `InfeasibleExplanation`, when λ = 0;
-  - « Erreur interne du serveur. », with the stack trace on stderr.
+  - « Erreur interne du serveur. », with the stack trace on stderr; `guarded` also turns a `StackOverflowError` or an `OutOfMemoryError` into it (D-111).
 - **Delivery**: `maven-shade-plugin` builds `copilot-mcp.jar` (`Main-Class`, `Multi-Release: true`, merged `META-INF/services` and Apache licence/notice files). `.mcp.json` at the root declares it for Claude Code, with `${SATISFACTORY_DOCS_DIR}` taken from the user's environment. **On Windows, a running server locks its jar**: while a Claude Code session has the server running, `package`, `verify` and `clean` cannot overwrite or delete `target/copilot-mcp.jar`. Disable the server with `/mcp` (or close the session) before building.
 - **Tests**: `CopilotToolsTest` runs on the fixture (`FixtureCatalog` from the copilot-application test-jar). `McpStdioEndToEndTest` launches `McpMain` as a subprocess on the test classpath and checks initialize, tools/list, each tool, stdout cleanliness, the exit when stdin closes, and the missing-variable failure.
