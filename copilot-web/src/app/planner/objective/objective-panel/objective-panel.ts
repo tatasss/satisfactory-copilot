@@ -10,7 +10,7 @@ import { MatInput } from '@angular/material/input';
 
 import type { PlanRequestDto, RecipeRefDto, ResourceDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
-import { formatNumber, rateUnit } from '../../../shared/format/format';
+import { formatNumber, itemLabels, rateUnit } from '../../../shared/format/format';
 import { CatalogState } from '../../../shared/catalog/catalog-state';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
 import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField, limitRateField } from '../../field-paths';
@@ -191,9 +191,18 @@ export class ObjectivePanel {
   /** Item d'id donné, tel que l'autocomplétion le met dans le champ après un choix dans la liste (D-105). */
   private readonly itemById = computed(() => new Map(this.items().map(item => [item.id, item])));
 
+  /** Libellé de chaque item : son nom, avec sa forme si un autre item porte le même nom (D-110). */
+  private readonly labels = computed(() => itemLabels(this.items()));
+
+  /** Les items et leur libellé, pour filtrer les options sur ce que le joueur lit. */
+  private readonly labelledItems = computed(() => {
+    const labels = this.labels();
+    return this.items().map(item => ({ item, name: labels.get(item.id) ?? item.name }));
+  });
+
   /**
-   * Items que désigne le champ (D-105) : celui dont l'id est dans le champ, sinon ceux dont le nom (sans accents ni
-   * casse) est le texte saisi. Plusieurs, si des items portent le même nom.
+   * Items que désigne le champ (D-105) : celui dont l'id est dans le champ, sinon ceux dont le nom ou le libellé (D-110),
+   * sans accents ni casse, est le texte saisi. Plusieurs, si le texte est un nom que portent plusieurs items.
    */
   private readonly candidates = computed(() => {
     const value = this.model().item;
@@ -202,7 +211,11 @@ export class ObjectivePanel {
       return [chosen];
     }
     const key = searchKey(value);
-    return key ? this.items().filter(item => searchKey(item.name) === key) : [];
+    return key
+      ? this.labelledItems()
+          .filter(({ item, name }) => searchKey(item.name) === key || searchKey(name) === key)
+          .map(({ item }) => item)
+      : [];
   });
 
   /** L'item du champ ; aucun si le texte ne désigne rien, ou plusieurs items (voir `candidates`). */
@@ -214,11 +227,11 @@ export class ObjectivePanel {
   protected readonly unit = computed(() => rateUnit(this.selectedItem()?.form ?? 'SOLID'));
 
   /** Nom que le champ affiche pour la valeur de l'option choisie (son id) ; un texte tapé reste tel quel. */
-  protected readonly itemLabel = (value: string | null): string => (value ? (this.itemById().get(value)?.name ?? value) : '');
+  protected readonly itemLabel = (value: string | null): string => (value ? (this.labels().get(value) ?? value) : '');
 
-  /** Les options suivent le texte que le champ affiche, donc le nom de l'item une fois qu'il est choisi. */
+  /** Les options suivent le texte que le champ affiche, donc le libellé de l'item une fois qu'il est choisi. */
   protected readonly itemOptions = computed(() =>
-    filterByName(this.items(), this.itemLabel(this.model().item)).slice(0, 50),
+    filterByName(this.labelledItems(), this.itemLabel(this.model().item)).slice(0, 50),
   );
 
   protected readonly relevantItemIds = computed(() => {

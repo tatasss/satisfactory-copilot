@@ -683,7 +683,27 @@ describe('ObjectivePanel, deux items de même nom (D-105)', () => {
     await item.enterText('jumeau');
 
     const options = await item.getOptions();
-    expect(await Promise.all(options.map(option => option.getText()))).toEqual(['Jumeau', 'Jumeau']);
+    expect(await Promise.all(options.map(option => option.getText()))).toEqual(['Jumeau (solide)', 'Jumeau (liquide)']);
+  });
+
+  it('affiche dans le champ le nom et la forme de l’item choisi (D-110)', async () => {
+    await choose(1);
+
+    const item = await itemInput();
+    expect(await item.getValue()).toBe('Jumeau (liquide)');
+    await item.focus();
+    const options = await item.getOptions();
+    expect(await Promise.all(options.map(option => option.getText()))).toEqual(['Jumeau (liquide)']);
+  });
+
+  it('retrouve l’item tapé à la main avec sa forme (D-110)', async () => {
+    await (await itemInput()).enterText('jumeau (liquide)');
+    await (await rateInput()).setValue('3');
+    await clickCalculate();
+
+    const [request] = plans();
+    expect(request.request.body.targets).toEqual([{ itemId: TWIN_B.id, ratePerMinute: 3 }]);
+    request.flush(COMPUTER_PLAN);
   });
 
   it('envoie l’id du premier item quand il est choisi dans la liste', async () => {

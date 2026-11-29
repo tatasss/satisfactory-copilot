@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent, formatPower, formatQuantity, formatRate, planTitle, pluralLabel, rateUnit } from './format';
+import { formatNumber, itemLabels, formatPercent, formatPower, formatQuantity, formatRate, planTitle, pluralLabel, rateUnit } from './format';
 
 // Les espaces insécables de fr-FR (U+202F) sont normalisés pour la lisibilité des attentes.
 const NO_BREAK_SPACES = new RegExp(`[${String.fromCharCode(0xa0, 0x202f)}]`, 'g');
@@ -61,5 +61,28 @@ describe('formatage fr-FR', () => {
     expect(rateUnit('SOLID')).toBe('/min');
     expect(rateUnit('LIQUID')).toBe('m³/min');
     expect(rateUnit('GAS')).toBe('m³/min');
+  });
+});
+
+describe('itemLabels (D-110)', () => {
+  it('garde le nom seul d’un item dont le nom est unique', () => {
+    const labels = itemLabels([
+      { id: 'a', name: 'Fer', form: 'SOLID' },
+      { id: 'b', name: 'Eau', form: 'LIQUID' },
+    ]);
+
+    expect(labels.get('a')).toBe('Fer');
+    expect(labels.get('b')).toBe('Eau');
+  });
+
+  it('ajoute la forme aux items dont le nom est le même, sans tenir compte des accents ni de la casse', () => {
+    const labels = itemLabels([
+      { id: 'a', name: 'Azote', form: 'SOLID' },
+      { id: 'b', name: 'azote', form: 'LIQUID' },
+      { id: 'c', name: 'Azoté', form: 'GAS' },
+      { id: 'd', name: 'Fer', form: 'SOLID' },
+    ]);
+
+    expect([...labels.values()]).toEqual(['Azote (solide)', 'azote (liquide)', 'Azoté (gaz)', 'Fer']);
   });
 });

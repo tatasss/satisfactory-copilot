@@ -25,8 +25,8 @@
     <input matInput class="item-input" [formField]="objective.item" [matAutocomplete]="itemAuto" />
     <mat-icon matSuffix aria-hidden="true">arrow_drop_down</mat-icon>
     <mat-autocomplete #itemAuto="matAutocomplete" [displayWith]="itemLabel">
-      @for (item of itemOptions(); track item.id) {
-        <mat-option [value]="item.id">{{ item.name }}</mat-option>
+      @for (option of itemOptions(); track option.item.id) {
+        <mat-option [value]="option.item.id">{{ option.name }}</mat-option>
       }
     </mat-autocomplete>
     @if (objective.item().errors()[0]; as error) {
