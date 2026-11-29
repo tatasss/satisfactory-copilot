@@ -96,9 +96,9 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-48](docs/decisions/D-48.md) | Livraison de la vue Graphe (`feat/plan-graph`, spike Foblex). |
 | [D-49](docs/decisions/D-49.md) | Données du jeu montées en lecture seule, jamais copiées dans l'image. |
 | [D-50](docs/decisions/D-50.md) | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
-| [D-51](docs/decisions/D-51.md) | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50`, `mem_limit: 512m`. |
+| [D-51](docs/decisions/D-51.md) | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50` dans l'`ENTRYPOINT`, `mem_limit: 512m`. |
 | [D-52](docs/decisions/D-52.md) | **Révisée par D-57.** Front assemblé dans le Dockerfile. |
-| [D-53](docs/decisions/D-53.md) | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
+| [D-53](docs/decisions/D-53.md) | Actuator : `health` seul, sans détails ni espace disque, sondes liveness/readiness, même port 8080. |
 | [D-54](docs/decisions/D-54.md) | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
 | [D-55](docs/decisions/D-55.md) | `compose.yaml` : ports sur `127.0.0.1`, volume des données en lecture seule, non-root (ajusté par D-57). |
 | [D-56](docs/decisions/D-56.md) | CI `docker.yml` : build sans push et test de fumée du compose sur la fixture (ajusté par D-57). |

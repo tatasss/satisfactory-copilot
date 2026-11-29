@@ -64,12 +64,13 @@ COPY --from=app /extracted/application/ ./
 # Le front relaie l'API en même origine : aucune origine CORS, et les X-Forwarded-* de nginx sont lus (D-54).
 ENV SATISFACTORY_DOCS_DIR=/data/docs \
     COPILOT_CORS_ALLOWED_ORIGINS= \
-    SERVER_FORWARD_HEADERS_STRATEGY=native \
-    JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=50
+    SERVER_FORWARD_HEADERS_STRATEGY=native
 
 USER 10001
 EXPOSE 8080
 # Santé seule (D-53) ; le catalogue étant chargé au démarrage, UP implique un catalogue chargé (D-24, D-51).
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
     CMD wget -qO- http://localhost:8080/actuator/health || exit 1
-ENTRYPOINT ["java", "-jar", "/app/application.jar"]
+# Tas à 50 % de la mémoire du conteneur (D-51), sur la ligne de commande pour qu'un JAVA_TOOL_OPTIONS redéfini ne le
+# perde pas ; elle l'emporte sur JAVA_TOOL_OPTIONS : pour changer le tas, changer mem_limit.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-jar", "/app/application.jar"]

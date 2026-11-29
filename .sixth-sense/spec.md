@@ -1,15 +1,14 @@
-# Spec — Dossier des données : structure à la casse près, dossier vide (feat/catalog-docs-dir)
+# Spec — Conteneur : tas de la JVM et santé sans le disque (feat/container-jvm-health)
 
-- Statut : **validée le 2026-11-29** (lots A et B de `.sixth-sense/specs/conclude-open-points.md`)
-- Depuis `docs/conclude-open-points` @ `1e66872` (pas encore sur `master`), pour éviter un conflit sur `docs/points-ouverts/`.
-- **Petite tâche** : `DocsDirectoryCatalogSource` et son test, plus les docs. Pas de revue.
+- Statut : **validée le 2026-11-29** (lots C et D de `.sixth-sense/specs/conclude-open-points.md`)
+- Depuis `feat/catalog-docs-dir` @ `fe71572` (pas encore sur `master`), pour éviter un conflit sur `docs/points-ouverts/`.
+- **Petite tâche** : `Dockerfile`, `application.yml`, `ActuatorTest`, plus les docs. Pas de revue.
 
 ## Comportement
 
-- **A** : `en-US.json` est trouvé comme le fichier de langue (D-113) : le nom exact s'il existe, sinon l'unique fichier de ce nom à la casse près (`en-us.json` sous Linux) ; plusieurs : erreur qui les nomme, avec la correction du dossier.
-- **B** : un dossier qui existe mais ne contient aucun fichier donne « Le dossier … (réglage) est vide : les fichiers du jeu n'y sont pas. », avec la correction du dossier, au lieu de « en-US.json introuvable » (Docker Desktop crée un dossier vide sur un chemin absent).
-- Le dossier n'est listé qu'une fois.
+- **C** : `-XX:MaxRAMPercentage=50` passe de `JAVA_TOOL_OPTIONS` à l'`ENTRYPOINT` (`java -XX:MaxRAMPercentage=50 -jar …`). Un `JAVA_TOOL_OPTIONS` redéfini (débogage, autres options) ne fait plus tomber le tas à 25 %. L'option de la ligne de commande l'emporte sur `JAVA_TOOL_OPTIONS` : pour changer le tas, on change `mem_limit`, le pourcentage suit.
+- **D** : `management.health.diskspace.enabled: false` dans `application.yml` : un disque plein ne rend plus le conteneur `unhealthy` (le back n'écrit rien, D-55).
 
 ## Tests
 
-`DocsDirectoryCatalogSourceTest` : la fixture dont la structure s'appelle `en-us.json` se charge ; un dossier vide donne le message « est vide » et l'action du dossier. Les tests de démarrage existants (`StartupCatalogSourceTest`, MCP) restent verts.
+`ActuatorTest` : aucun indicateur d'espace disque dans le contexte. Pour C, pas de test Java : build de l'image et lecture de `MaxHeapSize` dans un conteneur à `--memory=512m` avec `JAVA_TOOL_OPTIONS` redéfini (256 Mo attendus).

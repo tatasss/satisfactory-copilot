@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/container-jvm-health` (D-51 et D-53 révisées, 2026-11-29) :
+- `JAVA_TOOL_OPTIONS` seul porteur du tas : `-XX:MaxRAMPercentage=50` est dans l'`ENTRYPOINT`, un `JAVA_TOOL_OPTIONS` redéfini ne le perd plus.
+- Healthcheck sensible à l'espace disque : l'indicateur est coupé, un disque plein ne rend plus le conteneur `unhealthy`.
+
 Points clos par `feat/catalog-docs-dir` (D-113 révisée, 2026-11-29) :
 - Fichier de structure de nom fixe : `en-US.json` est trouvé à la casse près, comme le fichier de langue (`en-us.json` sous Linux).
 - Dossier de l'hôte créé vide par Docker Desktop : le démarrage dit « Le dossier … est vide : les fichiers du jeu n'y sont pas. » au lieu de « en-US.json introuvable ».
