@@ -1,6 +1,6 @@
 # Historique — points ouverts clos
 
-Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
+Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
 Point clos par `feat/graph-minimap-always` (D-93, 2026-11-29) :
 - Mini-carte masquée sans bouton : le bouton reste dans la barre, inactif mais focalisable (`aria-disabled`) quand la mini-carte n'est pas proposée. Le focus n'est plus perdu quand un réajustement la retire, et `aria-pressed` annonce toujours le choix « masquée ».
