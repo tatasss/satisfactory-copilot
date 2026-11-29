@@ -56,10 +56,12 @@ export class PlannerPage {
   private pending = takePendingPlan(this.document.defaultView);
 
   constructor() {
-    // Le formulaire se remplit une fois le catalogue chargé : ses plafonds, alternatives et recherches en dépendent.
+    // Le formulaire se remplit une fois tout le catalogue lu : ses plafonds, alternatives et recherches en dépendent.
+    // Une lecture en erreur ferait prendre « pas chargé » pour « plus au catalogue » et perdre ces choix : l'instantané
+    // attend alors que « Réessayer » du catalogue aboutisse (revue Opus).
     effect(() => {
       const panel = this.objective();
-      if (!this.pending || !panel || !this.catalog.items.hasValue() || this.catalog.catalogLoading()) {
+      if (!this.pending || !panel || this.catalog.catalogLoading() || this.catalog.catalogFailed()) {
         return;
       }
       const { mode, form } = this.pending;

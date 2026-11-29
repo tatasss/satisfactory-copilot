@@ -2,6 +2,14 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/web-graph-open-points` (D-103 à D-107, 2026-11-29) :
+- Vue du plan pas encore chargée (D-92) : « Réessayer » garde le formulaire et le mode dans `sessionStorage` et recalcule après le rechargement ; « Plan calculé » n'est plus annoncé quand la vue manque ; `web.yml` vérifie aussi dagre (D-103). La barre « Chargement de la vue du plan… » sous les cartes, quand le calcul revient avant le préchargement, est le comportement voulu : pas de changement.
+- Police des libellés chargée après le premier rendu, qui effaçait un zoom : le graphe attend la police (1 s au plus) avant sa première mise en page et n'est plus recréé (D-104).
+- Mesure figée : un chargement de police qui échoue est redemandé au plan suivant (D-104). Un changement de police CSS en cours de session (aucun thème ne la change) et une police refusée par le canvas (elle vient d'un style calculé) restent inatteignables : pas de changement.
+- Item retrouvé par son nom affiché : les options ont l'id pour valeur (`displayWith`), un nom ambigu tapé à la main est refusé (D-105).
+- Erreur de champ du serveur qui bloquait le renvoi de la même valeur : levée à chaque soumission (D-106).
+- `OpenApiConfig.REQUEST_SCHEMAS` à tenir à jour : les schémas de requête sont détectés depuis les `requestBody` (D-107).
+
 Points clos par `feat/mam-research` et `feat/web-mam-research` (D-94 à D-101, 2026-11-29) :
 - Recherches du MAM inaccessibles par l'API : le joueur coche ses recherches une à une, par le REST (`mamResearchIds`, `GET /api/mam-research`), le MCP (`list_mam_research`) et la section « Recherches du MAM » du panneau Objectif ; leurs recettes, alternatives accordées comprises, deviennent utilisables.
 - Alternatives accordées par une recherche cochée, case décochée alors que le plan les utilise (revue Opus de la PR 1) : elles s'affichent dans un groupe à part, surligné et inactif, « Acquises par une recherche du MAM cochée » (D-100).

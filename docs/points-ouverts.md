@@ -61,13 +61,13 @@ Risques résiduels sans correction, reportés en v2.
 
 ### Client (`copilot-web`)
 
-- **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
-  - **Vue du plan pas encore chargée** (D-92) : si le premier calcul revient avant la fin du préchargement (réseau très lent), la barre « Chargement de la vue du plan… » s'affiche sous les cartes. Un chunk introuvable (client périmé après un déploiement, réseau coupé pendant le préchargement) affiche le bandeau d'erreur au premier plan, même si le réseau est revenu : l'échec d'un `@defer` est définitif, seul le rechargement (qui remet le formulaire à zéro) récupère, et « Plan calculé » est annoncé quand même (D-68). La garde de `web.yml` ne suit que Foblex : un import direct de dagre dans le formulaire passerait.
-  - **Police des libellés chargée après le premier rendu** (D-90) : à la toute première visite, le graphe est recréé et réajusté une fois la police arrivée, ce qui efface un zoom fait entre-temps.
-  - **Mesure figée pour la vie du graphe** (D-90, revue Dylan Dog) : elle n'est refaite qu'au chargement de la police ; un changement de police CSS en cours de session ne remesure pas. Une police que le canvas refuserait (`context.font` ignoré en silence) serait mesurée avec la police par défaut du canvas ; inatteignable avec un style calculé. Un chargement qui échoue pendant un changement de plan n'est redemandé qu'au changement suivant.
-  - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
-  - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
-  - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
+- **Vue Graphe, suite (`feat/web-graph-open-points`, D-103 à D-107, revues du 2026-11-29 ; limites acceptées)** :
+  - **Zone vide pendant l'attente de la police** (D-104) : si `document.fonts.load` ne répond pas, chaque nouveau plan ou bascule d'orientation montre la zone vide jusqu'à 1 s, l'ancien graphe étant retiré tout de suite. Inatteignable avec les polices embarquées (D-66) ; piste : retenir l'échéance pour la session.
+  - **Mode choisi pendant le chargement du catalogue écrasé** (D-103, revue Opus) : un changement de mode avant le premier calcul ne rend pas le formulaire `dirty`, la restauration remet donc le mode sauvegardé.
+  - **Erreur du serveur effacée sans envoi** (D-106, revue Opus) : une soumission bloquée par une autre erreur côté client efface quand même l'erreur du serveur, qui ne s'affiche plus jusqu'au prochain envoi.
+  - **Deux options de même nom indiscernables** (D-105, revue Opus) : la liste montre le nom seul ; aucun doublon dans les vraies données. Piste : suffixer la forme (« liquide ») quand deux noms se confondent.
+  - **Instantané refusé en silence** (D-103) : une sauvegarde mal formée est effacée et le formulaire reste vide, sans message.
+  - **Parcours OpenAPI partiel** (D-107) : les mots-clés OpenAPI 3.1 (`prefixItems`, `not`, `if`/`then`/`else`…) et un `requestBody` en `$ref` vers `components/requestBodies` ne sont pas suivis ; aucun DTO n'en a, et `OpenApiContractTest` verrait la dérive d'`openapi.json`.
 - **Finitions du client (`feat/web-polish`, D-66 à D-69, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :
   - **Police d'icônes de 4 Mo** (D-66) : `material-symbols` est une police variable complète, téléchargée une fois puis gardée un an (D-67). Au premier chargement sur un réseau lent, les icônes restent invisibles jusqu'à 3 s (`font-display: block`). Piste : un sous-ensemble des icônes utilisées, ou des SVG.
   - **Chip poussée hors du repli par un ajout** (D-69) : une alternative ajoutée par le champ prend sa place dans l'ordre de D-34 ; si elle tombe parmi les 6 premières, l'ancienne 6ᵉ chip non cochée passe sous le repli.

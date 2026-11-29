@@ -6,6 +6,7 @@ import { MatInputHarness } from '@angular/material/input/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
+import { CatalogState } from '../../shared/catalog/catalog-state';
 import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
 import { PlannerState } from '../planner-state';
 import { PlannerPage } from './planner-page';
@@ -578,6 +579,29 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
 
     http.expectNone('/api/plans');
     expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Plas');
+  });
+
+  it('attend que tout le catalogue soit lu avant de restaurer, sans perdre les recherches cochées (revue Opus)', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush({}, { status: 500, statusText: 'Erreur' });
+    await settle();
+
+    http.expectNone('/api/plans');
+
+    TestBed.inject(CatalogState).retryCatalog();
+    await settle();
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
+    await settle();
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual(FIXED_BODY);
+    request.flush(COMPUTER_PLAN);
+    await settle();
   });
 
   it('ne recalcule rien sans clé', async () => {
