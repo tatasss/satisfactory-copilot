@@ -153,8 +153,7 @@ public final class CopilotTools {
                         infeasible.partial().get(), "PARTIAL", mode, limits,
                         InfeasibleExplanation.of(catalog, infeasible)));
                 // λ = 0 : aucun plan à montrer, l'IA doit changer sa demande (palier, alternatives, plafonds).
-                case Infeasible infeasible ->
-                        ToolOutcome.failure("Plan impossible : " + InfeasibleExplanation.of(catalog, infeasible));
+                case Infeasible infeasible -> ToolOutcome.failure("Plan impossible : " + impossible(query, infeasible));
                 case Unbounded unbounded -> success(ordered(
                         "status", "UNBOUNDED",
                         "mode", mode,
@@ -298,6 +297,19 @@ public final class CopilotTools {
 
     private static Map<String, Object> power(PowerRange range) {
         return ordered("min", range.minMW(), "max", range.maxMW());
+    }
+
+    /**
+     * Texte d'un plan impossible ; s'il manque des recherches du MAM, une dernière ligne donne leurs ids, pour que
+     * l'IA relance avec {@code mamResearchIds} sans lire {@code list_mam_research} (D-112).
+     */
+    private String impossible(PlanQuery query, Infeasible infeasible) {
+        PlanningUseCase.Explanation explanation = planning.explain(query, infeasible);
+        if (explanation.missingResearch().isEmpty()) {
+            return explanation.text();
+        }
+        return explanation.text() + "\nmamResearchIds à ajouter : " + explanation.missingResearch().stream()
+                .map(schematic -> schematic.id().value()).collect(Collectors.joining(", "));
     }
 
     // ---------------------------------------------------------------- outils communs

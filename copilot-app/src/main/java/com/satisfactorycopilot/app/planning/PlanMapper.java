@@ -82,13 +82,17 @@ public final class PlanMapper {
                 byProducts, steps, edges, summary);
     }
 
-    /** {@link Infeasible} du solveur → extensions du 422, avec un {@code detail} français construit ici (D-22). */
+    /** {@link Infeasible} du solveur → extensions du 422, {@code detail} d'{@link InfeasibleExplanation} (D-22). */
     public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible, String mode) {
+        return toInfeasible(catalog, infeasible, mode, InfeasibleExplanation.of(catalog, infeasible));
+    }
+
+    /** Idem, avec un {@code detail} déjà construit (recherches du MAM manquantes comprises, D-112). */
+    public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible, String mode, String detail) {
         return new InfeasibleDto(infeasible.reason().name(), infeasible.lambda(),
                 bottlenecks(catalog, infeasible.bottlenecks()),
                 items(catalog, infeasible.unreachableTargets()), items(catalog, infeasible.missingSources()),
-                infeasible.partial().map(plan -> toResponse(catalog, plan, mode)).orElse(null),
-                InfeasibleExplanation.of(catalog, infeasible));
+                infeasible.partial().map(plan -> toResponse(catalog, plan, mode)).orElse(null), detail);
     }
 
     /** {@link Unbounded} du solveur → 422 {@code /problems/unbounded-plan}, avec un {@code detail} français (D-73). */

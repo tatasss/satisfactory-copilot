@@ -48,6 +48,24 @@ class RealGameMamResearchTest {
                 .allSatisfy(research -> assertThat(research.schematic().event()).isFalse());
     }
 
+    @Test
+    void rocket_fuel_with_only_its_own_research_names_the_two_missing_ones() {
+        // Point ouvert « Pas de prérequis » : le diagnostic parlait d'une boucle (conditionné ↔ déconditionné) (D-112).
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_RocketFuel_C", 10.0)), null, null, null,
+                null, List.of("Research_Sulfur_RocketFuel_C"));
+        Infeasible infeasible = (Infeasible) USE_CASE.plan(query);
+
+        PlanningUseCase.Explanation explanation = USE_CASE.explain(query, infeasible);
+
+        assertThat(explanation.missingResearch()).extracting(Schematic::name)
+                .containsExactly("Charbon compacté", "Turbocarburant");
+        assertThat(explanation.text())
+                .endsWith(" Coche les recherches du MAM « Charbon compacté » et « Turbocarburant » pour le débloquer.");
+        assertThat(USE_CASE.plan(new PlanQuery(query.targets(), null, null, null, null, List.of(
+                "Research_Sulfur_RocketFuel_C", "Research_Sulfur_CompactedCoal_C", "Research_Sulfur_TurboFuel_C"))))
+                .isInstanceOf(Plan.class);
+    }
+
     private static Set<RecipeId> available(List<String> research) {
         PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_IronIngot_C", 1.0)), null, 0, null, null,
                 research);

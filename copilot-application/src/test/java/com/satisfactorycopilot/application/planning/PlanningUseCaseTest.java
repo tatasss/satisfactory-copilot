@@ -183,6 +183,46 @@ class PlanningUseCaseTest {
     }
 
     @Test
+    void names_the_mam_research_that_would_unlock_an_unreachable_target() {
+        PlanQuery query = fuel(null, null);
+        Infeasible infeasible = (Infeasible) service.plan(query);
+
+        PlanningUseCase.Explanation explanation = service.explain(query, infeasible);
+
+        // Deux recherches débloquent le carburant : la première dans l'ordre d'affichage (Soufre avant Mycélium) reste,
+        // l'autre, superflue une fois la première cochée, n'est pas citée (D-112).
+        assertThat(explanation.missingResearch()).extracting(s -> s.id().value())
+                .containsExactly("Research_Sulfur_LiquidFuel_C");
+        assertThat(explanation.text()).startsWith("Objectif inatteignable : ")
+                .endsWith(" Coche la recherche du MAM « Carburant liquide » pour le débloquer.");
+    }
+
+    @Test
+    void suggests_no_research_when_the_target_is_reachable_once_checked() {
+        assertThat(service.plan(fuel(null, List.of("Research_Sulfur_LiquidFuel_C")))).isNotInstanceOf(Infeasible.class);
+    }
+
+    @Test
+    void suggests_no_research_when_no_research_would_unlock_the_target() {
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_Plastic_C", 10.0)), null, 0);
+        Infeasible infeasible = (Infeasible) service.plan(query);
+
+        PlanningUseCase.Explanation explanation = service.explain(query, infeasible);
+
+        assertThat(explanation.missingResearch()).isEmpty();
+        assertThat(explanation.text()).isEqualTo(InfeasibleExplanation.of(catalog, infeasible)).doesNotContain("Coche");
+    }
+
+    @Test
+    void lists_several_missing_research_in_one_sentence() {
+        assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B", "C")))
+                .isEqualTo(" Coche les recherches du MAM « A », « B » et « C » pour le débloquer.");
+        assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B")))
+                .isEqualTo(" Coche les recherches du MAM « A » et « B » pour le débloquer.");
+        assertThat(InfeasibleExplanation.researchSentence(List.of())).isEmpty();
+    }
+
+    @Test
     void an_invalid_query_never_reaches_the_solver() {
         assertThatThrownBy(() -> service.plan(new PlanQuery(TARGET, null, null, "MAXIMUM", null)))
                 .isInstanceOf(InvalidPlanQueryException.class);

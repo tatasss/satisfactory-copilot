@@ -83,6 +83,24 @@ public final class ProductionPlanner {
         if (unreachable.isPresent()) {
             return unreachable.get();
         }
+        return solve(catalog, request, recipes, sources, free);
+    }
+
+    /**
+     * Le seul diagnostic préalable de {@link #plan} (S3-5), sans LP : le même {@link Infeasible} {@code UNREACHABLE}
+     * que {@code plan} rendrait, ou vide si toutes les cibles sont atteignables. Sert aux essais rapides de
+     * progressions (recherches du MAM qui manquent, D-112).
+     *
+     * @throws IllegalArgumentException pour une demande que {@link #plan} refuserait
+     */
+    public Optional<Infeasible> unreachable(GameCatalog catalog, PlanRequest request) {
+        Set<ItemId> free = catalog.freeSources().stream().map(Item::id).collect(Collectors.toSet());
+        validate(catalog, request, free);
+        return Reachability.check(catalog, request.availableRecipes(catalog), free, request.targets());
+    }
+
+    private PlanResult solve(GameCatalog catalog, PlanRequest request, List<Recipe> recipes, List<Item> sources,
+                             Set<ItemId> free) {
         if (request.mode() == PlanMode.FIXED) {
             Optional<Plan> plan = lexicographic(catalog, request, recipes, sources, free, 1, List.of());
             if (plan.isPresent()) {

@@ -46,7 +46,8 @@ public class PlanningService {
         return switch (result) {
             case Plan plan -> PlanMapper.toResponse(catalog, plan, mode.name());
             case Infeasible infeasible -> throw new InfeasiblePlanException(
-                    PlanMapper.toInfeasible(catalog, infeasible, mode.name()), infeasible.message());
+                    PlanMapper.toInfeasible(catalog, infeasible, mode.name(), useCase.explain(query, infeasible).text()),
+                    infeasible.message());
             case Unbounded unbounded when mode == PlanMode.MAXIMISE -> throw PlanMapper.toUnbounded(catalog, unbounded);
             // Impossible en mode fixe : une anomalie du solveur, jamais une réponse métier (D-22, D-73).
             case Unbounded unbounded -> throw new IllegalStateException("unbounded plan in fixed mode: " + unbounded);

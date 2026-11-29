@@ -17,6 +17,27 @@ public final class InfeasibleExplanation {
     private InfeasibleExplanation() {
     }
 
+    /**
+     * {@link #of(GameCatalog, Infeasible)}, suivi des recherches du MAM qui débloqueraient la cible (D-112), données
+     * par leur nom dans l'ordre d'affichage ; rien n'est ajouté si la liste est vide.
+     */
+    public static String of(GameCatalog catalog, Infeasible infeasible, List<String> missingResearchNames) {
+        return of(catalog, infeasible) + researchSentence(missingResearchNames);
+    }
+
+    /** « Coche la recherche du MAM « A » pour le débloquer. », au pluriel pour plusieurs ; vide sans recherche. */
+    static String researchSentence(List<String> names) {
+        if (names.isEmpty()) {
+            return "";
+        }
+        List<String> quoted = names.stream().map(name -> "« " + name + " »").toList();
+        if (quoted.size() == 1) {
+            return " Coche la recherche du MAM " + quoted.getFirst() + " pour le débloquer.";
+        }
+        return " Coche les recherches du MAM " + String.join(", ", quoted.subList(0, quoted.size() - 1)) + " et "
+                + quoted.getLast() + " pour le débloquer.";
+    }
+
     public static String of(GameCatalog catalog, Infeasible infeasible) {
         if (infeasible.reason() == Infeasible.Reason.UNREACHABLE) {
             return unreachable(catalog, infeasible);

@@ -221,6 +221,22 @@ class ProductionPlannerTest {
     }
 
     @Test
+    void the_reachability_diagnostic_alone_gives_the_same_answer_as_plan_without_solving() {
+        // D-112 : les essais de recherches du MAM n'ont besoin que du diagnostic, sans LP.
+        GameCatalog catalog = new Fixture().raw("Ore").solid("Ingot", 2)
+                .recipe("Recipe_Ingot_C", 2, of("Ore", 1), of("Ingot", 1), 1)
+                .build();
+        ProductionPlanner planner = new ProductionPlanner();
+        PlanRequest locked = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(30)), Progression.of(),
+                maxima("Ore", 100));
+        PlanRequest unlocked = PlanRequest.of(Map.of(id("Ingot"), Rate.perMinute(30)),
+                Progression.upToTier(catalog, 1), maxima("Ore", 100));
+
+        assertThat(planner.unreachable(catalog, locked)).contains((Infeasible) planner.plan(catalog, locked));
+        assertThat(planner.unreachable(catalog, unlocked)).isEmpty();
+    }
+
+    @Test
     void says_when_unreachable_targets_form_a_cycle_without_entry() {
         // A ← B et B ← A, sans autre recette : ni A ni B n'a de source, mais chacun a une recette.
         GameCatalog catalog = new Fixture().raw("Ore").solid("A", 1).solid("B", 1)

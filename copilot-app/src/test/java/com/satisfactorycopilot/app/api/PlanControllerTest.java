@@ -168,6 +168,9 @@ class PlanControllerTest {
                 .isLenientlyEqualTo("""
                         {"type": "/problems/infeasible-plan", "reason": "UNREACHABLE"}
                         """);
+        // D-112 : le detail nomme la recherche qui débloque le carburant.
+        assertThat(post(body.formatted(""))).bodyJson().extractingPath("$.detail").asString()
+                .endsWith(" Coche la recherche du MAM « Carburant liquide » pour le débloquer.");
         assertThat(post(body.formatted(", \"mamResearchIds\": [\"Research_Sulfur_LiquidFuel_C\"]"))).hasStatusOk()
                 .bodyJson().extractingPath("$.steps[*].recipe.id").asArray().contains("Recipe_LiquidFuel_C");
     }
