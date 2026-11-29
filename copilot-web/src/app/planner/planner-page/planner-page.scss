@@ -58,6 +58,8 @@
     order: 1;
   }
 
+  // L'avertissement d'un formulaire non repris (D-108) suit le panneau Objectif, avant le bandeau du plan.
+  .restore-failed,
   .problem {
     order: 2;
   }

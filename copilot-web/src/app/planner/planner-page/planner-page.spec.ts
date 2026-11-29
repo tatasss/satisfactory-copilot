@@ -443,6 +443,9 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
     mamResearchIds: ['Research_Mycelia_2_C'],
   };
 
+  const RESTORE_FAILED = 'Ton formulaire n’a pas pu être repris après le rechargement : saisis-le à nouveau.';
+  const restoreBanner = () => element.querySelector('.restore-failed');
+
   afterEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
@@ -523,6 +526,8 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
     http.expectNone('/api/plans');
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+    expect(restoreBanner()?.textContent).toContain(RESTORE_FAILED);
+    expect(restoreBanner()?.getAttribute('role')).toBe('alert');
   });
 
   it.each([
@@ -539,6 +544,28 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(state.mode()).toBe('FIXED');
     expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+    expect(restoreBanner()?.textContent).toContain(RESTORE_FAILED);
+    expect(element.querySelector('.empty-state')).not.toBeNull();
+  });
+
+  it('retire l’avertissement d’un instantané illisible au calcul suivant (D-108)', async () => {
+    await start('{pas du json');
+
+    state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] });
+    await settle();
+
+    expect(restoreBanner()).toBeNull();
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  });
+
+  it('retire l’avertissement d’un instantané illisible à Réinitialiser (D-108)', async () => {
+    await start('{pas du json');
+
+    [...element.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Réinitialiser'))!.click();
+    await settle();
+
+    expect(restoreBanner()).toBeNull();
   });
 
   it('démarre normalement quand le stockage lève une exception à la lecture', async () => {
@@ -550,6 +577,7 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
 
     http.expectNone('/api/plans');
     expect(element.querySelector('.empty-state')).not.toBeNull();
+    expect(restoreBanner()).toBeNull();
   });
 
   it('ne restaure rien quand la clé ne peut pas être effacée, pour ne pas la rejouer à chaque démarrage', async () => {
@@ -563,6 +591,7 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
 
     http.expectNone('/api/plans');
     expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+    expect(restoreBanner()).toBeNull();
   });
 
   it('garde ce que l’utilisateur a saisi pendant le chargement du catalogue', async () => {
@@ -579,6 +608,22 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
 
     http.expectNone('/api/plans');
     expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Plas');
+    expect(restoreBanner()).toBeNull();
+  });
+
+  it('garde le mode choisi pendant le chargement du catalogue (D-108)', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+    element.querySelector<HTMLButtonElement>('.mode-toggle mat-button-toggle[value="MAXIMISE"] button')!.click();
+    await settle();
+
+    await loadCatalog();
+
+    http.expectNone('/api/plans');
+    expect(state.mode()).toBe('MAXIMISE');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+    expect(restoreBanner()).toBeNull();
   });
 
   it('attend que tout le catalogue soit lu avant de restaurer, sans perdre les recherches cochées (revue Opus)', async () => {
@@ -608,5 +653,6 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
     await start();
 
     http.expectNone('/api/plans');
+    expect(restoreBanner()).toBeNull();
   });
 });
