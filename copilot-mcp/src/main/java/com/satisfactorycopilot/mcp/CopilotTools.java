@@ -304,9 +304,9 @@ public final class CopilotTools {
 
     /**
      * Traduit les erreurs d'un outil en réponse {@code isError}, rendue à l'IA (D-63) : erreurs de saisie nommées par
-     * champ, tout le reste en « Erreur interne du serveur. », sans détail, trace sur stderr. Un débordement de pile ou un manque de mémoire y passent aussi
-     * (D-111) : la pile de l'appel est déroulée, le serveur peut répondre ; les autres {@link Error} (liaison,
-     * assertion) signalent un jar cassé et sortent.
+     * champ, tout le reste en « Erreur interne du serveur. », sans détail, trace sur stderr. Un débordement de pile ou
+     * un manque de mémoire y passent aussi (D-111) : la pile de l'appel est déroulée, le serveur peut répondre ; les
+     * autres {@link Error} (liaison, assertion) signalent un jar cassé et sortent.
      */
     static ToolOutcome guarded(Supplier<ToolOutcome> tool) {
         try {

@@ -114,6 +114,11 @@ class CatalogQueriesTest {
     }
 
     @Test
+    void numbers_count_as_in_word_splitting_superscripts_included() {
+        assertThat(queries.searchItems("²²", 20)).isEmpty();
+    }
+
+    @Test
     void a_single_sharp_s_counts_as_two_letters_once_folded() {
         assertThat(queries.searchItems("ß", 20)).isEmpty();
     }

@@ -137,7 +137,7 @@ public final class CatalogQueries {
      * Cherche des items par nom localisé, nom anglais ou id, accents et casse ignorés. Les correspondances exactes
      * viennent d'abord, puis celles en début de mot, puis le reste ; à égalité, par nom.
      *
-     * @throws InvalidCatalogQueryException si la recherche fait moins de {@value #MIN_QUERY_LENGTH} caractères ou si
+     * @throws InvalidCatalogQueryException si la recherche compte moins de {@value #MIN_QUERY_LENGTH} lettres ou chiffres (après repli) ou si
      *                                      {@code limit} sort de [1, {@value #MAX_LIMIT}]
      */
     public List<ItemMatch> searchItems(String query, int limit) {
@@ -147,7 +147,7 @@ public final class CatalogQueries {
         String needle = normalize(query);
         // Des points de code, pas des unités UTF-16, et seulement des lettres ou chiffres : « -- » ou un emoji ne
         // désignent rien (D-111).
-        if (needle.codePoints().filter(Character::isLetterOrDigit).count() < MIN_QUERY_LENGTH) {
+        if (needle.codePoints().filter(CatalogQueries::isLetterOrNumber).count() < MIN_QUERY_LENGTH) {
             throw new InvalidCatalogQueryException("query", "doit contenir au moins " + MIN_QUERY_LENGTH
                     + " lettres ou chiffres, reçu « " + query.strip() + " »");
         }
@@ -194,6 +194,14 @@ public final class CatalogQueries {
 
     private String englishName(Item item) {
         return Objects.requireNonNullElse(englishNames.get(item.id()), item.name());
+    }
+
+    /** Lettre ou nombre au sens de {@code \p{L}} et {@code \p{N}}, comme les mots de {@link #WORD_SEPARATORS}. */
+    private static boolean isLetterOrNumber(int codePoint) {
+        return Character.isLetter(codePoint) || switch (Character.getType(codePoint)) {
+            case Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true;
+            default -> false;
+        };
     }
 
     /**
