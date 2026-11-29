@@ -31,7 +31,8 @@ export function takePendingPlan(win: Window | null): PendingPlan | undefined {
       win?.sessionStorage.removeItem(KEY);
     }
   } catch {
-    // Une clé qui reste est ignorée au prochain démarrage de la même façon.
+    // Lecture refusée, ou clé impossible à effacer : la restaurer la rejouerait à chaque démarrage de l'onglet.
+    return undefined;
   }
   if (!raw) {
     return undefined;

@@ -323,9 +323,12 @@ export class ObjectivePanel {
   /**
    * Remplit le formulaire avec un instantané relu d'un stockage (D-103), passe au mode donné et recalcule le plan comme
    * un clic sur Calculer. À appeler une fois le catalogue chargé. Renvoie `false`, sans rien changer, si l'instantané n'a
-   * pas la bonne forme.
+   * pas la bonne forme, ou si l'utilisateur a déjà modifié le formulaire pendant le chargement : sa saisie l'emporte.
    */
   restore(saved: unknown, mode: PlanMode): boolean {
+    if (this.objective().dirty()) {
+      return false;
+    }
     const objective = readObjective(
       saved,
       this.resources(),

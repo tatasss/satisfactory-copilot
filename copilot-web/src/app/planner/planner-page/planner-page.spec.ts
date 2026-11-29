@@ -551,6 +551,35 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
     expect(element.querySelector('.empty-state')).not.toBeNull();
   });
 
+  it('ne restaure rien quand la clé ne peut pas être effacée, pour ne pas la rejouer à chaque démarrage', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('accès refusé', 'SecurityError');
+    });
+
+    create();
+    await loadCatalog();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+  });
+
+  it('garde ce que l’utilisateur a saisi pendant le chargement du catalogue', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+    const input = element.querySelector<HTMLInputElement>('.item-input');
+    expect(input).not.toBeNull();
+    input!.value = 'Plas';
+    input!.dispatchEvent(new Event('input'));
+    await settle();
+
+    await loadCatalog();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Plas');
+  });
+
   it('ne recalcule rien sans clé', async () => {
     await start();
 
