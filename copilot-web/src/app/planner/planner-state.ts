@@ -32,14 +32,21 @@ export class PlannerState {
   readonly isCalculating = computed(() => this.plan.isLoading());
 
   /**
+   * Le chunk de la vue du plan n'a pas pu se charger (D-92) : le bandeau d'erreur de la page est affiché. Posé par ce
+   * bandeau (`ViewFailedMark`) tant qu'il existe.
+   */
+  readonly viewFailed = signal(false);
+
+  /**
    * Texte de la région d'annonce de l'écran (D-68) : le calcul en cours, puis l'arrivée d'un plan complet. Vide sinon :
-   * une erreur ou un plan partiel est déjà annoncé par son bandeau (`role="alert"`).
+   * une erreur, un plan partiel ou une vue du plan qui ne se charge pas (D-103) est déjà annoncé par son bandeau
+   * (`role="alert"`), et « Plan calculé » serait faux.
    */
   readonly announcement = computed(() => {
     if (this.plan.isLoading()) {
       return 'Calcul du plan…';
     }
-    return this.plan.hasValue() ? 'Plan calculé' : '';
+    return this.plan.hasValue() && !this.viewFailed() ? 'Plan calculé' : '';
   });
 
   /** Plan à l'écran au moment où un calcul démarre : il reste affiché tant que la réponse n'est pas arrivée. */
@@ -66,6 +73,9 @@ export class PlannerState {
   /** Requête qui a produit le plan affiché (D-35) : la précédente tant que le nouveau calcul n'a pas répondu. */
   readonly displayedRequest = computed(() => (this.plan.isLoading() ? this.keptRequest() : this.request()));
 
+  /** Erreur dont {@link dismissFieldErrors} a levé les erreurs de champ ; la réponse suivante en est une autre. */
+  private readonly dismissed = signal<Problem | undefined>(undefined);
+
   /**
    * Erreurs d'un 400 `invalid-request`, par chemin JSON (`targets[0].ratePerMinute`). Vides pendant un calcul : leurs
    * indices (`resourceLimits[i]`) suivent la requête qui les a produites, pas celle en cours.
@@ -75,11 +85,19 @@ export class PlannerState {
       return {};
     }
     const problem = this.problem();
-    if (problem?.kind !== 'invalid-request') {
+    if (problem?.kind !== 'invalid-request' || problem === this.dismissed()) {
       return {};
     }
     return Object.fromEntries(problem.fieldErrors.map(error => [error.field, error.message]));
   });
+
+  /**
+   * Lève les erreurs de champ du serveur jusqu'à la prochaine réponse (D-106) : appelée à chaque soumission, elle laisse
+   * renvoyer la même valeur ; si le serveur la refuse encore, l'erreur revient avec sa réponse.
+   */
+  dismissFieldErrors(): void {
+    this.dismissed.set(untracked(this.problem));
+  }
 
   /** Items consommés ou produits par les étapes du plan affiché, pour proposer les alternatives (D-34). */
   readonly planItemIds = computed(() => {

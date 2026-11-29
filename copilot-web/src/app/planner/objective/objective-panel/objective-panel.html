@@ -22,14 +22,14 @@
 
   <mat-form-field class="item-field">
     <mat-label>Item à produire</mat-label>
-    <input matInput class="item-input" [formField]="objective.itemName" [matAutocomplete]="itemAuto" />
+    <input matInput class="item-input" [formField]="objective.item" [matAutocomplete]="itemAuto" />
     <mat-icon matSuffix aria-hidden="true">arrow_drop_down</mat-icon>
-    <mat-autocomplete #itemAuto="matAutocomplete">
+    <mat-autocomplete #itemAuto="matAutocomplete" [displayWith]="itemLabel">
       @for (item of itemOptions(); track item.id) {
-        <mat-option [value]="item.name">{{ item.name }}</mat-option>
+        <mat-option [value]="item.id">{{ item.name }}</mat-option>
       }
     </mat-autocomplete>
-    @if (objective.itemName().errors()[0]; as error) {
+    @if (objective.item().errors()[0]; as error) {
       <mat-error>{{ error.message }}</mat-error>
     }
   </mat-form-field>

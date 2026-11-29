@@ -1,12 +1,21 @@
 package com.satisfactorycopilot.app.api;
 
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.info.Info;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** En-tête du document OpenAPI (D-27) : les conventions communes à tous les endpoints. */
@@ -29,25 +38,75 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info().title("Satisfactory Copilot").version("v1").description(DESCRIPTION));
     }
 
-    /**
-     * Schémas des corps de requête : leurs champs obligatoires sont ceux de leurs {@code @Schema}, les autres restent
-     * facultatifs (D-17).
-     */
-    static final Set<String> REQUEST_SCHEMAS = Set.of("PlanRequestDto", "TargetDto", "ResourceLimitDto");
+    private static final String PREFIXE_REF = "#/components/schemas/";
 
     /**
      * Toute propriété d'un schéma de réponse est toujours présente dans le JSON (D-28) : on la déclare obligatoire,
-     * pour que le client généré du front ne la type pas en facultative. Les corps de requête gardent leurs propres
-     * champs obligatoires, et les schémas d'erreur ({@code *Problem}) ne sont pas touchés : leur contenu varie selon
-     * le cas (un 500 n'a pas de {@code detail}).
+     * pour que le client généré du front ne la type pas en facultative. Les schémas de requête, détectés
+     * automatiquement (D-107) comme ceux atteints par {@code $ref} depuis le corps d'une opération, y compris
+     * imbriqués, gardent leurs propres champs obligatoires (D-17). Les schémas d'erreur ({@code *Problem}) ne sont
+     * pas touchés : leur contenu varie selon le cas (un 500 n'a pas de {@code detail}).
      */
     @Bean
     OpenApiCustomizer responsePropertiesRequired() {
-        return openApi -> openApi.getComponents().getSchemas().forEach((name, schema) -> {
-            if (REQUEST_SCHEMAS.contains(name) || name.endsWith("Problem") || schema.getProperties() == null) {
+        return openApi -> {
+            if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
                 return;
             }
-            schema.setRequired(new ArrayList<>(schema.getProperties().keySet()));
-        });
+            Map<String, Schema> schemas = openApi.getComponents().getSchemas();
+            Set<String> requetes = schemasDeRequete(openApi, schemas);
+            schemas.forEach((name, schema) -> {
+                if (requetes.contains(name) || name.endsWith("Problem") || schema.getProperties() == null) {
+                    return;
+                }
+                schema.setRequired(new ArrayList<>(schema.getProperties().keySet()));
+            });
+        };
+    }
+
+    /** Noms des schémas atteints depuis le corps d'une opération, quelle que soit la méthode HTTP. */
+    private static Set<String> schemasDeRequete(OpenAPI openApi, Map<String, Schema> schemas) {
+        Set<String> visites = new HashSet<>();
+        if (openApi.getPaths() == null) {
+            return visites;
+        }
+        for (PathItem chemin : openApi.getPaths().values()) {
+            for (Operation operation : chemin.readOperations()) {
+                RequestBody corps = operation.getRequestBody();
+                if (corps == null || corps.getContent() == null) {
+                    continue;
+                }
+                for (MediaType media : corps.getContent().values()) {
+                    parcourir(media.getSchema(), schemas, visites);
+                }
+            }
+        }
+        return visites;
+    }
+
+    /** Suit les {@code $ref} d'un schéma, récursivement, sans repasser par un schéma déjà visité (cycles). */
+    private static void parcourir(Schema<?> schema, Map<String, Schema> schemas, Set<String> visites) {
+        if (schema == null) {
+            return;
+        }
+        String ref = schema.get$ref();
+        if (ref != null && ref.startsWith(PREFIXE_REF)) {
+            String nom = ref.substring(PREFIXE_REF.length());
+            if (visites.add(nom)) {
+                parcourir(schemas.get(nom), schemas, visites);
+            }
+        }
+        if (schema.getProperties() != null) {
+            schema.getProperties().values().forEach(propriete -> parcourir(propriete, schemas, visites));
+        }
+        parcourir(schema.getItems(), schemas, visites);
+        if (schema.getAdditionalProperties() instanceof Schema<?> valeurs) {
+            parcourir(valeurs, schemas, visites);
+        }
+        for (List<Schema> composition : Arrays.asList(schema.getAllOf(), schema.getOneOf(), schema.getAnyOf())) {
+            if (composition != null) {
+                composition.forEach(element -> parcourir(element, schemas, visites));
+            }
+        }
     }
 }

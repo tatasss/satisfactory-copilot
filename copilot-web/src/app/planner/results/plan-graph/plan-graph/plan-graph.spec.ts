@@ -481,25 +481,27 @@ describe('PlanGraph au redimensionnement de la zone (D-88)', () => {
   });
 });
 
-/** Doublure de `document.fonts` (absent de jsdom) : police chargée ou non, chargement résolu à la main. */
+/** Doublure de `document.fonts` (absent de jsdom) : police chargée ou non, chargements résolus à la main. */
 function stubFonts(loaded: boolean) {
-  let settle: { resolve: (faces: FontFace[]) => void; reject: (error: unknown) => void } | undefined;
+  const requests: { resolve: (faces: FontFace[]) => void; reject: (error: unknown) => void }[] = [];
   const fonts = {
     check: vi.fn(() => loaded),
-    load: vi.fn(() => new Promise<FontFace[]>((resolve, reject) => (settle = { resolve, reject }))),
+    load: vi.fn(() => new Promise<FontFace[]>((resolve, reject) => requests.push({ resolve, reject }))),
   };
   Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
   return {
     fonts,
+    requests,
+    /** La police arrive : `check` la voit, et le dernier chargement demandé aboutit. */
     loaded: (faces: FontFace[]) => {
       loaded = true;
-      settle?.resolve(faces);
+      requests.at(-1)?.resolve(faces);
     },
-    failed: () => settle?.reject(new Error('réseau')),
+    failed: () => requests.at(-1)?.reject(new Error('réseau')),
   };
 }
 
-describe('PlanGraph et la police des libellés (D-90)', () => {
+describe('PlanGraph et la police des libellés (D-90, D-104)', () => {
   let fixture: ComponentFixture<PlanGraphHost>;
   let measureText: ReturnType<typeof vi.fn>;
   const labelWidths = () =>
@@ -508,6 +510,9 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
       label.style.width,
     ]);
   const flow = () => (fixture.nativeElement as HTMLElement).querySelector('f-flow');
+  const zone = () => (fixture.nativeElement as HTMLElement).querySelector('.zone');
+  const expectMeasured = () =>
+    expect(labelWidths()).toEqual(labelWidths().map(([label]) => [label, `${(label ?? '').length * 5 + 12}px`]));
 
   beforeEach(() => {
     // 5 px par caractère : distinct de l'estimation de 7 px.
@@ -519,6 +524,7 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     Reflect.deleteProperty(document, 'fonts');
   });
@@ -526,6 +532,19 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
   async function render() {
     fixture = TestBed.createComponent(PlanGraphHost);
     await fixture.whenStable();
+  }
+
+  /** Rendu sous horloge simulée : le délai d'attente de la police s'avance à la main. */
+  function renderWithFakeTimers() {
+    vi.useFakeTimers();
+    fixture = TestBed.createComponent(PlanGraphHost);
+    fixture.detectChanges();
+  }
+
+  /** Avance l'horloge simulée, laisse passer les promesses, puis rend. */
+  async function advance(ms: number) {
+    await vi.advanceTimersByTimeAsync(ms);
+    fixture.detectChanges();
   }
 
   /** Laisse passer la fin du chargement de la police (promesse), puis le rendu qui suit. */
@@ -551,28 +570,66 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
     expect(fonts.load).not.toHaveBeenCalled();
   });
 
-  it('charge la police des libellés, puis remesure et recrée le graphe une fois', async () => {
-    const { fonts, loaded } = stubFonts(false);
-    await render();
-    const before = flow();
-    const calls = measureText.mock.calls.length;
-
-    expect(fonts.load).toHaveBeenCalledOnce();
-    loaded([{} as FontFace]);
-    await settle();
-
-    expect(flow()).not.toBe(before);
-    expect(measureText.mock.calls.length).toBeGreaterThan(calls);
-    expect(fonts.load).toHaveBeenCalledOnce();
-  });
-
-  it('ne demande la police qu’une fois tant que son chargement est en cours', async () => {
+  it('ne rend pas le graphe tant que la police charge, la zone gardant sa place', async () => {
     const { fonts } = stubFonts(false);
     await render();
 
-    fixture.componentInstance.orientation.set('vertical');
-    await fixture.whenStable();
+    expect(fonts.load).toHaveBeenCalledOnce();
+    expect(flow()).toBeNull();
+    expect(zone()).not.toBeNull();
+  });
 
+  it('rend le graphe, mesuré avec la police, quand elle arrive', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    await render();
+
+    loaded([{} as FontFace]);
+    await settle();
+
+    expect(flow()).not.toBeNull();
+    expectMeasured();
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('rend le graphe, mesuré avec la police de secours, quand le délai de 1000 ms est écoulé', async () => {
+    const { fonts } = stubFonts(false);
+    renderWithFakeTimers();
+
+    await advance(999);
+    expect(flow()).toBeNull();
+
+    await advance(1);
+    expect(flow()).not.toBeNull();
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('ne recrée pas le graphe quand la police arrive après le délai', async () => {
+    const { loaded } = stubFonts(false);
+    renderWithFakeTimers();
+    await advance(1000);
+    const before = flow();
+    const fit = vi.spyOn(fixture.debugElement.children[0].componentInstance as PlanGraph, 'fit');
+
+    loaded([{} as FontFace]);
+    await advance(0);
+
+    expect(before).not.toBeNull();
+    expect(flow()).toBe(before);
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it('mesure le plan suivant avec la police arrivée en retard, sans l’attendre', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    renderWithFakeTimers();
+    await advance(1000);
+    loaded([{} as FontFace]);
+    await advance(0);
+
+    fixture.componentInstance.orientation.set('vertical');
+    fixture.detectChanges();
+
+    expect(flow()).not.toBeNull();
+    expectMeasured();
     expect(fonts.load).toHaveBeenCalledOnce();
   });
 
@@ -584,7 +641,36 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
     fonts.check.mockReturnValue(false);
     await settle();
 
+    expect(flow()).not.toBeNull();
     expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('abandonne l’attente du plan remplacé : un chargement périmé ne rend pas l’ancien plan', async () => {
+    const { fonts, requests } = stubFonts(false);
+    await render();
+
+    fixture.componentInstance.plan.set({ ...COMPUTER_PLAN });
+    await fixture.whenStable();
+    requests[0].resolve([{} as FontFace]);
+    await settle();
+
+    expect(fonts.load).toHaveBeenCalledTimes(2);
+    expect(flow()).toBeNull();
+
+    requests[1].resolve([{} as FontFace]);
+    await settle();
+
+    expect(flow()).not.toBeNull();
+  });
+
+  it('rend le graphe quand le chargement de la police échoue', async () => {
+    const { failed } = stubFonts(false);
+    await render();
+
+    failed();
+    await settle();
+
+    expect(flow()).not.toBeNull();
   });
 
   it('redemande la police au plan suivant après un échec de chargement', async () => {
@@ -597,29 +683,43 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
     await fixture.whenStable();
 
     expect(fonts.load).toHaveBeenCalledTimes(2);
+    expect(flow()).toBeNull();
   });
 
-  it('garde le graphe quand la police ne charge pas', async () => {
-    const { failed } = stubFonts(false);
-    await render();
-    const before = flow();
-
-    failed();
-    await settle();
-
-    expect(flow()).toBe(before);
-  });
-
-  it('garde le graphe quand le chargement ne trouve aucune police à charger', async () => {
+  it('rend le graphe, une fois, quand le chargement ne trouve aucune police à charger', async () => {
     const { fonts, loaded } = stubFonts(false);
     await render();
-    const before = flow();
 
     loaded([]);
     await settle();
 
-    expect(flow()).toBe(before);
+    expect(flow()).not.toBeNull();
     expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('rend le graphe tout de suite, avec l’estimation, quand le navigateur ne sait pas lire la police', async () => {
+    const { fonts } = stubFonts(false);
+    fonts.check.mockImplementation(() => {
+      throw new SyntaxError('police invalide');
+    });
+    await render();
+
+    expect(flow()).not.toBeNull();
+    expect(fonts.load).not.toHaveBeenCalled();
+  });
+
+  it('annule le délai d’attente quand le graphe disparaît', () => {
+    stubFonts(false);
+    vi.useFakeTimers();
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    fixture = TestBed.createComponent(PlanGraphHost);
+    fixture.detectChanges();
+    const wait = set.mock.results[set.mock.calls.findIndex(([, delay]) => delay === 1000)].value;
+
+    fixture.destroy();
+
+    expect(clear).toHaveBeenCalledWith(wait);
   });
 });
 

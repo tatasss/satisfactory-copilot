@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
@@ -12,7 +12,7 @@ import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
 import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 
 import { provideApi } from '../../../api/api.config';
-import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, RESOURCES } from '../../../testing/samples';
+import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, RESOURCES, TWIN_A, TWIN_B } from '../../../testing/samples';
 import { PlannerState } from '../../planner-state';
 import { ObjectivePanel } from './objective-panel';
 
@@ -127,6 +127,25 @@ describe('ObjectivePanel', () => {
     request.flush(COMPUTER_PLAN);
   });
 
+  it('affiche le nom de l’item choisi dans la liste et envoie son id', async () => {
+    await fill('ordi', 'Ordinateur', '5');
+
+    expect(await (await itemInput()).getValue()).toBe('Ordinateur');
+    await clickCalculate();
+    const [request] = plans();
+    expect(request.request.body.targets).toEqual([{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }]);
+    request.flush(COMPUTER_PLAN);
+  });
+
+  it('retrouve par son nom, sans accents ni casse, l’item tapé sans être choisi dans la liste (D-105)', async () => {
+    await fill('PETROLE BRUT', undefined, '240');
+    await clickCalculate();
+
+    const [request] = plans();
+    expect(request.request.body.targets).toEqual([{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 240 }]);
+    request.flush(COMPUTER_PLAN);
+  });
+
   it('affiche « Calcul… » pendant le calcul sans désactiver le bouton', async () => {
     await fill('ordi', 'Ordinateur', '5');
     await clickCalculate();
@@ -168,6 +187,52 @@ describe('ObjectivePanel', () => {
     await stable();
 
     expect(element.querySelector('.item-field mat-error')?.textContent).toContain('item non productible');
+  });
+
+  it('laisse renvoyer la même valeur que le serveur vient de refuser, et remet l’erreur s’il la refuse encore (D-106)', async () => {
+    const refuse = async (request: TestRequest) => {
+      request.flush(
+        {
+          type: '/problems/invalid-request',
+          status: 400,
+          detail: 'Requête invalide.',
+          errors: [{ field: 'targets[0].ratePerMinute', message: 'débit trop élevé pour ce palier' }],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await stable();
+    };
+    await fill('ordi', 'Ordinateur', '5');
+    await clickCalculate();
+    await refuse(plans()[0]);
+    expect(element.querySelector('.rate-field mat-error')?.textContent).toContain('débit trop élevé pour ce palier');
+
+    await clickCalculate();
+    const resent = plans();
+    expect(resent).toHaveLength(1);
+    expect(resent[0].request.body.targets).toEqual([{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }]);
+    await refuse(resent[0]);
+    expect(element.querySelector('.rate-field mat-error')?.textContent).toContain('débit trop élevé pour ce palier');
+  });
+
+  it('laisse renvoyer l’item que le serveur vient de refuser (D-106)', async () => {
+    await fill('ordi', 'Ordinateur', '5');
+    await clickCalculate();
+    plans()[0].flush(
+      {
+        type: '/problems/invalid-request',
+        status: 400,
+        detail: 'Requête invalide.',
+        errors: [{ field: 'targets[0].itemId', message: 'item non productible' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await stable();
+    expect(element.querySelector('.item-field mat-error')?.textContent).toContain('item non productible');
+
+    await clickCalculate();
+
+    expect(plans()).toHaveLength(1);
   });
 
   it('réinitialise le formulaire et efface le plan', async () => {
@@ -465,6 +530,89 @@ describe('ObjectivePanel', () => {
       expect(request.request.body.mamResearchIds).toEqual(['Research_Sulfur_TurboFuel_C']);
       request.flush(COMPUTER_PLAN);
     });
+  });
+});
+
+describe('ObjectivePanel, deux items de même nom (D-105)', () => {
+  let http: HttpTestingController;
+  let loader: HarnessLoader;
+  let element: HTMLElement;
+
+  const stable = async () => {
+    TestBed.tick();
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+  };
+  const itemInput = () => loader.getHarness(MatAutocompleteHarness.with({ selector: '.item-input' }));
+  const rateInput = () => loader.getHarness(MatInputHarness.with({ selector: '.rate-input' }));
+  const clickCalculate = async () => {
+    element.querySelector<HTMLButtonElement>('button.calculate')!.click();
+    await stable();
+  };
+  const plans = () => http.match({ method: 'POST', url: '/api/plans' });
+  /** Tape le nom commun puis choisit l'option à cette position : les deux options portent le même texte. */
+  const choose = async (position: number) => {
+    const item = await itemInput();
+    await item.enterText('jumeau');
+    await (await item.getOptions())[position].click();
+    await (await rateInput()).setValue('3');
+  };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ObjectivePanel);
+    loader = TestbedHarnessEnvironment.loader(fixture);
+    element = fixture.nativeElement;
+    fixture.detectChanges();
+    http.expectOne('/api/items').flush([...ITEMS, TWIN_A, TWIN_B]);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
+    await fixture.whenStable();
+  });
+
+  it('propose les deux items sous le même nom', async () => {
+    const item = await itemInput();
+    await item.enterText('jumeau');
+
+    const options = await item.getOptions();
+    expect(await Promise.all(options.map(option => option.getText()))).toEqual(['Jumeau', 'Jumeau']);
+  });
+
+  it('envoie l’id du premier item quand il est choisi dans la liste', async () => {
+    await choose(0);
+    await clickCalculate();
+
+    const [request] = plans();
+    expect(request.request.body.targets).toEqual([{ itemId: TWIN_A.id, ratePerMinute: 3 }]);
+    request.flush(COMPUTER_PLAN);
+  });
+
+  it('envoie l’id du second item quand il est choisi dans la liste', async () => {
+    await choose(1);
+    await clickCalculate();
+
+    const [request] = plans();
+    expect(request.request.body.targets).toEqual([{ itemId: TWIN_B.id, ratePerMinute: 3 }]);
+    request.flush(COMPUTER_PLAN);
+  });
+
+  it('adapte l’unité du débit à l’item choisi parmi les deux', async () => {
+    await choose(1);
+
+    expect(element.querySelector('.rate-unit')?.textContent?.trim()).toBe('m³/min');
+  });
+
+  it('refuse le nom tapé à la main, qui désigne deux items', async () => {
+    await (await itemInput()).enterText('Jumeau');
+    await (await rateInput()).setValue('3');
+    await clickCalculate();
+
+    expect(plans()).toEqual([]);
+    expect(element.querySelector('.item-field mat-error')?.textContent).toContain(
+      'Plusieurs items portent ce nom : choisis-le dans la liste.',
+    );
   });
 });
 

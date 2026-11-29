@@ -21,6 +21,10 @@ export const CIRCUIT_BOARD: ItemDto = { id: 'Desc_CircuitBoard_C', name: 'Circui
 
 export const ITEMS: ItemDto[] = [CIRCUIT_BOARD, COPPER_ORE, COMPUTER, CRUDE_OIL, PLASTIC, HEAVY_OIL];
 
+/** Deux items de même nom (D-105), comme le jeu en contient : à ajouter à ITEMS dans les tests qui en ont besoin. */
+export const TWIN_A: ItemDto = { id: 'Desc_TwinA_C', name: 'Jumeau', form: 'SOLID' };
+export const TWIN_B: ItemDto = { id: 'Desc_TwinB_C', name: 'Jumeau', form: 'LIQUID' };
+
 export const step = (
   recipeId: string,
   recipeName: string,

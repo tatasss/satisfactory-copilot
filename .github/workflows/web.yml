@@ -54,16 +54,22 @@ jobs:
           echo "::error::Le CSS global ne réserve plus la place de la barre de défilement (D-89)."
           exit 1
         fi
-    # Vue du plan dans son propre chunk (D-92) : Foblex (repéré par `f-flow`) ne doit être ni dans le bundle initial ni
-    # dans le chunk du formulaire (repéré par `app-objective-panel`). Un import direct de la vue annulerait le gain sans
-    # faire échouer aucun test.
+    # Vue du plan dans son propre chunk (D-92) : Foblex (repéré par `f-flow`) et dagre (repéré par `acyclicer`, une option
+    # que seul son code cite : `nodesep` et `rankdir` sont aussi dans `plan-layout.ts`) ne doivent être ni dans le bundle
+    # initial ni dans le chunk du formulaire (repéré par `app-objective-panel`), mais ensemble dans celui de la vue. Un
+    # import direct de la vue ou de la mise en page annulerait le gain sans faire échouer aucun test.
     - name: Plan view chunk
       run: |
         test -d dist/copilot-web/browser
         cd dist/copilot-web/browser
         graph=$(grep -lF 'f-flow' *.js || true)
+        layout=$(grep -lF 'acyclicer' *.js || true)
         form=$(grep -lF 'app-objective-panel' *.js || true)
         if [ "$(echo "$graph" | grep -c .)" -ne 1 ] || [ -z "$form" ] || [ "$graph" = "$form" ] || [[ "$graph" == main-* ]]; then
           echo "::error::Foblex n'est plus dans un chunk à part (graphe : '$graph', formulaire : '$form', D-92)."
+          exit 1
+        fi
+        if [ "$layout" != "$graph" ]; then
+          echo "::error::dagre n'est plus dans le chunk de la vue du plan (dagre : '$layout', graphe : '$graph', D-92)."
           exit 1
         fi
