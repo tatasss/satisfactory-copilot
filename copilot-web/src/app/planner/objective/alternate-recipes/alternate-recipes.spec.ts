@@ -9,7 +9,7 @@ import { disabled, form } from '@angular/forms/signals';
 
 import type { AlternateRecipeDto, RecipeRefDto } from '../../../api/generated';
 import { ALTERNATES } from '../../../testing/samples';
-import { AlternateRecipes } from './alternate-recipes';
+import { AlternateRecipes, foldChips } from './alternate-recipes';
 
 @Component({
   imports: [AlternateRecipes],
@@ -202,6 +202,36 @@ describe('AlternateRecipes', () => {
       expect(await chipTexts()).toEqual(names(1, 6));
     });
 
+    it('ne cache aucune chip quand on ajoute par le champ une alternative classée parmi les six premières (D-109)', async () => {
+      host.model.update(model => ({ ...model, alternatesEnabled: true }));
+      host.alternates.set([...many.slice(0, 2), ALTERNATES[2], ...many.slice(2, 6)]);
+      await fixture.whenStable();
+
+      const add = await loader.getHarness(MatAutocompleteHarness);
+      await add.enterText('électro');
+      await add.selectOption({ text: 'Barre électromagnétique alternative' });
+
+      expect(await chipTexts()).toEqual([...names(1, 2), 'Barre électromagnétique alternative', ...names(3, 6)]);
+      expect(foldButton()).toBeNull();
+    });
+
+    it('compte une chip cochée de l’objectif dans les six premières (D-109)', async () => {
+      host.model.update(model => ({ ...model, alternateIds: ['Recipe_Alternate_Many_2_C'] }));
+      await showMany();
+
+      expect(await chipTexts()).toEqual(names(1, 6));
+      expect(foldButton()?.textContent?.trim()).toBe('Voir les 13 autres');
+    });
+
+    it('ne compte pas dans les chips cachées une alternative ajoutée, toujours visible (D-109)', async () => {
+      host.model.update(model => ({ ...model, alternateIds: [ALTERNATES[2].id] }));
+      host.alternates.set([ALTERNATES[2], ...many.slice(0, 7)]);
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual(['Barre électromagnétique alternative', ...names(1, 6)]);
+      expect(foldButton()?.textContent?.trim()).toBe('Voir 1 autre');
+    });
+
     it('ne déplace aucune chip quand on en coche une', async () => {
       host.model.update(model => ({ ...model, alternatesEnabled: true }));
       await showMany();
@@ -349,3 +379,19 @@ describe('AlternateRecipes', () => {
   });
 });
 
+describe('foldChips (D-69, D-109)', () => {
+  const chips = ['a', 'b', 'x', 'c', 'd', 'e', 'f', 'g'].map(id => ({ id }));
+  const counted = (chip: { id: string }) => chip.id !== 'x';
+
+  it('compte la fenêtre sur les seules chips qui y entrent', () => {
+    expect(foldChips(chips, new Set(['x']), false, counted, 6).map(chip => chip.id)).toEqual(['a', 'b', 'x', 'c', 'd', 'e', 'f']);
+  });
+
+  it('cache une chip hors fenêtre qui n’est pas gardée', () => {
+    expect(foldChips(chips, new Set(), false, counted, 6).map(chip => chip.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  it('montre tout une fois dépliée', () => {
+    expect(foldChips(chips, new Set(), true, counted, 6)).toEqual(chips);
+  });
+});
