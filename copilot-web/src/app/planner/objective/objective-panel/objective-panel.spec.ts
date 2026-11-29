@@ -697,7 +697,7 @@ describe('ObjectivePanel, deux items de même nom (D-105)', () => {
   });
 
   it('retrouve l’item tapé à la main avec sa forme (D-110)', async () => {
-    await (await itemInput()).enterText('jumeau (liquide)');
+    await (await itemInput()).enterText('JUMEAU (Liquide)');
     await (await rateInput()).setValue('3');
     await clickCalculate();
 

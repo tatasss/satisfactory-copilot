@@ -194,10 +194,16 @@ export class ObjectivePanel {
   /** Libellé de chaque item : son nom, avec sa forme si un autre item porte le même nom (D-110). */
   private readonly labels = computed(() => itemLabels(this.items()));
 
-  /** Les items et leur libellé, pour filtrer les options sur ce que le joueur lit. */
+  /**
+   * Les items et leur libellé, pour filtrer les options sur ce que le joueur lit, avec les clés de recherche du nom et du
+   * libellé, calculées une fois par catalogue plutôt qu'à chaque frappe.
+   */
   private readonly labelledItems = computed(() => {
     const labels = this.labels();
-    return this.items().map(item => ({ item, name: labels.get(item.id) ?? item.name }));
+    return this.items().map(item => {
+      const name = labels.get(item.id) ?? item.name;
+      return { item, name, keys: [searchKey(item.name), searchKey(name)] };
+    });
   });
 
   /**
@@ -213,7 +219,7 @@ export class ObjectivePanel {
     const key = searchKey(value);
     return key
       ? this.labelledItems()
-          .filter(({ item, name }) => searchKey(item.name) === key || searchKey(name) === key)
+          .filter(({ keys }) => keys.includes(key))
           .map(({ item }) => item)
       : [];
   });

@@ -215,6 +215,23 @@ describe('AlternateRecipes', () => {
       expect(foldButton()).toBeNull();
     });
 
+    it('compte une chip cochée de l’objectif dans les six premières (D-109)', async () => {
+      host.model.update(model => ({ ...model, alternateIds: ['Recipe_Alternate_Many_2_C'] }));
+      await showMany();
+
+      expect(await chipTexts()).toEqual(names(1, 6));
+      expect(foldButton()?.textContent?.trim()).toBe('Voir les 13 autres');
+    });
+
+    it('ne compte pas dans les chips cachées une alternative ajoutée, toujours visible (D-109)', async () => {
+      host.model.update(model => ({ ...model, alternateIds: [ALTERNATES[2].id] }));
+      host.alternates.set([ALTERNATES[2], ...many.slice(0, 7)]);
+      await fixture.whenStable();
+
+      expect(await chipTexts()).toEqual(['Barre électromagnétique alternative', ...names(1, 6)]);
+      expect(foldButton()?.textContent?.trim()).toBe('Voir 1 autre');
+    });
+
     it('ne déplace aucune chip quand on en coche une', async () => {
       host.model.update(model => ({ ...model, alternatesEnabled: true }));
       await showMany();

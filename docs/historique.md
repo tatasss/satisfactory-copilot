@@ -2,6 +2,11 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/web-polish-open-points` (D-109, D-110, 2026-11-29) :
+- Chip poussée hors du repli par un ajout : la fenêtre ne compte que les alternatives proposées pour l'objectif ou le plan, une chip ajoutée par le champ s'affiche sans en cacher une autre (D-109).
+- Deux options de même nom indiscernables : les items de même nom portent leur forme (« (liquide) »), aussi accepté à la saisie (D-110).
+- « N débloquables via les disques durs » qui compterait les alternatives accordées par une recherche : le libellé est juste, pas de changement. `Recipe.alternate` vaut vrai exactement quand un schematic `ALTERNATE` (disque dur) débloque la recette (`GameCatalog.checkProvenance()`) ; les 4 alternatives qu'une recherche accorde aussi (charbon de bois, charbon de biomasse, turbocarburant conditionné et non conditionné) s'obtiennent donc aussi par disque dur.
+
 Points clos par `feat/web-form-open-points` (D-108, 2026-11-29) :
 - Mode choisi pendant le chargement du catalogue écrasé par la restauration : changer de mode compte comme une saisie, et « Réessayer » ne restaure alors rien.
 - Erreur du serveur effacée sans envoi : si une autre erreur bloque la soumission, l'erreur du serveur est remise et reste affichée.
