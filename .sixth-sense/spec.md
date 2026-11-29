@@ -35,8 +35,8 @@ Fermer trois limites notées dans `docs/points-ouverts/web.md` (« Vue Graphe, s
 ## Fichiers
 
 - `planner/objective/objective-panel/objective-panel.ts` (+ `.spec.ts`) : `modeChosen`, `restore()` à trois issues, remise des erreurs du serveur.
-- `planner/planner-state.ts` (+ `.spec.ts`) : `restoreFieldErrors()`, `restoreFailed`.
-- `planner/planner-page/pending-plan.ts` (+ `.spec.ts`) : `'invalid'`.
+- `planner/planner-state.ts` : `restoreFieldErrors()`, `restoreFailed` (testés par le panneau et la page).
+- `planner/planner-page/pending-plan.ts` : `'invalid'` (testé par la page, comme jusqu'ici).
 - `planner/planner-page/planner-page.ts`, `.html` (+ `.spec.ts`) : bandeau.
 - Docs : `docs/decisions/D-108.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/web.md` vers `docs/historique.md`, `docs/web/vue-du-plan.md` si la restauration y est décrite.
 

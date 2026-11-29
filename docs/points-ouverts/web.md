@@ -7,10 +7,9 @@
 
 - **Vue Graphe, suite (`feat/web-graph-open-points`, D-103 à D-107, revues du 2026-11-29 ; limites acceptées)** :
   - **Zone vide pendant l'attente de la police** (D-104) : si `document.fonts.load` ne répond pas, chaque nouveau plan ou bascule d'orientation montre la zone vide jusqu'à 1 s, l'ancien graphe étant retiré tout de suite. Inatteignable avec les polices embarquées (D-66) ; piste : retenir l'échéance pour la session.
-  - **Mode choisi pendant le chargement du catalogue écrasé** (D-103, revue Opus) : un changement de mode avant le premier calcul ne rend pas le formulaire `dirty`, la restauration remet donc le mode sauvegardé.
-  - **Erreur du serveur effacée sans envoi** (D-106, revue Opus) : une soumission bloquée par une autre erreur côté client efface quand même l'erreur du serveur, qui ne s'affiche plus jusqu'au prochain envoi.
+  - **Réinitialiser pendant le chargement du catalogue** (D-108, revue Dylan Dog) : la restauration de « Réessayer » a lieu quand même une fois le catalogue lu, la page n'étant pas prévenue de la réinitialisation ; préexistant pour un formulaire `dirty`.
+  - **Bandeau d'instantané illisible au démarrage** (D-108, revue Dylan Dog) : son `role="alert"` est rendu avec la page, chargée en lazy ; l'annonce par un lecteur d'écran n'est pas vérifiée. Avec un catalogue en échec, deux alertes partent ensemble.
   - **Deux options de même nom indiscernables** (D-105, revue Opus) : la liste montre le nom seul ; aucun doublon dans les vraies données. Piste : suffixer la forme (« liquide ») quand deux noms se confondent.
-  - **Instantané refusé en silence** (D-103) : une sauvegarde mal formée est effacée et le formulaire reste vide, sans message.
   - **Parcours OpenAPI partiel** (D-107) : les mots-clés OpenAPI 3.1 (`prefixItems`, `not`, `if`/`then`/`else`…) et un `requestBody` en `$ref` vers `components/requestBodies` ne sont pas suivis ; aucun DTO n'en a, et `OpenApiContractTest` verrait la dérive d'`openapi.json`.
 - **Finitions du client (`feat/web-polish`, D-66 à D-69, revue Dylan Dog du 2026-11-28 ; limites acceptées)** :
   - **Police d'icônes de 4 Mo** (D-66) : `material-symbols` est une police variable complète, téléchargée une fois puis gardée un an (D-67). Au premier chargement sur un réseau lent, les icônes restent invisibles jusqu'à 3 s (`font-display: block`). Piste : un sous-ensemble des icônes utilisées, ou des SVG.

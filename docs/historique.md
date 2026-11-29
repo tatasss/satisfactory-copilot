@@ -2,6 +2,11 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/web-form-open-points` (D-108, 2026-11-29) :
+- Mode choisi pendant le chargement du catalogue écrasé par la restauration : changer de mode compte comme une saisie, et « Réessayer » ne restaure alors rien.
+- Erreur du serveur effacée sans envoi : si une autre erreur bloque la soumission, l'erreur du serveur est remise et reste affichée.
+- Instantané refusé en silence : une sauvegarde illisible affiche un bandeau d'avertissement jusqu'au calcul suivant ou à Réinitialiser.
+
 Points clos par `feat/web-graph-open-points` (D-103 à D-107, 2026-11-29) :
 - Vue du plan pas encore chargée (D-92) : « Réessayer » garde le formulaire et le mode dans `sessionStorage` et recalcule après le rechargement ; « Plan calculé » n'est plus annoncé quand la vue manque ; `web.yml` vérifie aussi dagre (D-103). La barre « Chargement de la vue du plan… » sous les cartes, quand le calcul revient avant le préchargement, est le comportement voulu : pas de changement.
 - Police des libellés chargée après le premier rendu, qui effaçait un zoom : le graphe attend la police (1 s au plus) avant sa première mise en page et n'est plus recréé (D-104).
