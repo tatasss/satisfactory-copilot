@@ -1,10 +1,10 @@
 # CONTEXT — Satisfactory Copilot
 
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
-qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions.md`.
+qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-107 (et la révision de D-04) ;
-- [`docs/points-ouverts.md`](docs/points-ouverts.md) : questions de conception à trancher et limites connues ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-107, révision de D-04 dans son fichier) ;
+- [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
@@ -45,114 +45,114 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 
 | ID | Résumé |
 |----|--------|
-| D-01 | Solveur en programmation linéaire, plan livré en graphe de flux ([ADR 0001](docs/adr/0001-solveur-lp-et-graphe-de-flux.md)). |
-| D-02 | Objectif multi-critères configurable (ressources pondérées, MW, machines). |
-| D-03 | Combinaison lexicographique, un LP par critère, optimum figé avec tolérance ε. |
-| D-04 | Politique de surplus par item (AUTORISÉ / INTERDIT / PÉNALISÉ), défaut selon `Item.sinkable` (révisée). |
-| D-05 | Recettes disponibles déduites de la progression (schematics) dès la v1. |
-| D-06 | Progression lisible plus tard depuis la sauvegarde (`copilot-savegame`). |
-| D-07 | v1 : progression saisie, preset « jusqu'au palier N ». |
-| D-08 | Plafonds = débit d'extraction réel de la sauvegarde (hors v1). |
-| D-08b | v1 : plafonds saisis, repli sur la table des maxima de la carte (`map-maxima.json`). |
-| D-09 | `Item.rawResource` explicite ; eau en recette synthétique, autres ressources = sources libres. |
-| D-10 | Puissance portée par `Recipe`, intervalle [min, max] MW ; base choisie par l'appelant. |
-| D-11 | LP continu ; proposition « ⌈n⌉ machines à x % » et puissance cadencée. |
-| D-12 | Moteur LP ojAlgo, seulement dans `copilot-solver`. |
-| D-13 | Objectif infaisable → LP de λ, plan à λ·objectif et goulots. |
-| D-14 | Cibles multiples, modes FIXED et MAXIMISE. |
-| D-15 | Ordre des travaux : adaptateur → domaine → solveur. |
-| D-16 | Vérificateur de plan indépendant du LP + tests de référence (mitige R-01). |
-| D-17 | `POST /api/plans` : cibles, alternatives cochées une à une, palier. |
-| D-18 | Sous-produits : politique de surplus par défaut, donc sinkables ; `allowSurplus` en v2. |
-| D-19 | Réponse : listes à `id` stable + `edges` + `summary`, nombres bruts. |
-| D-20 | Produit principal = `outputs[0]` ; débits bruts par étape, arcs nets. |
-| D-21 | Ordre des `steps` par distance à l'objectif, non reliées en fin. |
-| D-22 | Erreurs en ProblemDetail (400, 422, 500). |
-| D-23 | `GET /api/items` et `GET /api/alternate-recipes`. |
-| D-24 | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. |
-| D-25 | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
-| D-26 | Structure et tests de `copilot-app`. |
-| D-27 | CORS et Swagger. |
-| D-28 | Contrat OpenAPI commité dans `copilot-app`, écrit et vérifié par un test ; le front génère son client depuis ce fichier. |
-| D-29 | Client HTTP généré par `@hey-api/openapi-ts` (types, HttpClient, httpResource), non commité ; repli `openapi-typescript` si incompatible. |
-| D-30 | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. Le catalogue est dans `CatalogState` (D-85). |
-| D-31 | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
-| D-32 | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
-| D-33 | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
-| D-34 | Switch = alternatives actives ; chips = alternatives de l'objectif et des items du dernier plan, plus un champ pour ajouter les autres. |
-| D-35 | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
-| D-36 | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |
-| D-37 | CI front séparée (déclenchée aussi par le contrat), `maven.yml` ignore le front, aucun check obligatoire ; Vitest + harnesses Material, pas d'e2e. |
-| D-38 | Vue Graphe avec Foblex Flow (`@foblex/flow`) et une mise en page dagre (révisée par D-46) ; ngx-vflow, Cytoscape.js et ELK écartés. |
-| D-39 | Objectif : pas de nœud `target:` dans le graphe ; l'étape qui l'alimente est surlignée « Objectif » (couleur primaire). |
-| D-40 | Sous-produit : nœud et lien en pointillés orange (`tertiary`), titre « Sous-produit → AWESOME Sink », item, débit et points/min. |
-| D-41 | Libellé de lien : le débit, précédé de l'item quand ce n'est pas le produit principal du nœud de départ ; place réservée par dagre. |
-| D-42 | Barre flottante du graphe : − / + / Ajuster et bascule horizontal / vertical. |
-| D-43 | Mini-carte en bas à droite, affichée quand l'ajustement à l'écran descend sous l'échelle 0,6 ; décidée à chaque ajustement, pas à chaque zoom. |
-| D-44 | Nœud d'étape : « Machine ×exact », nom de la recette + badge « alt », débit de `outputs[0]` ; nœud de ressource brute comme la maquette. |
-| D-45 | Zoom et déplacement du graphe : Ctrl + molette, pincement, glisser, clavier ; le Tableau en équivalent accessible. |
-| D-46 | Mise en page par une fonction pure maison avec `@dagrejs/dagre`, tailles de nœud fixes. |
-| D-47 | Cadrage : graphe atténué pendant un calcul, réajusté à chaque nouveau plan. |
-| D-48 | Livraison de la vue Graphe (`feat/plan-graph`, spike Foblex). |
-| D-49 | Données du jeu montées en lecture seule, jamais copiées dans l'image. |
-| D-50 | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
-| D-51 | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50`, `mem_limit: 512m`. |
-| D-52 | **Révisée par D-57.** Front assemblé dans le Dockerfile. |
-| D-53 | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
-| D-54 | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
-| D-55 | `compose.yaml` : ports sur `127.0.0.1`, volume des données en lecture seule, non-root (ajusté par D-57). |
-| D-56 | CI `docker.yml` : build sans push et test de fumée du compose sur la fixture (ajusté par D-57). |
-| D-57 | Deux conteneurs `back` (API, 8091) et `front` (nginx, 8090) ; révise D-52. |
-| D-58 | Serveur MCP : module `copilot-mcp` sans Spring, cas d'usage partagés dans `copilot-application`. |
-| D-59 | Outils MCP : `search_items`, `list_alternate_recipes`, `plan_production`. |
-| D-60 | MAXIMISE et `resourceLimits` d'abord dans le MCP seul (étendu par D-70 à D-79). |
-| D-61 | Transport MCP stdio seulement, logs sur stderr ; HTTP en piste v2 avec le déploiement serveur. |
-| D-62 | SDK MCP Java officiel (Jackson 3), repli JSON-RPC écrit à la main. |
-| D-63 | Réponses MCP : JSON compact, statuts OPTIMAL / PARTIAL / UNBOUNDED, `isError`. |
-| D-64 | Contenu de `copilot-application` : `CatalogSource`, `PlanningUseCase`, validation, `CatalogQueries`. |
-| D-65 | Livraison MCP : jar shade, `.mcp.json` commité, tests stdio de bout en bout, pas d'image Docker. |
-| D-66 | Polices et icônes embarquées dans le build, sans Google Fonts. |
-| D-67 | nginx : fichiers hachés d'Angular en `public, max-age=31536000, immutable` (pas sur un 404), le reste en `no-cache`. |
-| D-68 | Accessibilité pendant un calcul : opacité 0,75 et région `role="status"`. |
-| D-69 | Liste des chips d'alternatives repliée sur les 6 premières. |
-| D-70 | MAXIMISE et `resourceLimits` dans le REST puis le front (deux PR). |
-| D-71 | `PlanRequestDto` : `mode` et `resourceLimits`, facultatifs. |
-| D-72 | `PlanResponse` : `mode`, `scale` (λ) et `bottlenecks` toujours à la racine. |
-| D-73 | `Unbounded` en MAXIMISE : 422 `/problems/unbounded-plan`, « Production illimitée ». |
-| D-74 | `GET /api/resources` : sources libres plafonnables et maximum de la carte. |
-| D-75 | Plafond saisi borné à 1e6 /min (REST et MCP). |
-| D-76 | Front : bascule « Débit fixe » / « Maximiser » en tête du panneau Objectif (révisé par D-80, D-81). |
-| D-77 | Front : section repliable « Mes ressources » pour les plafonds. |
-| D-78 | Front : carte de tête en Maximiser (révisé par D-80). |
-| D-79 | Front : variante `unbounded` de `Problem`, bouton « Passer en débit fixe ». |
-| D-80 | Front : en Maximiser, objectif masqué (proportion 1), carte « Débit maximal » ; révise D-76 et D-78. |
-| D-81 | Front : changer de mode soumet le formulaire si un plan a déjà été demandé. |
-| D-82 | Front : `formatQuantity` garde deux chiffres significatifs sous 0,01. |
-| D-83 | Front : chaque plafond décrit par `aria-describedby` (consigne et maximum de la carte). |
-| D-84 | Front : composant `resource-limits` extrait du panneau Objectif. |
-| D-85 | Front : catalogue déplacé de `PlannerState` vers `CatalogState`. |
-| D-86 | Front : `PlannerState.scale` retiré. |
-| D-87 | Graphe : liens sur le tracé de dagre, libellés en nœuds Foblex. |
-| D-88 | Graphe : réajustement 150 ms après un changement de taille de la zone. |
-| D-89 | Front : `scrollbar-gutter: stable` pour ne pas réajuster le graphe. |
-| D-90 | Graphe : largeur des libellés de lien mesurée au canvas. |
-| D-91 | Graphe : bouton bascule « Mini-carte » et touche `m` (révisé par D-93). |
-| D-92 | Front : vue du plan dans un bloc `@defer` préchargé au repos. |
-| D-93 | Graphe : bouton « Mini-carte » toujours présent, inactif mais focalisable quand elle n'est pas proposée. |
-| D-94 | Recherches du MAM cochées une à une, sans déduction des prérequis. |
-| D-95 | Recherches du MAM proposées : celles qui débloquent une recette de production. |
-| D-96 | Arbre d'une recherche du MAM déduit du nom de classe, noms français écrits à la main. |
-| D-97 | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
-| D-98 | Recherches du MAM livrées en deux PR : back, puis front. |
-| D-99 | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
-| D-100 | Front : alternatives accordées par une recherche cochée, dans un groupe de chips à part, surlignées. |
-| D-101 | Front : une case par recherche du MAM, avec les recettes qu'elle débloque. |
-| D-102 | Front : arbres du MAM repliables, repliés au départ, avec le nombre de cases cochées. |
-| D-103 | Front : « Réessayer » de la vue du plan garde le formulaire (`sessionStorage`) et ne dit plus « Plan calculé ». |
-| D-104 | Graphe : police des libellés attendue (1 s au plus) avant la première mise en page, graphe jamais recréé. |
-| D-105 | Front : item de l'objectif choisi par son id, nom ambigu refusé. |
-| D-106 | Front : erreurs de champ du serveur levées à chaque soumission. |
-| D-107 | REST : schémas de requête OpenAPI détectés depuis les `requestBody`. |
+| [D-01](docs/decisions/D-01.md) | Solveur en programmation linéaire, plan livré en graphe de flux ([ADR 0001](docs/adr/0001-solveur-lp-et-graphe-de-flux.md)). |
+| [D-02](docs/decisions/D-02.md) | Objectif multi-critères configurable (ressources pondérées, MW, machines). |
+| [D-03](docs/decisions/D-03.md) | Combinaison lexicographique, un LP par critère, optimum figé avec tolérance ε. |
+| [D-04](docs/decisions/D-04.md) | Politique de surplus par item (AUTORISÉ / INTERDIT / PÉNALISÉ), défaut selon `Item.sinkable` (révisée). |
+| [D-05](docs/decisions/D-05.md) | Recettes disponibles déduites de la progression (schematics) dès la v1. |
+| [D-06](docs/decisions/D-06.md) | Progression lisible plus tard depuis la sauvegarde (`copilot-savegame`). |
+| [D-07](docs/decisions/D-07.md) | v1 : progression saisie, preset « jusqu'au palier N ». |
+| [D-08](docs/decisions/D-08.md) | Plafonds = débit d'extraction réel de la sauvegarde (hors v1). |
+| [D-08b](docs/decisions/D-08b.md) | v1 : plafonds saisis, repli sur la table des maxima de la carte (`map-maxima.json`). |
+| [D-09](docs/decisions/D-09.md) | `Item.rawResource` explicite ; eau en recette synthétique, autres ressources = sources libres. |
+| [D-10](docs/decisions/D-10.md) | Puissance portée par `Recipe`, intervalle [min, max] MW ; base choisie par l'appelant. |
+| [D-11](docs/decisions/D-11.md) | LP continu ; proposition « ⌈n⌉ machines à x % » et puissance cadencée. |
+| [D-12](docs/decisions/D-12.md) | Moteur LP ojAlgo, seulement dans `copilot-solver`. |
+| [D-13](docs/decisions/D-13.md) | Objectif infaisable → LP de λ, plan à λ·objectif et goulots. |
+| [D-14](docs/decisions/D-14.md) | Cibles multiples, modes FIXED et MAXIMISE. |
+| [D-15](docs/decisions/D-15.md) | Ordre des travaux : adaptateur → domaine → solveur. |
+| [D-16](docs/decisions/D-16.md) | Vérificateur de plan indépendant du LP + tests de référence (mitige R-01). |
+| [D-17](docs/decisions/D-17.md) | `POST /api/plans` : cibles, alternatives cochées une à une, palier. |
+| [D-18](docs/decisions/D-18.md) | Sous-produits : politique de surplus par défaut, donc sinkables ; `allowSurplus` en v2. |
+| [D-19](docs/decisions/D-19.md) | Réponse : listes à `id` stable + `edges` + `summary`, nombres bruts. |
+| [D-20](docs/decisions/D-20.md) | Produit principal = `outputs[0]` ; débits bruts par étape, arcs nets. |
+| [D-21](docs/decisions/D-21.md) | Ordre des `steps` par distance à l'objectif, non reliées en fin. |
+| [D-22](docs/decisions/D-22.md) | Erreurs en ProblemDetail (400, 422, 500). |
+| [D-23](docs/decisions/D-23.md) | `GET /api/items` et `GET /api/alternate-recipes`. |
+| [D-24](docs/decisions/D-24.md) | Chargement du catalogue au démarrage, port `CatalogSource`, échec en français. |
+| [D-25](docs/decisions/D-25.md) | Versions : Spring Boot 4.2.0, springdoc 3.2.1, Jackson 3 seul. |
+| [D-26](docs/decisions/D-26.md) | Structure et tests de `copilot-app`. |
+| [D-27](docs/decisions/D-27.md) | CORS et Swagger. |
+| [D-28](docs/decisions/D-28.md) | Contrat OpenAPI commité dans `copilot-app`, écrit et vérifié par un test ; le front génère son client depuis ce fichier. |
+| [D-29](docs/decisions/D-29.md) | Client HTTP généré par `@hey-api/openapi-ts` (types, HttpClient, httpResource), non commité ; repli `openapi-typescript` si incompatible. |
+| [D-30](docs/decisions/D-30.md) | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. Le catalogue est dans `CatalogState` (D-85). |
+| [D-31](docs/decisions/D-31.md) | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
+| [D-32](docs/decisions/D-32.md) | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
+| [D-33](docs/decisions/D-33.md) | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
+| [D-34](docs/decisions/D-34.md) | Switch = alternatives actives ; chips = alternatives de l'objectif et des items du dernier plan, plus un champ pour ajouter les autres. |
+| [D-35](docs/decisions/D-35.md) | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
+| [D-36](docs/decisions/D-36.md) | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |
+| [D-37](docs/decisions/D-37.md) | CI front séparée (déclenchée aussi par le contrat), `maven.yml` ignore le front, aucun check obligatoire ; Vitest + harnesses Material, pas d'e2e. |
+| [D-38](docs/decisions/D-38.md) | Vue Graphe avec Foblex Flow (`@foblex/flow`) et une mise en page dagre (révisée par D-46) ; ngx-vflow, Cytoscape.js et ELK écartés. |
+| [D-39](docs/decisions/D-39.md) | Objectif : pas de nœud `target:` dans le graphe ; l'étape qui l'alimente est surlignée « Objectif » (couleur primaire). |
+| [D-40](docs/decisions/D-40.md) | Sous-produit : nœud et lien en pointillés orange (`tertiary`), titre « Sous-produit → AWESOME Sink », item, débit et points/min. |
+| [D-41](docs/decisions/D-41.md) | Libellé de lien : le débit, précédé de l'item quand ce n'est pas le produit principal du nœud de départ ; place réservée par dagre. |
+| [D-42](docs/decisions/D-42.md) | Barre flottante du graphe : − / + / Ajuster et bascule horizontal / vertical. |
+| [D-43](docs/decisions/D-43.md) | Mini-carte en bas à droite, affichée quand l'ajustement à l'écran descend sous l'échelle 0,6 ; décidée à chaque ajustement, pas à chaque zoom. |
+| [D-44](docs/decisions/D-44.md) | Nœud d'étape : « Machine ×exact », nom de la recette + badge « alt », débit de `outputs[0]` ; nœud de ressource brute comme la maquette. |
+| [D-45](docs/decisions/D-45.md) | Zoom et déplacement du graphe : Ctrl + molette, pincement, glisser, clavier ; le Tableau en équivalent accessible. |
+| [D-46](docs/decisions/D-46.md) | Mise en page par une fonction pure maison avec `@dagrejs/dagre`, tailles de nœud fixes. |
+| [D-47](docs/decisions/D-47.md) | Cadrage : graphe atténué pendant un calcul, réajusté à chaque nouveau plan. |
+| [D-48](docs/decisions/D-48.md) | Livraison de la vue Graphe (`feat/plan-graph`, spike Foblex). |
+| [D-49](docs/decisions/D-49.md) | Données du jeu montées en lecture seule, jamais copiées dans l'image. |
+| [D-50](docs/decisions/D-50.md) | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
+| [D-51](docs/decisions/D-51.md) | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50`, `mem_limit: 512m`. |
+| [D-52](docs/decisions/D-52.md) | **Révisée par D-57.** Front assemblé dans le Dockerfile. |
+| [D-53](docs/decisions/D-53.md) | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
+| [D-54](docs/decisions/D-54.md) | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
+| [D-55](docs/decisions/D-55.md) | `compose.yaml` : ports sur `127.0.0.1`, volume des données en lecture seule, non-root (ajusté par D-57). |
+| [D-56](docs/decisions/D-56.md) | CI `docker.yml` : build sans push et test de fumée du compose sur la fixture (ajusté par D-57). |
+| [D-57](docs/decisions/D-57.md) | Deux conteneurs `back` (API, 8091) et `front` (nginx, 8090) ; révise D-52. |
+| [D-58](docs/decisions/D-58.md) | Serveur MCP : module `copilot-mcp` sans Spring, cas d'usage partagés dans `copilot-application`. |
+| [D-59](docs/decisions/D-59.md) | Outils MCP : `search_items`, `list_alternate_recipes`, `plan_production`. |
+| [D-60](docs/decisions/D-60.md) | MAXIMISE et `resourceLimits` d'abord dans le MCP seul (étendu par D-70 à D-79). |
+| [D-61](docs/decisions/D-61.md) | Transport MCP stdio seulement, logs sur stderr ; HTTP en piste v2 avec le déploiement serveur. |
+| [D-62](docs/decisions/D-62.md) | SDK MCP Java officiel (Jackson 3), repli JSON-RPC écrit à la main. |
+| [D-63](docs/decisions/D-63.md) | Réponses MCP : JSON compact, statuts OPTIMAL / PARTIAL / UNBOUNDED, `isError`. |
+| [D-64](docs/decisions/D-64.md) | Contenu de `copilot-application` : `CatalogSource`, `PlanningUseCase`, validation, `CatalogQueries`. |
+| [D-65](docs/decisions/D-65.md) | Livraison MCP : jar shade, `.mcp.json` commité, tests stdio de bout en bout, pas d'image Docker. |
+| [D-66](docs/decisions/D-66.md) | Polices et icônes embarquées dans le build, sans Google Fonts. |
+| [D-67](docs/decisions/D-67.md) | nginx : fichiers hachés d'Angular en `public, max-age=31536000, immutable` (pas sur un 404), le reste en `no-cache`. |
+| [D-68](docs/decisions/D-68.md) | Accessibilité pendant un calcul : opacité 0,75 et région `role="status"`. |
+| [D-69](docs/decisions/D-69.md) | Liste des chips d'alternatives repliée sur les 6 premières. |
+| [D-70](docs/decisions/D-70.md) | MAXIMISE et `resourceLimits` dans le REST puis le front (deux PR). |
+| [D-71](docs/decisions/D-71.md) | `PlanRequestDto` : `mode` et `resourceLimits`, facultatifs. |
+| [D-72](docs/decisions/D-72.md) | `PlanResponse` : `mode`, `scale` (λ) et `bottlenecks` toujours à la racine. |
+| [D-73](docs/decisions/D-73.md) | `Unbounded` en MAXIMISE : 422 `/problems/unbounded-plan`, « Production illimitée ». |
+| [D-74](docs/decisions/D-74.md) | `GET /api/resources` : sources libres plafonnables et maximum de la carte. |
+| [D-75](docs/decisions/D-75.md) | Plafond saisi borné à 1e6 /min (REST et MCP). |
+| [D-76](docs/decisions/D-76.md) | Front : bascule « Débit fixe » / « Maximiser » en tête du panneau Objectif (révisé par D-80, D-81). |
+| [D-77](docs/decisions/D-77.md) | Front : section repliable « Mes ressources » pour les plafonds. |
+| [D-78](docs/decisions/D-78.md) | Front : carte de tête en Maximiser (révisé par D-80). |
+| [D-79](docs/decisions/D-79.md) | Front : variante `unbounded` de `Problem`, bouton « Passer en débit fixe ». |
+| [D-80](docs/decisions/D-80.md) | Front : en Maximiser, objectif masqué (proportion 1), carte « Débit maximal » ; révise D-76 et D-78. |
+| [D-81](docs/decisions/D-81.md) | Front : changer de mode soumet le formulaire si un plan a déjà été demandé. |
+| [D-82](docs/decisions/D-82.md) | Front : `formatQuantity` garde deux chiffres significatifs sous 0,01. |
+| [D-83](docs/decisions/D-83.md) | Front : chaque plafond décrit par `aria-describedby` (consigne et maximum de la carte). |
+| [D-84](docs/decisions/D-84.md) | Front : composant `resource-limits` extrait du panneau Objectif. |
+| [D-85](docs/decisions/D-85.md) | Front : catalogue déplacé de `PlannerState` vers `CatalogState`. |
+| [D-86](docs/decisions/D-86.md) | Front : `PlannerState.scale` retiré. |
+| [D-87](docs/decisions/D-87.md) | Graphe : liens sur le tracé de dagre, libellés en nœuds Foblex. |
+| [D-88](docs/decisions/D-88.md) | Graphe : réajustement 150 ms après un changement de taille de la zone. |
+| [D-89](docs/decisions/D-89.md) | Front : `scrollbar-gutter: stable` pour ne pas réajuster le graphe. |
+| [D-90](docs/decisions/D-90.md) | Graphe : largeur des libellés de lien mesurée au canvas. |
+| [D-91](docs/decisions/D-91.md) | Graphe : bouton bascule « Mini-carte » et touche `m` (révisé par D-93). |
+| [D-92](docs/decisions/D-92.md) | Front : vue du plan dans un bloc `@defer` préchargé au repos. |
+| [D-93](docs/decisions/D-93.md) | Graphe : bouton « Mini-carte » toujours présent, inactif mais focalisable quand elle n'est pas proposée. |
+| [D-94](docs/decisions/D-94.md) | Recherches du MAM cochées une à une, sans déduction des prérequis. |
+| [D-95](docs/decisions/D-95.md) | Recherches du MAM proposées : celles qui débloquent une recette de production. |
+| [D-96](docs/decisions/D-96.md) | Arbre d'une recherche du MAM déduit du nom de classe, noms français écrits à la main. |
+| [D-97](docs/decisions/D-97.md) | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
+| [D-98](docs/decisions/D-98.md) | Recherches du MAM livrées en deux PR : back, puis front. |
+| [D-99](docs/decisions/D-99.md) | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
+| [D-100](docs/decisions/D-100.md) | Front : alternatives accordées par une recherche cochée, dans un groupe de chips à part, surlignées. |
+| [D-101](docs/decisions/D-101.md) | Front : une case par recherche du MAM, avec les recettes qu'elle débloque. |
+| [D-102](docs/decisions/D-102.md) | Front : arbres du MAM repliables, repliés au départ, avec le nombre de cases cochées. |
+| [D-103](docs/decisions/D-103.md) | Front : « Réessayer » de la vue du plan garde le formulaire (`sessionStorage`) et ne dit plus « Plan calculé ». |
+| [D-104](docs/decisions/D-104.md) | Graphe : police des libellés attendue (1 s au plus) avant la première mise en page, graphe jamais recréé. |
+| [D-105](docs/decisions/D-105.md) | Front : item de l'objectif choisi par son id, nom ambigu refusé. |
+| [D-106](docs/decisions/D-106.md) | Front : erreurs de champ du serveur levées à chaque soumission. |
+| [D-107](docs/decisions/D-107.md) | REST : schémas de requête OpenAPI détectés depuis les `requestBody`. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
