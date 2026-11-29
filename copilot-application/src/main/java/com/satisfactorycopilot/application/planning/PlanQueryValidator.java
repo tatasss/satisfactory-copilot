@@ -155,8 +155,9 @@ final class PlanQueryValidator {
             if (item.isEmpty()) {
                 errors.add(new FieldError(field, "item inconnu : " + id));
             } else if (item.get().rawResource() && !free.contains(item.get().id())) {
-                // Seule ressource brute qui n'est pas une source libre : l'eau, produite par sa recette (D-09).
-                errors.add(new FieldError(field, "l'eau n'a pas de plafond : son extracteur est une recette (D-09)"));
+                // Ressource brute extraite par une recette, comme l'eau (D-09) : son nom, pour toute donnée du jeu (D-113).
+                errors.add(new FieldError(field, item.get().name()
+                        + " n'a pas de plafond : son extraction est une recette, pas une source libre (D-09)"));
             } else if (!free.contains(item.get().id())) {
                 errors.add(new FieldError(field, id + " n'est pas une ressource brute plafonnable"));
             }
