@@ -2,6 +2,11 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/mcp-robustness` (D-111, 2026-11-29) :
+- Exception inattendue au démarrage du MCP : toute erreur de chargement a son message français et sa correction sur stderr, puis la trace (code 1).
+- Erreurs graves de la JVM dans un outil : un débordement de pile ou un manque de mémoire répondent « Erreur interne du serveur. », le serveur reste en vie.
+- Recherche : ß, æ, œ, ø, ł, đ, ð, þ et ı sont repliées ; la longueur minimale compte les lettres et chiffres (points de code), si bien qu'un emoji seul ou « -- » sont refusés au lieu de répondre une liste vide.
+
 Points clos par `feat/web-polish-open-points` (D-109, D-110, 2026-11-29) :
 - Chip poussée hors du repli par un ajout : la fenêtre ne compte que les alternatives proposées pour l'objectif ou le plan, une chip ajoutée par le champ s'affiche sans en cacher une autre (D-109).
 - Deux options de même nom indiscernables : les items de même nom portent leur forme (« (liquide) »), aussi accepté à la saisie (D-110).

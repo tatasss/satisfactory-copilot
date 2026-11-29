@@ -30,7 +30,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -45,6 +47,7 @@ public final class McpMain {
     static final String LOCALE = "COPILOT_GAME_DATA_LOCALE";
     static final String DEFAULT_LOCALE = "fr";
     static final String VERSION = "0.1.0";
+    private static final String CANNOT_START = "Satisfactory Copilot (MCP) ne peut pas démarrer : ";
 
     static final DocsDirectoryCatalogSource.Settings SETTINGS = new DocsDirectoryCatalogSource.Settings(
             DOCS_DIR,
@@ -71,13 +74,28 @@ public final class McpMain {
     /** @return le code de sortie : 0 à la fermeture de stdin, 1 si les données du jeu ne se chargent pas */
     static int run(Map<String, String> env, InputStream in, PrintStream out, PrintStream err)
             throws InterruptedException {
+        return run(env, in, out, err, McpMain::tools);
+    }
+
+    /** {@link #run(Map, InputStream, PrintStream, PrintStream)}, avec la fabrique des outils à éprouver. */
+    static int run(Map<String, String> env, InputStream in, PrintStream out, PrintStream err,
+                   Function<Map<String, String>, CopilotTools> toolsFactory) throws InterruptedException {
         CopilotTools tools;
         try {
-            tools = tools(env);
+            tools = toolsFactory.apply(env);
         } catch (CatalogUnavailableException e) {
             // Avant toute ouverture du protocole : le client affiche stderr quand le serveur ne démarre pas.
-            err.println("Satisfactory Copilot (MCP) ne peut pas démarrer : " + e.getMessage());
+            err.println(CANNOT_START + e.getMessage());
             err.println("Correction : " + e.action());
+            return 1;
+        } catch (RuntimeException e) {
+            // Cause imprévue (lecture interrompue, ressource absente du jar…) : un message français d'abord, puis la
+            // trace pour un rapport de bogue (D-111).
+            err.println(CANNOT_START + "erreur inattendue en chargeant les données du jeu ("
+                    + Objects.requireNonNullElse(e.getMessage(), e.getClass().getName()) + ").");
+            err.println("Correction : vérifier que le dossier de " + DOCS_DIR + " est lisible et que ses fichiers sont"
+                    + " ceux du jeu ; la trace suit pour un rapport de bogue.");
+            e.printStackTrace(err);
             return 1;
         }
         CountDownLatch closed = new CountDownLatch(1);

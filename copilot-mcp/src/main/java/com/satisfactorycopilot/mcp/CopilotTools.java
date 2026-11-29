@@ -302,8 +302,13 @@ public final class CopilotTools {
 
     // ---------------------------------------------------------------- outils communs
 
-    /** Toute exception est rendue à l'IA : les erreurs de la demande en clair, les autres sans détail (D-63). */
-    private static ToolOutcome guarded(Supplier<ToolOutcome> tool) {
+    /**
+     * Traduit les erreurs d'un outil en réponse {@code isError}, rendue à l'IA (D-63) : erreurs de saisie nommées par
+     * champ, tout le reste en « Erreur interne du serveur. », sans détail, trace sur stderr. Un débordement de pile ou
+     * un manque de mémoire y passent aussi (D-111) : la pile de l'appel est déroulée, le serveur peut répondre ; les
+     * autres {@link Error} (liaison, assertion) signalent un jar cassé et sortent.
+     */
+    static ToolOutcome guarded(Supplier<ToolOutcome> tool) {
         try {
             return tool.get();
         } catch (InvalidPlanQueryException e) {
@@ -313,7 +318,7 @@ public final class CopilotTools {
             }, e.errors());
         } catch (InvalidCatalogQueryException e) {
             return ToolOutcome.failure("Requête invalide :\n- " + e.getMessage());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
             // D-61 : la trace part sur stderr, jamais sur stdout.
             LOG.error("Erreur interne pendant un appel d'outil", e);
             return ToolOutcome.failure("Erreur interne du serveur.");

@@ -1,51 +1,52 @@
-# Spec — Finitions du client : trois points ouverts (feat/web-polish-open-points)
+# Spec — Robustesse du serveur MCP (feat/mcp-robustness)
 
-- Statut : **validée le 2026-11-29** (choix A à C acceptés)
-- Une PR : `feat/web-polish-open-points`, depuis `master` @ `c51e64a` (merge de la PR #37).
-- Spec précédente : `.sixth-sense/specs/web-form-open-points.md`
-- Module : `copilot-web` seulement. Fonctionnalité (logique d'affichage sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
+- Statut : **validée le 2026-11-29** (choix A à D acceptés)
+- Une PR : `feat/mcp-robustness`, depuis `master` @ `c51e64a` (merge de la PR #37 ; la PR #38 est encore ouverte, seuls des fichiers de docs sont communs).
+- Spec précédente : `.sixth-sense/specs/web-form-open-points.md` (celle de la PR #38 est archivée dans `.sixth-sense/specs/web-polish-open-points.md`).
+- Modules : `copilot-mcp` et `copilot-application` (recherche). Fonctionnalité (logique sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Fermer trois limites de `docs/points-ouverts/web.md` :
+Fermer trois limites de `docs/points-ouverts/rest-mcp.md` (« Serveur MCP », revue Dylan Dog du 2026-11-28) :
 
-1. **Chip poussée hors du repli par un ajout** (D-69) : une alternative ajoutée par le champ prend sa place dans l'ordre de D-34 ; si elle tombe parmi les 6 premières, l'ancienne 6ᵉ chip non cochée passe sous le repli.
-2. **« N débloquables via les disques durs » compte aussi les alternatives qu'une recherche accorde** (revue Dylan Dog de `feat/web-mam-research`).
-3. **Deux options de même nom indiscernables** (D-105) : la liste des items montre le nom seul.
+1. **Exception inattendue au démarrage** : `McpMain` ne traduit que `CatalogUnavailableException`. Une `UncheckedIOException` du chargeur ou de `MapMaxima.load()` sort en trace anglaise sur stderr (code 1, stdout vide).
+2. **Erreurs graves de la JVM** : `CopilotTools.guarded` n'attrape que les `RuntimeException`. Une `StackOverflowError` ou une `OutOfMemoryError` sortirait du gestionnaire de l'outil.
+3. **Recherche** : les lettres sans décomposition Unicode (ß, ł, ø, œ) ne sont pas repliées ; la longueur minimale compte des unités UTF-16 (un emoji passe pour 2 caractères) ; une recherche faite seulement de séparateurs (« -- ») répond une liste vide.
 
 ## Comportement
 
-### 1. Un ajout ne cache plus aucune chip
+### 1. Toute erreur de démarrage a son message français
 
-1. La fenêtre du repli compte les 6 premières chips **proposées pour l'objectif ou le plan** (produit principal pertinent, D-34), et non plus les 6 premières de toute la liste. Les chips gardées (cochées, ou cochées depuis le dernier repli) restent visibles où qu'elles soient, comme aujourd'hui.
-2. Une alternative ajoutée par le champ n'est jamais pertinente (le champ ne propose que les autres) : elle s'affiche à sa place dans l'ordre de D-34, parce qu'elle est cochée, sans entrer dans la fenêtre. Aucune chip visible ne disparaît.
-3. `foldChips` reçoit le prédicat « compte dans la fenêtre » ; le compte du bouton (« Voir les N autres ») suit la même règle.
+1. `McpMain.run` attrape, après `CatalogUnavailableException`, toute autre `RuntimeException` levée en construisant les outils. Sur stderr : « Satisfactory Copilot (MCP) ne peut pas démarrer : erreur inattendue en chargeant les données du jeu (<message>). », puis « Correction : vérifier que le dossier de SATISFACTORY_DOCS_DIR est lisible et que ses fichiers sont ceux du jeu ; la trace suit pour un rapport de bogue. », puis la trace. Code 1, stdout vide, protocole jamais ouvert.
+2. Pour le tester, `run` reçoit la fabrique des outils (`Function<Map<String, String>, CopilotTools>`) ; `main` passe `McpMain::tools`.
 
-### 2. Le compte des alternatives reste tel quel (aucun code)
+### 2. Les erreurs graves d'un outil répondent « Erreur interne du serveur. »
 
-`Recipe.alternate` vaut vrai exactement quand un schematic `ALTERNATE` (disque dur) débloque la recette, invariant vérifié par `GameCatalog.checkProvenance()`. Les 4 alternatives qu'une recherche du MAM accorde aussi (charbon de bois, charbon de biomasse, turbocarburant conditionné et non conditionné) sont donc bien débloquables par disque dur : le libellé est juste. Le point passe dans l'historique avec cette explication.
+1. `guarded` attrape aussi `StackOverflowError` et `OutOfMemoryError` : trace sur stderr, réponse « Erreur interne du serveur. » (`isError`), le serveur reste en vie. Les autres `Error` (liaison, assertion) sortent comme aujourd'hui : elles signalent un jar cassé.
+2. `guarded` devient visible du paquet pour être testé directement.
 
-### 3. Les items de même nom portent leur forme
+### 3. Recherche
 
-1. Quand plusieurs items ont le même nom (accents et casse ignorés), chacun s'affiche avec sa forme : « Jumeau (solide) », « Jumeau (liquide) », « Jumeau (gaz) ». Les autres items gardent leur nom seul.
-2. Ce libellé sert aux options, au champ une fois l'item choisi (`displayWith`), au filtre des options et à la saisie à la main : taper « jumeau (liquide) » désigne le liquide seul. Taper « Jumeau » reste ambigu (message de D-105 inchangé).
-3. Le libellé est calculé une fois par catalogue (`computed`, map id → libellé), dans une fonction pure de `shared/format/` (`itemLabels(items)`).
+1. `normalize` replie, après la décomposition NFD, les lettres sans décomposition : ß → ss, ẞ → ss, æ → ae, œ → oe, ø → o, ł → l, đ → d, ð → d, þ → th, ı → i (et leurs majuscules, par la mise en minuscules faite avant). « grosse » trouve « Große », « oeuf » trouve « Œuf ».
+2. La longueur minimale compte les **lettres et chiffres** (points de code `Character.isLetterOrDigit`) de la recherche normalisée, et non plus les unités UTF-16. « -- », « 😀 » ou « a- » sont refusés : « query : doit contenir au moins 2 lettres ou chiffres, reçu « -- » ». Le schéma d'entrée de l'outil dit « at least 2 letters or digits ».
 
 ## Fichiers
 
-- `planner/objective/alternate-recipes/alternate-recipes.ts` (+ `.spec.ts`) : fenêtre du repli.
-- `shared/format/` : `itemLabels` (+ test) ; `planner/objective/objective-panel/objective-panel.ts`, `.html` (+ `.spec.ts`) : libellés des items.
-- Docs : `docs/decisions/D-109.md` (repli) et `D-110.md` (libellés), lignes d'index de `CONTEXT.md`, « Révisée par » dans D-69 et D-105, points déplacés de `docs/points-ouverts/web.md` vers `docs/historique.md`.
+- `copilot-mcp/.../McpMain.java` (+ `McpStdioEndToEndTest` ou un nouveau `McpMainTest`) : point 1.
+- `copilot-mcp/.../CopilotTools.java` (+ `CopilotToolsTest`) : point 2 ; message mis à jour.
+- `copilot-mcp/.../ToolDefinitions.java` : description de `query`.
+- `copilot-application/.../CatalogQueries.java` (+ `CatalogQueriesTest`) : point 3.
+- Docs : `docs/decisions/D-111.md` (+ ligne d'index de `CONTEXT.md`), points déplacés de `docs/points-ouverts/rest-mcp.md` vers `docs/historique.md`, `copilot-mcp/CLAUDE.md` (erreurs de démarrage et des outils).
 
 ## Tests (TDD)
 
-1. `foldChips` : une chip cochée hors fenêtre placée avant la 6ᵉ chip pertinente ne cache pas cette dernière.
-2. `AlternateRecipes` : avec 6 chips pertinentes, ajouter par le champ une alternative classée parmi elles → les 6 restent visibles, plus l'ajoutée, et aucun bouton n'apparaît.
-3. `itemLabels` : noms uniques inchangés ; deux noms égaux sans accents ni casse → suffixe de forme.
-4. Panneau : les options montrent « Jumeau (solide) » et « Jumeau (liquide) » ; le choix affiche le libellé dans le champ ; taper « jumeau (liquide) » envoie l'id du liquide ; « Jumeau » reste refusé.
+1. `McpMainTest` : une fabrique qui lève `UncheckedIOException("disque illisible")` → code 1, stderr contient le message français et la correction, stdout vide.
+2. `CopilotToolsTest` : `guarded` avec une `StackOverflowError`, puis une `OutOfMemoryError` → `isError`, « Erreur interne du serveur. ».
+3. `CatalogQueriesTest` : `normalize` replie « Große Œuf Ølstrøm Łódź » en « grosse oeuf olstrom lodz » ; « -- », « 😀 » et « a- » refusés avec le nouveau message ; « é1 » accepté.
 
 ## Choix à valider
 
-- **A.** Point 1 : la fenêtre ne compte que les chips pertinentes. Écartés : mettre les chips ajoutées en fin de liste (casse l'ordre de D-34) ; agrandir la fenêtre d'une chip par ajout (règle plus obscure).
-- **B.** Point 2 : aucun changement, le libellé est juste. Écarté : retirer ces 4 alternatives du compte (il deviendrait faux).
-- **C.** Point 3 : suffixe de forme entre parenthèses, seulement en cas de doublon, et accepté à la saisie. Écartés : suffixe toujours affiché (bruit sur 195 items sans doublon) ; montrer l'id du jeu (illisible).
+- **A.** Point 1 : un message générique « erreur inattendue » plus la trace, plutôt qu'un message par type d'exception (les causes réelles sont inconnues ; `UncheckedIOException` n'a jamais été observée).
+- **B.** Point 2 : attraper `StackOverflowError` et `OutOfMemoryError` seulement, pas `Throwable`. Après un débordement de pile ou un manque de mémoire, la pile est déroulée et le serveur peut répondre ; les autres `Error` restent fatales.
+- **C.** Point 3 : table explicite de lettres repliées (latin courant), pas de bibliothèque de translittération (ICU, dépendance lourde pour 195 items).
+- **D.** Point 3 : le minimum compte les lettres et chiffres ; ce refus remplace la liste vide de « -- ».
