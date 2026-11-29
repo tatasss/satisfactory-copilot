@@ -23,15 +23,18 @@
 </mat-button-toggle-group>
 @if (minimapOffered()) {
   <span class="separator" aria-hidden="true"></span>
+  <!-- Bouton bascule : libellé, infobulle et icône fixes, l'état est dans aria-pressed (affichée) et le fond (D-91). -->
   <button
     mat-icon-button
     type="button"
     class="minimap-toggle"
-    aria-label="Masquer la mini-carte"
-    [attr.aria-pressed]="minimapHidden()"
-    [matTooltip]="minimapHidden() ? 'Afficher la mini-carte' : 'Masquer la mini-carte'"
+    aria-label="Mini-carte"
+    aria-keyshortcuts="m"
+    matTooltip="Mini-carte (m)"
+    [attr.aria-pressed]="!minimapHidden()"
+    [class.pressed]="!minimapHidden()"
     (click)="minimapHidden.set(!minimapHidden())"
   >
-    <mat-icon>{{ minimapHidden() ? 'map' : 'map_off' }}</mat-icon>
+    <mat-icon>map</mat-icon>
   </button>
 }

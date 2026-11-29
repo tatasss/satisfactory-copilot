@@ -244,6 +244,10 @@ export class PlanGraph {
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
+    // Une bascule maintenue ferait clignoter la mini-carte ; le zoom et le déplacement, eux, se répètent.
+    if (event.repeat && event.key.toLowerCase() === 'm') {
+      return;
+    }
     const action = this.keyAction(event.key);
     if (action) {
       event.preventDefault();

@@ -251,20 +251,14 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
   it('masque puis réaffiche la mini-carte depuis la barre, son état annoncé par aria-pressed', () => {
     fitTo(200);
     expect(minimap()).not.toBeNull();
-    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual([
-      'Masquer la mini-carte',
-      'false',
-    ]);
+    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual(['Mini-carte', 'true']);
 
     toggle()!.click();
     fixture.detectChanges();
     expect(minimap()).toBeNull();
     expect(fixture.componentInstance.minimapHidden()).toBe(true);
     // Libellé fixe d'un bouton bascule : seul `aria-pressed` porte l'état (WAI-ARIA).
-    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual([
-      'Masquer la mini-carte',
-      'true',
-    ]);
+    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual(['Mini-carte', 'false']);
 
     toggle()!.click();
     fixture.detectChanges();
@@ -294,7 +288,7 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
     fitTo(200);
 
     expect(minimap()).toBeNull();
-    expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('bascule la mini-carte avec la touche m quand la zone a le focus', () => {
@@ -304,6 +298,16 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
     expect(minimap()).toBeNull();
     press('M');
     expect(minimap()).not.toBeNull();
+  });
+
+  it('ignore la touche m maintenue, qui ferait clignoter la mini-carte', () => {
+    fitTo(200);
+
+    press('m');
+    zone().dispatchEvent(new KeyboardEvent('keydown', { key: 'm', repeat: true, bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(minimap()).toBeNull();
   });
 
   it('ignore la touche m quand la mini-carte n’est pas proposée', () => {
