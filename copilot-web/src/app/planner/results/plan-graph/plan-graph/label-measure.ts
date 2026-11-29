@@ -22,7 +22,8 @@ export function createLabelMeasure(probe: HTMLElement): LabelMeasurer {
   const spacing = Number.parseFloat(style.letterSpacing) || 0;
   const context = context2d();
   if (!context) {
-    return { font, measure: estimateLabelWidth };
+    // Police vide : sans mesure réelle, la charger ne changerait aucune largeur.
+    return { font: '', measure: estimateLabelWidth };
   }
   const widths = new Map<string, number>();
   return {

@@ -145,6 +145,7 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
   - **Police des libellés chargée après le premier rendu** (D-90) : à la toute première visite, le graphe est recréé et réajusté une fois la police arrivée, ce qui efface un zoom fait entre-temps.
+  - **Mesure figée pour la vie du graphe** (D-90, revue Dylan Dog) : elle n'est refaite qu'au chargement de la police ; un changement de police CSS en cours de session ne remesure pas. Une police que le canvas refuserait (`context.font` ignoré en silence) serait mesurée avec la police par défaut du canvas ; inatteignable avec un style calculé. Un chargement qui échoue pendant un changement de plan n'est redemandé qu'au changement suivant.
   - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
   - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
   - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).

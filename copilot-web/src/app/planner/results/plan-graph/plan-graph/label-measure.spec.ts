@@ -65,11 +65,12 @@ describe('createLabelMeasure (D-90)', () => {
     expect(context.measureText).toHaveBeenCalledTimes(1);
   });
 
-  it("revient à l'estimation de 7 px par caractère sans contexte 2D", () => {
+  it("revient à l'estimation de 7 px par caractère, sans police à charger, sans contexte 2D", () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const measurer = createLabelMeasure(probe({ fontSize: '11px', fontFamily: 'monospace' }));
 
     expect(measurer.measure('abc')).toBe(21);
+    expect(measurer.font).toBe('');
   });
 
   it("revient à l'estimation, sans police, pour une sonde hors du document dont le style est inconnu", () => {

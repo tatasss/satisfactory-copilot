@@ -98,6 +98,11 @@ export class PlanGraph {
   });
   /** Chargement de la police des libellés en cours : il n'est demandé qu'une fois à la fois. */
   private fontLoading = false;
+  /**
+   * Polices et textes déjà chargés avec succès : jamais redemandés, même si `check` restait faux, ce qui recréerait le
+   * graphe sans fin (revue Dylan Dog).
+   */
+  private readonly loadedFonts = new Set<string>();
 
   /** Un tableau neuf à chaque changement : le `@for` recrée le graphe, qui se réajuste une fois rendu (D-47). */
   protected readonly graphs = computed(() => [
@@ -168,7 +173,8 @@ export class PlanGraph {
    */
   private awaitLabelFont(graph: LaidOutGraph, { font }: LabelMeasurer): void {
     const text = graph.edges.map((edge) => edge.label).join(' ');
-    if (this.fontLoading || !font || !text || !('fonts' in document)) {
+    const key = `${font}|${text}`;
+    if (this.fontLoading || !font || !text || this.loadedFonts.has(key) || !('fonts' in document)) {
       return;
     }
     try {
@@ -183,7 +189,12 @@ export class PlanGraph {
     document.fonts
       .load(font, text)
       .then(
-        (faces) => faces.length > 0 && this.fontLoads.update((count) => count + 1),
+        (faces) => {
+          if (faces.length > 0) {
+            this.loadedFonts.add(key);
+            this.fontLoads.update((count) => count + 1);
+          }
+        },
         () => undefined,
       )
       .finally(() => (this.fontLoading = false));

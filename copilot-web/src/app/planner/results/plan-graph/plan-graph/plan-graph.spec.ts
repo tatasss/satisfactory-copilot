@@ -414,6 +414,29 @@ describe('PlanGraph et la police des libellés (D-90)', () => {
     expect(fonts.load).toHaveBeenCalledOnce();
   });
 
+  it('ne recharge pas sans fin une police que le navigateur dit toujours absente après son chargement', async () => {
+    const { fonts, loaded } = stubFonts(false);
+    await render();
+
+    loaded([{} as FontFace]);
+    fonts.check.mockReturnValue(false);
+    await settle();
+
+    expect(fonts.load).toHaveBeenCalledOnce();
+  });
+
+  it('redemande la police au plan suivant après un échec de chargement', async () => {
+    const { fonts, failed } = stubFonts(false);
+    await render();
+
+    failed();
+    await settle();
+    fixture.componentInstance.orientation.set('vertical');
+    await fixture.whenStable();
+
+    expect(fonts.load).toHaveBeenCalledTimes(2);
+  });
+
   it('garde le graphe quand la police ne charge pas', async () => {
     const { failed } = stubFonts(false);
     await render();
