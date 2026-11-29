@@ -4,7 +4,7 @@ Langage du domaine, index des décisions et points ouverts. Chaque décision por
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-69 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-90, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-91, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -133,6 +133,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-88 | Graphe : un `ResizeObserver` sur la zone réajuste le plan 150 ms après le dernier changement de taille, sauf au premier signal ; toujours, même après un zoom de l'utilisateur. |
 | D-89 | Front : `scrollbar-gutter: stable` sur `html` réserve toujours la place de la barre de défilement, pour que son apparition ne réajuste pas le graphe (D-88) ni n'efface le zoom. Garde dans `web.yml` sur le CSS du build (les tests ne chargent pas les styles globaux). Écarté : ignorer les variations de largeur sous un seuil (largeur de barre variable, petit redimensionnement ignoré). |
 | D-90 | Graphe : la place d'un libellé de lien est sa largeur mesurée (`measureText` d'un canvas, police lue sur le style calculé d'une sonde `.edge-label`, plus l'espacement des lettres), arrondie au pixel supérieur, plus 12 px. Estimation de 7 px par caractère en repli (sans canvas). Si la police n'est pas chargée, `document.fonts.load` puis nouvelle mesure et graphe recréé une fois. Écartés : mesurer les libellés rendus puis refaire la mise en page (deux passes), table de largeurs en dur. |
+| D-91 | Graphe : bouton bascule « Masquer la mini-carte » (`aria-pressed`, libellé fixe) dans la barre, présent quand la mini-carte est proposée (D-43), et touche `m` sur la zone. Choix gardé par `PlanView` comme l'orientation (session de l'écran), sans réajustement. Écartés : réserver sa place dans l'ajustement (marge symétrique de Foblex), transparence au survol, mini-carte hors de la zone. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -147,7 +148,6 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
   - **Police des libellés chargée après le premier rendu** (D-90) : à la toute première visite, le graphe est recréé et réajusté une fois la police arrivée, ce qui efface un zoom fait entre-temps.
   - **Mesure figée pour la vie du graphe** (D-90, revue Dylan Dog) : elle n'est refaite qu'au chargement de la police ; un changement de police CSS en cours de session ne remesure pas. Une police que le canvas refuserait (`context.font` ignoré en silence) serait mesurée avec la police par défaut du canvas ; inatteignable avec un style calculé. Un chargement qui échoue pendant un changement de plan n'est redemandé qu'au changement suivant.
   - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
-  - **Mini-carte posée sur le graphe** en bas à droite : elle peut masquer un nœud, que le déplacement révèle.
   - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
   - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.

@@ -88,6 +88,8 @@ export function canvasMoveTrigger(event: Event): boolean {
 export class PlanGraph {
   readonly plan = input.required<PlanResponse>();
   readonly orientation = model<Orientation>('horizontal');
+  /** La mini-carte est masquée par l'utilisateur ; choix gardé d'un plan à l'autre par la vue (D-91). */
+  readonly minimapHidden = model(false);
 
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   /** Compte les chargements de la police des libellés : chacun recrée la mesure, donc son cache (D-90). */
@@ -112,7 +114,10 @@ export class PlanGraph {
     const count = this.plan().steps.length;
     return `Graphe du plan, ${count} étape${count > 1 ? 's' : ''}. Le détail est dans la vue Tableau.`;
   });
-  protected readonly minimap = signal(false);
+  /** L'ajustement a réduit le plan sous le seuil : la mini-carte est proposée (D-43). */
+  protected readonly minimapOffered = signal(false);
+  /** Mini-carte affichée : proposée et pas masquée (D-91). */
+  protected readonly minimap = computed(() => this.minimapOffered() && !this.minimapHidden());
   protected readonly endMarker = EFMarkerType.END_ALL_STATES;
   protected readonly never = never;
 
@@ -210,7 +215,14 @@ export class PlanGraph {
     const zone = this.zone().nativeElement;
     const graph = this.graphs()[0];
     const size = { width: zone.clientWidth, height: zone.clientHeight };
-    this.minimap.set(showMinimap(fitScale(graph, size, FIT_PADDING, FIT_MAX_SCALE)));
+    this.minimapOffered.set(showMinimap(fitScale(graph, size, FIT_PADDING, FIT_MAX_SCALE)));
+  }
+
+  /** Masque ou réaffiche la mini-carte, sans réajuster : elle est posée sur le graphe (D-91). */
+  toggleMinimap(): void {
+    if (this.minimapOffered()) {
+      this.minimapHidden.update((hidden) => !hidden);
+    }
   }
 
   zoomIn(): void {
@@ -226,7 +238,7 @@ export class PlanGraph {
     this.flowInjector()?.get(FMediator).execute(new ScrollCanvasRequest({ x, y }));
   }
 
-  /** Clavier sur la zone elle-même (D-45) : flèches, + / −, 0. */
+  /** Clavier sur la zone elle-même (D-45) : flèches, + / −, 0, et m pour la mini-carte (D-91). */
   protected onKeydown(event: KeyboardEvent): void {
     // Les touches des boutons de la barre, et les raccourcis du navigateur (Ctrl + 0, Ctrl + =), ne sont pas à nous.
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) {
@@ -256,6 +268,9 @@ export class PlanGraph {
         return () => this.zoomOut();
       case '0':
         return () => this.fit();
+      case 'm':
+      case 'M':
+        return this.minimapOffered() ? () => this.toggleMinimap() : undefined;
       default:
         return undefined;
     }

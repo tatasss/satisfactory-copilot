@@ -59,6 +59,8 @@
   <app-graph-toolbar
     class="toolbar"
     [(orientation)]="orientation"
+    [minimapOffered]="minimapOffered()"
+    [(minimapHidden)]="minimapHidden"
     (zoomOut)="zoomOut()"
     (zoomIn)="zoomIn()"
     (fit)="fit()"

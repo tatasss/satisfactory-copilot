@@ -2,6 +2,9 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `feat/graph-minimap-toggle` (D-91, 2026-11-29) :
+- Mini-carte posée sur le graphe, qui pouvait masquer un nœud : un bouton de la barre et la touche `m` la masquent, choix gardé d'un plan à l'autre et au passage par le Tableau, sans réajustement. Tant qu'elle est affichée, elle couvre toujours le coin bas droit.
+
 Point clos par `feat/graph-label-measure` (D-90, 2026-11-29) :
 - Largeur des libellés de liens estimée à 7 px par caractère : elle est mesurée avec la police réelle. Sur le plan de 10 Ordinateurs/min, chaque place réservée vaut la largeur rendue arrondie + 12 px (« Résidus de pétrole lourd · 160 m³/min » : 257 px contre 271 estimés), sans débordement.
 

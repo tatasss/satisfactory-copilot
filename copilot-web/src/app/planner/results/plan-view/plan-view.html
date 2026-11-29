@@ -21,7 +21,7 @@
       <app-plan-table [plan]="plan()" />
     }
     @case ('graph') {
-      <app-plan-graph [plan]="plan()" [(orientation)]="orientation" />
+      <app-plan-graph [plan]="plan()" [(orientation)]="orientation" [(minimapHidden)]="minimapHidden" />
     }
   }
 </div>

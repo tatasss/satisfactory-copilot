@@ -11,11 +11,12 @@ import { PlanGraph, canvasMoveTrigger } from './plan-graph';
 
 @Component({
   imports: [PlanGraph],
-  template: `<app-plan-graph [plan]="plan()" [(orientation)]="orientation" />`,
+  template: `<app-plan-graph [plan]="plan()" [(orientation)]="orientation" [(minimapHidden)]="minimapHidden" />`,
 })
 class PlanGraphHost {
   readonly plan = signal<PlanResponse>(COMPUTER_PLAN);
   readonly orientation = signal<Orientation>('horizontal');
+  readonly minimapHidden = signal(false);
 }
 
 // Espaces insécables de fr-FR (U+00A0, U+202F).
@@ -210,6 +211,107 @@ describe('PlanGraph', () => {
     graph.fit();
     fixture.detectChanges();
     expect(element.querySelector('f-minimap')).not.toBeNull();
+  });
+});
+
+describe('PlanGraph et la mini-carte masquable (D-91)', () => {
+  let fixture: ComponentFixture<PlanGraphHost>;
+  let element: HTMLElement;
+  let graph: PlanGraph;
+  const zone = () => element.querySelector<HTMLElement>('.zone')!;
+  const minimap = () => element.querySelector('f-minimap');
+  const toggle = () => element.querySelector<HTMLButtonElement>('app-graph-toolbar button.minimap-toggle');
+
+  beforeEach(async () => {
+    fixture = TestBed.createComponent(PlanGraphHost);
+    await fixture.whenStable();
+    element = fixture.nativeElement;
+    graph = fixture.debugElement.children[0].componentInstance as PlanGraph;
+  });
+
+  /** Ajuste le plan à une zone de cette taille : 200 × 200 propose la mini-carte, 4000 × 4000 non. */
+  function fitTo(size: number) {
+    Object.defineProperty(zone(), 'clientWidth', { configurable: true, value: size });
+    Object.defineProperty(zone(), 'clientHeight', { configurable: true, value: size });
+    graph.fit();
+    fixture.detectChanges();
+  }
+
+  const press = (key: string) => {
+    zone().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+  };
+
+  it('ne montre pas le bouton de la mini-carte quand elle n’est pas proposée', () => {
+    fitTo(4000);
+
+    expect(toggle()).toBeNull();
+  });
+
+  it('masque puis réaffiche la mini-carte depuis la barre, son état annoncé par aria-pressed', () => {
+    fitTo(200);
+    expect(minimap()).not.toBeNull();
+    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual([
+      'Masquer la mini-carte',
+      'false',
+    ]);
+
+    toggle()!.click();
+    fixture.detectChanges();
+    expect(minimap()).toBeNull();
+    expect(fixture.componentInstance.minimapHidden()).toBe(true);
+    // Libellé fixe d'un bouton bascule : seul `aria-pressed` porte l'état (WAI-ARIA).
+    expect([toggle()?.getAttribute('aria-label'), toggle()?.getAttribute('aria-pressed')]).toEqual([
+      'Masquer la mini-carte',
+      'true',
+    ]);
+
+    toggle()!.click();
+    fixture.detectChanges();
+    expect(minimap()).not.toBeNull();
+    expect(fixture.componentInstance.minimapHidden()).toBe(false);
+  });
+
+  it('ne réajuste pas le plan quand la mini-carte est masquée ou réaffichée', () => {
+    fitTo(200);
+    const fit = vi.spyOn(graph, 'fit');
+
+    toggle()!.click();
+    toggle()!.click();
+    press('m');
+
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it('garde la mini-carte masquée au plan suivant et après une bascule d’orientation', async () => {
+    fitTo(200);
+    toggle()!.click();
+    fixture.detectChanges();
+
+    fixture.componentInstance.plan.set({ ...COMPUTER_PLAN });
+    fixture.componentInstance.orientation.set('vertical');
+    await fixture.whenStable();
+    fitTo(200);
+
+    expect(minimap()).toBeNull();
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('bascule la mini-carte avec la touche m quand la zone a le focus', () => {
+    fitTo(200);
+
+    press('m');
+    expect(minimap()).toBeNull();
+    press('M');
+    expect(minimap()).not.toBeNull();
+  });
+
+  it('ignore la touche m quand la mini-carte n’est pas proposée', () => {
+    fitTo(4000);
+
+    press('m');
+
+    expect(fixture.componentInstance.minimapHidden()).toBe(false);
   });
 });
 
