@@ -8,6 +8,8 @@ import com.satisfactorycopilot.gamedata.DocsCatalogLoader;
 import com.satisfactorycopilot.gamedata.GameDataFormatException;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -129,11 +131,14 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
     private static Path languageFile(Path dir, String language, Settings settings) {
         String wanted = language + ".json";
         List<String> names;
+        // Fichiers seulement : un sous-dossier de ce nom ne doit ni gagner ni rendre le choix ambigu (revue Dylan Dog).
         try (Stream<Path> files = Files.list(dir)) {
-            names = files.map(file -> file.getFileName().toString()).toList();
-        } catch (IOException e) {
-            throw new CatalogUnavailableException("Le dossier " + dir.toAbsolutePath() + " ne peut pas être lu : "
-                    + e.getMessage(), READ_ACTION, e);
+            names = files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).toList();
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
+            // L'ouverture lève une IOException, le parcours et la fermeture des exceptions non vérifiées : toutes
+            // doivent finir en message français, que le REST et le MCP savent afficher.
+            throw new CatalogUnavailableException("Le dossier " + dir.toAbsolutePath() + " ne peut pas être lu ("
+                    + e.getClass().getSimpleName() + ").", READ_ACTION, e);
         }
         List<String> found = languageFiles(names, wanted);
         if (found.size() > 1) {
