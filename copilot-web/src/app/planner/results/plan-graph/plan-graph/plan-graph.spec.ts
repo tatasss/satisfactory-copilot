@@ -524,8 +524,10 @@ describe('PlanGraph et la police des libellés (D-90, D-104)', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
+    // Les espions d'abord : un espion du `setTimeout` simulé, restauré après la vraie horloge, la remplacerait par
+    // l'horloge simulée pour tous les fichiers suivants du worker.
     vi.restoreAllMocks();
+    vi.useRealTimers();
     Reflect.deleteProperty(document, 'fonts');
   });
 
@@ -721,6 +723,12 @@ describe('PlanGraph et la police des libellés (D-90, D-104)', () => {
 
     expect(clear).toHaveBeenCalledWith(wait);
   });
+
+  // Garde : le test précédent espionne le `setTimeout` simulé. Si l'`afterEach` le remettait après la vraie horloge,
+  // tous les fichiers suivants du même worker auraient une horloge figée (CI de la PR 35).
+  it('rend la vraie horloge aux tests suivants', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }, 500);
 });
 
 describe('canvasMoveTrigger', () => {

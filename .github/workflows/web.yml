@@ -13,6 +13,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Le job dure environ une minute : un test bloqué échoue en 15 min au lieu des 6 h par défaut de GitHub.
+    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
