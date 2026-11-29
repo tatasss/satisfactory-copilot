@@ -8,7 +8,7 @@ Satisfactory Copilot: a production planner for the game Satisfactory. It reads t
 
 Code comments, Javadoc, messages and UI texts are written in **French**, so keep new ones in French. Tests have names that describe the behavior.
 
-The domain language, the decision index (D-xx) and the open points are in [CONTEXT.md](CONTEXT.md); the details are in `docs/`, to read only when needed.
+The domain language and the decision index (D-xx) are in [CONTEXT.md](CONTEXT.md), the open points in [docs/points-ouverts.md](docs/points-ouverts.md); the details are in `docs/`, to read only when needed. How to work is in « Démarche » below.
 
 ## Modules
 
@@ -54,18 +54,21 @@ docker compose up -d --build       # client http://localhost:8090, API and Swagg
 - The tests are not run in the `Dockerfile` (they run in `maven.yml` and `web.yml`).
 - `.github/workflows/docker.yml` builds both images and smoke-tests the whole compose stack on the test fixture on every PR.
 
-## Workflow
-- Ne jamais commencer une implémentation sans une spec validée explicitement par moi.
-- Après un roundtable, s'arrêter et attendre mon feu vert.
+## Démarche
 
-## Git
-- Ne jamais commiter ni pousser sur main.
-- Une branche par fonctionnalité, intégrée via une PR GitHub.
-- La description de PR résume la spec, les choix faits et le résultat de la code review.
-- Ne jamais merger une PR : c'est moi qui merge.
+Valable pour toute tâche. Une **petite tâche** touche moins de 3 fichiers sans logique métier ; tout le reste est une **fonctionnalité**.
 
-## Coût
-- Petite tâche (< 3 fichiers, pas de logique métier) : pas de sous-agents, pas de roundtable, implémentation directe en TDD.
-- Lancer Dylan Dog une seule fois à la fin de la fonctionnalité, pas après chaque tâche.
-- Ne jamais lire en entier les fichiers Docs.json du jeu (10 Mo) : utiliser les fixtures de test.
-- Lancer Maven en mode silencieux (mvn -q verify) et ne montrer que les erreurs.
+1. **Branche** : partir de `master` sur une branche `feat/…` ou `docs/…`. Jamais de commit ni de push sur `master`.
+2. **Spec** : l'écrire dans `.sixth-sense/spec.md`, après avoir archivé la précédente dans `.sixth-sense/specs/`. Pour une petite tâche, elle est courte : objectif, fichiers, tests.
+3. **Roundtable** : seulement pour une fonctionnalité qui a des choix de conception. Après le roundtable, s'arrêter et attendre mon feu vert.
+4. **Validation** : ne pas écrire de code avant que j'aie validé la spec explicitement.
+5. **Implémentation en TDD** : petite tâche sans sous-agents ; fonctionnalité avec les sous-agents Sixth Sense si utile (4 au plus en parallèle).
+6. **Vérification** : `./mvnw -q verify`, plus `npm run lint`, `npm test` et `npm run build` si `copilot-web` est touché. Ne montrer que les erreurs.
+7. **Revues** : pour une fonctionnalité, une revue Dylan Dog puis une revue Opus, une fois chacune, à la fin et pas après chaque tâche. Pour une petite tâche, aucune revue.
+8. **Documentation**, dans la même branche :
+   - nouvelle décision : son texte dans [`docs/decisions.md`](docs/decisions.md) et une ligne courte dans l'index de [CONTEXT.md](CONTEXT.md) ;
+   - question laissée ouverte ou limite notée sans correction : dans [`docs/points-ouverts.md`](docs/points-ouverts.md) ; un point tranché passe dans [`docs/historique.md`](docs/historique.md) ;
+   - règle technique d'un module : dans le `CLAUDE.md` du module.
+9. **Commit et PR** : je pousse (le hook Sixth Sense bloque `git push`), puis Claude ouvre la PR avec `gh pr create`. Sa description résume la spec, les choix faits et le résultat des revues. Ne jamais merger : c'est moi qui merge.
+
+Coût : ne jamais lire en entier les fichiers `Docs/*.json` du jeu (10 Mo), utiliser les fixtures de test.
