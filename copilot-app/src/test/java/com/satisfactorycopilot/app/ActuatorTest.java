@@ -3,6 +3,8 @@ package com.satisfactorycopilot.app;
 import com.satisfactorycopilot.app.catalog.GameDataProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -34,6 +36,9 @@ class ActuatorTest {
     @LocalServerPort
     int port;
 
+    @Autowired
+    ApplicationContext context;
+
     private final HttpClient http = HttpClient.newHttpClient();
 
     private HttpResponse<String> get(String path) throws Exception {
@@ -56,6 +61,12 @@ class ActuatorTest {
     void liveness_and_readiness_probes_answer_up() throws Exception {
         assertThat(get("/actuator/health/liveness").statusCode()).isEqualTo(200);
         assertThat(get("/actuator/health/readiness").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void health_ignores_the_disk_space_since_the_back_writes_nothing() {
+        // Un disque plein rendait le conteneur « unhealthy » sans rien à corriger côté application (lot D).
+        assertThat(context.containsBean("diskSpaceHealthIndicator")).isFalse();
     }
 
     @Test

@@ -96,9 +96,9 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-48](docs/decisions/D-48.md) | Livraison de la vue Graphe (`feat/plan-graph`, spike Foblex). |
 | [D-49](docs/decisions/D-49.md) | Données du jeu montées en lecture seule, jamais copiées dans l'image. |
 | [D-50](docs/decisions/D-50.md) | Image sur `eclipse-temurin:25-jre-alpine`, jar Spring Boot en couches ; jlink et image native écartés. |
-| [D-51](docs/decisions/D-51.md) | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50`, `mem_limit: 512m`. |
+| [D-51](docs/decisions/D-51.md) | Démarrage non optimisé ; healthcheck Actuator, `MaxRAMPercentage=50` dans l'`ENTRYPOINT`, `mem_limit: 512m`. |
 | [D-52](docs/decisions/D-52.md) | **Révisée par D-57.** Front assemblé dans le Dockerfile. |
-| [D-53](docs/decisions/D-53.md) | Actuator : `health` seul, sans détails, sondes liveness/readiness, même port 8080. |
+| [D-53](docs/decisions/D-53.md) | Actuator : `health` seul, sans détails ni espace disque, sondes liveness/readiness, même port 8080. |
 | [D-54](docs/decisions/D-54.md) | Image : CORS vide, `forward-headers-strategy=native` (proxy HTTPS) ; Swagger actif, coupable par variable. |
 | [D-55](docs/decisions/D-55.md) | `compose.yaml` : ports sur `127.0.0.1`, volume des données en lecture seule, non-root (ajusté par D-57). |
 | [D-56](docs/decisions/D-56.md) | CI `docker.yml` : build sans push et test de fumée du compose sur la fixture (ajusté par D-57). |
@@ -141,7 +141,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-93](docs/decisions/D-93.md) | Graphe : bouton « Mini-carte » toujours présent, inactif mais focalisable quand elle n'est pas proposée. |
 | [D-94](docs/decisions/D-94.md) | Recherches du MAM cochées une à une, sans déduction des prérequis. |
 | [D-95](docs/decisions/D-95.md) | Recherches du MAM proposées : celles qui débloquent une recette de production. |
-| [D-96](docs/decisions/D-96.md) | Arbre d'une recherche du MAM déduit du nom de classe, noms français écrits à la main. |
+| [D-96](docs/decisions/D-96.md) | Arbre d'une recherche du MAM déduit du nom de classe, noms français et anglais écrits à la main. |
 | [D-97](docs/decisions/D-97.md) | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
 | [D-98](docs/decisions/D-98.md) | Recherches du MAM livrées en deux PR : back, puis front. |
 | [D-99](docs/decisions/D-99.md) | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
@@ -158,7 +158,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-110](docs/decisions/D-110.md) | Front : items de même nom suffixés de leur forme. |
 | [D-111](docs/decisions/D-111.md) | MCP : erreur inattendue au démarrage expliquée en français, erreurs graves d'un outil traduites, recherche repliée et comptée en lettres ou chiffres. |
 | [D-112](docs/decisions/D-112.md) | Diagnostic : les recherches du MAM qui débloqueraient une cible inatteignable sont nommées. |
-| [D-113](docs/decisions/D-113.md) | Fichier de langue trouvé sans tenir compte de la casse ; refus d'un plafond qui nomme l'item. |
+| [D-113](docs/decisions/D-113.md) | Fichiers de langue et de structure trouvés sans tenir compte de la casse, dossier vide signalé ; refus d'un plafond qui nomme l'item. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

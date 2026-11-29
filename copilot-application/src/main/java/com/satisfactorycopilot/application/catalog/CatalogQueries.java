@@ -89,8 +89,12 @@ public final class CatalogQueries {
     public record MamResearch(Schematic schematic, List<Recipe> recipes) {
     }
 
-    /** Un arbre du MAM et ses recherches proposées, triées par nom puis par id. */
-    public record MamTreeResearch(MamTree tree, List<MamResearch> researches) {
+    /**
+     * Un arbre du MAM et ses recherches proposées, triées par nom puis par id.
+     *
+     * @param name le nom de l'arbre dans la langue du catalogue ({@link MamTree#label})
+     */
+    public record MamTreeResearch(MamTree tree, String name, List<MamResearch> researches) {
     }
 
     /** Les recherches du MAM proposées, groupées par arbre dans l'ordre de {@link MamTree}, sans arbre vide (D-96). */
@@ -102,10 +106,11 @@ public final class CatalogQueries {
                 .sorted(NameOrder.of(source.locale(), Schematic::name, s -> s.id().value()))
                 .forEach(s -> byTree.computeIfAbsent(MamTree.of(s.id()), tree -> new ArrayList<>()).add(s));
         return byTree.entrySet().stream()
-                .map(entry -> new MamTreeResearch(entry.getKey(), entry.getValue().stream()
-                        .map(s -> new MamResearch(s, MamTree.recipes(catalog, s).stream()
-                                .map(id -> catalog.recipe(id).orElseThrow()).sorted(recipeOrder).toList()))
-                        .toList()))
+                .map(entry -> new MamTreeResearch(entry.getKey(), entry.getKey().label(source.locale()),
+                        entry.getValue().stream()
+                                .map(s -> new MamResearch(s, MamTree.recipes(catalog, s).stream()
+                                        .map(id -> catalog.recipe(id).orElseThrow()).sorted(recipeOrder).toList()))
+                                .toList()))
                 .toList();
     }
 

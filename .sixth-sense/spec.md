@@ -1,17 +1,14 @@
-# Spec — Recherche : NFKD au lieu de NFD (feat/search-nfkd)
+# Spec — Noms des arbres du MAM dans la langue des données (feat/mam-tree-english)
 
-- Statut : **validée le 2026-11-29**
-- Une PR : `feat/search-nfkd`, depuis `master` @ `bb90065`. Spec précédente : `.sixth-sense/specs/docker-smoke-api.md`.
-- **Petite tâche** : `CatalogQueries.normalize` (une ligne) et son test, plus les docs. Pas de revue.
-
-## Objectif
-
-Fermer le point « Repli de la recherche » de `docs/points-ouverts/rest-mcp.md` (D-111, revue Opus) : NFD ne replie ni les ligatures (« ﬁ »), ni la pleine chasse (« ｐｅｔｒｏｌｅ »), ni les exposants (« ² »).
+- Statut : **validée le 2026-11-29** (lot G de `.sixth-sense/specs/conclude-open-points.md`)
+- Depuis `feat/maximise-sweep-1e6` @ `b53f804` (pas encore sur `master`).
+- **Petite tâche** : `MamTree`, `CatalogQueries.MamTreeResearch`, `MamTreeDto`, `CopilotTools`, leurs tests, plus les docs. Pas de revue.
 
 ## Comportement
 
-`normalize` décompose en NFKD au lieu de NFD ; la table de D-111 (ß, œ, ø…) reste, ces lettres n'ayant pas de décomposition même en NFKD. « ｐｅｔｒｏｌｅ » trouve « Pétrole brut », « ﬁ » devient « fi », « ²² » devient « 22 ».
+- `MamTree` porte un nom français et un nom anglais, écrits à la main (Sulfur, Caterium, Quartz, Mycelia, Power Slugs, Nutrients, Alien Technology, Alien Organisms, Other). `label(Locale)` rend le français pour une langue `fr`, l'anglais pour toute autre (les fichiers du jeu dans une autre langue sont plus proches de l'anglais que du français). `label()` sans langue disparaît, pour qu'aucun adaptateur n'oublie la langue.
+- `CatalogQueries.MamTreeResearch` gagne `name`, le nom de l'arbre dans la langue du catalogue (`CatalogSource.locale()`) ; le REST (`MamTreeDto.name`) et le MCP (`name`) le reprennent. Contrat inchangé.
 
 ## Tests
 
-`CatalogQueriesTest` : `normalize("ｐｅｔｒｏｌｅ ﬁ ²")` = « petrole fi 2 » ; la recherche « ｐｅｔｒｏｌｅ » trouve « Pétrole brut ». Les tests existants restent verts.
+`MamTreeTest` : `label(fr)` = « Soufre », `label(en-US)` = « Sulfur », `label(de)` = « Sulfur », « Autres » / « Other ». `CatalogQueriesTest` : avec une source en `en-US`, l'arbre du soufre s'appelle « Sulfur ». Les tests REST et MCP existants (français) restent verts.

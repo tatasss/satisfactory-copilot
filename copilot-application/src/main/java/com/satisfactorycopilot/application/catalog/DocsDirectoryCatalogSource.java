@@ -21,7 +21,7 @@ import java.util.stream.Stream;
 
 /**
  * {@link CatalogSource} chargé une seule fois, à la construction, depuis {@code <dossier>/en-US.json} et
- * {@code <dossier>/<langue>.json} (D-24 ; le second trouvé sans tenir compte de la casse, D-113). Tout problème lève une {@link CatalogUnavailableException} en
+ * {@code <dossier>/<langue>.json} (D-24 ; tous deux trouvés sans tenir compte de la casse, D-113). Tout problème lève une {@link CatalogUnavailableException} en
  * français : pas de repli silencieux vers l'anglais. Partagé par les adaptateurs entrants (D-64), qui nomment chacun
  * leur réglage dans les messages ({@link Settings}).
  */
@@ -59,8 +59,16 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
     public DocsDirectoryCatalogSource(String docsDir, String language, Map<ItemId, Rate> mapMaxima,
                                       Settings settings) {
         Path dir = docsDir(docsDir, settings);
-        Path structure = requireFile(dir.resolve(STRUCTURE_FILE), settings.docsDir(), settings.docsAction());
-        Path localized = requireFile(languageFile(dir, language, settings), settings.locale(), settings.localeAction());
+        List<String> names = fileNames(dir);
+        if (names.isEmpty()) {
+            // Docker Desktop crée un dossier vide sur un chemin absent : « en-US.json introuvable » y égarait.
+            throw new CatalogUnavailableException("Le dossier " + dir.toAbsolutePath() + " (" + settings.docsDir()
+                    + ") est vide : les fichiers du jeu n'y sont pas.", settings.docsAction());
+        }
+        Path structure = requireFile(matchingFile(dir, names, STRUCTURE_FILE, "au fichier de structure",
+                settings.docsAction()), settings.docsDir(), settings.docsAction());
+        Path localized = requireFile(matchingFile(dir, names, language + ".json", "à la langue " + language,
+                settings.localeAction()), settings.locale(), settings.localeAction());
         try {
             this.catalog = DocsCatalogLoader.load(structure, localized);
         } catch (GameDataFormatException e) {
@@ -123,27 +131,29 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
         return dir;
     }
 
-    /**
-     * Le fichier de la langue (D-113) : {@code <langue>.json}, ou l'unique fichier du dossier de ce nom à la casse près
-     * ({@code en-us} trouve {@code en-US.json} sous Linux aussi). Sans aucun, le chemin exact, que {@link #requireFile}
-     * dit introuvable.
-     */
-    private static Path languageFile(Path dir, String language, Settings settings) {
-        String wanted = language + ".json";
-        List<String> names;
+    /** Les noms des fichiers du dossier, lus une fois pour la structure et la langue. */
+    private static List<String> fileNames(Path dir) {
         // Fichiers seulement : un sous-dossier de ce nom ne doit ni gagner ni rendre le choix ambigu (revue Dylan Dog).
         try (Stream<Path> files = Files.list(dir)) {
-            names = files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).toList();
+            return files.filter(Files::isRegularFile).map(file -> file.getFileName().toString()).toList();
         } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             // L'ouverture lève une IOException, le parcours et la fermeture des exceptions non vérifiées : toutes
             // doivent finir en message français, que le REST et le MCP savent afficher.
             throw new CatalogUnavailableException("Le dossier " + dir.toAbsolutePath() + " ne peut pas être lu ("
                     + e.getClass().getSimpleName() + ").", READ_ACTION, e);
         }
-        List<String> found = languageFiles(names, wanted);
+    }
+
+    /**
+     * Le fichier de structure ou de langue (D-113) : {@code wanted}, ou l'unique fichier du dossier de ce nom à la casse
+     * près ({@code en-us} trouve {@code en-US.json} sous Linux aussi). Sans aucun, le chemin exact, que
+     * {@link #requireFile} dit introuvable.
+     */
+    private static Path matchingFile(Path dir, List<String> names, String wanted, String purpose, String action) {
+        List<String> found = matchingFiles(names, wanted);
         if (found.size() > 1) {
-            throw new CatalogUnavailableException("Plusieurs fichiers correspondent à la langue " + language + " dans "
-                    + dir.toAbsolutePath() + " : " + String.join(", ", found) + ".", settings.localeAction());
+            throw new CatalogUnavailableException("Plusieurs fichiers correspondent " + purpose + " dans "
+                    + dir.toAbsolutePath() + " : " + String.join(", ", found) + ".", action);
         }
         return dir.resolve(found.isEmpty() ? wanted : found.getFirst());
     }
@@ -152,7 +162,7 @@ public final class DocsDirectoryCatalogSource implements CatalogSource {
      * Parmi les noms de fichiers d'un dossier, ceux qui désignent {@code wanted} : le nom exact s'il y est, sinon ceux qui
      * lui sont égaux à la casse près, triés (plusieurs seulement sur un système de fichiers sensible à la casse).
      */
-    static List<String> languageFiles(Collection<String> names, String wanted) {
+    static List<String> matchingFiles(Collection<String> names, String wanted) {
         if (names.contains(wanted)) {
             return List.of(wanted);
         }

@@ -16,7 +16,7 @@ public record MamTreeDto(
         List<MamResearchDto> researches) {
 
     public static MamTreeDto of(CatalogQueries.MamTreeResearch tree) {
-        return new MamTreeDto(tree.tree().id(), tree.tree().label(),
+        return new MamTreeDto(tree.tree().id(), tree.name(),
                 tree.researches().stream().map(MamResearchDto::of).toList());
     }
 

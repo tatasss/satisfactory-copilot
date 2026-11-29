@@ -10,6 +10,7 @@ import com.satisfactorycopilot.domain.SchematicType;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.regex.Matcher;
@@ -17,30 +18,32 @@ import java.util.regex.Pattern;
 
 /**
  * Arbres du MAM, dans l'ordre d'affichage (D-96). Les fichiers du jeu ne rattachent pas une recherche à son arbre :
- * l'arbre se déduit du préfixe du nom de classe, {@code Research_<Préfixe>_…}, et son nom français est écrit ici à la
- * main. Un préfixe absent de cette table range la recherche dans {@link #OTHERS}, sans échec : une mise à jour du jeu
- * qui ajoute un arbre ne casse rien.
+ * l'arbre se déduit du préfixe du nom de classe, {@code Research_<Préfixe>_…}, et ses noms français et anglais sont
+ * écrits ici à la main. Un préfixe absent de cette table range la recherche dans {@link #OTHERS}, sans échec : une mise
+ * à jour du jeu qui ajoute un arbre ne casse rien.
  */
 public enum MamTree {
-    SULFUR("sulfur", "Soufre", "Sulfur"),
-    CATERIUM("caterium", "Catérium", "Caterium"),
-    QUARTZ("quartz", "Quartz", "Quartz"),
-    MYCELIA("mycelia", "Mycélium", "Mycelia"),
-    POWER_SLUGS("powerslugs", "Limaces de puissance", "PowerSlugs"),
-    NUTRIENTS("nutrients", "Nutriments", "Nutrients"),
-    ALIEN_TECHNOLOGY("alien", "Technologie alien", "Alien"),
-    ALIEN_ORGANISMS("aorganisms", "Organismes aliens", "AOrganisms", "ACarapace", "AO", "AOrgans"),
-    OTHERS("other", "Autres");
+    SULFUR("sulfur", "Soufre", "Sulfur", "Sulfur"),
+    CATERIUM("caterium", "Catérium", "Caterium", "Caterium"),
+    QUARTZ("quartz", "Quartz", "Quartz", "Quartz"),
+    MYCELIA("mycelia", "Mycélium", "Mycelia", "Mycelia"),
+    POWER_SLUGS("powerslugs", "Limaces de puissance", "Power Slugs", "PowerSlugs"),
+    NUTRIENTS("nutrients", "Nutriments", "Nutrients", "Nutrients"),
+    ALIEN_TECHNOLOGY("alien", "Technologie alien", "Alien Technology", "Alien"),
+    ALIEN_ORGANISMS("aorganisms", "Organismes aliens", "Alien Organisms", "AOrganisms", "ACarapace", "AO", "AOrgans"),
+    OTHERS("other", "Autres", "Other");
 
     private static final Pattern PREFIX = Pattern.compile("^Research_([A-Za-z]+)_");
 
     private final String id;
-    private final String label;
+    private final String french;
+    private final String english;
     private final List<String> prefixes;
 
-    MamTree(String id, String label, String... prefixes) {
+    MamTree(String id, String french, String english, String... prefixes) {
         this.id = id;
-        this.label = label;
+        this.french = french;
+        this.english = english;
         this.prefixes = List.of(prefixes);
     }
 
@@ -49,9 +52,12 @@ public enum MamTree {
         return id;
     }
 
-    /** Nom français de l'arbre. */
-    public String label() {
-        return label;
+    /**
+     * Nom de l'arbre dans la langue des données : le français pour {@code fr}, l'anglais pour toute autre langue, plus
+     * proche des noms du jeu que le français.
+     */
+    public String label(Locale locale) {
+        return "fr".equals(locale.getLanguage()) ? french : english;
     }
 
     /** L'arbre d'une recherche, d'après le préfixe de son nom de classe ; {@link #OTHERS} s'il est inconnu. */

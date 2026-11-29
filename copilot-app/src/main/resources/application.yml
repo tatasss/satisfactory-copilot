@@ -7,6 +7,12 @@ copilot:
   cors:
     allowed-origins: http://localhost:4200
 
+management:
+  health:
+    diskspace:
+      # Le back n'écrit rien (D-55) : un disque plein ne doit pas rendre le conteneur « unhealthy ».
+      enabled: false
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

@@ -118,7 +118,7 @@ public final class CopilotTools {
             List<Map<String, Object>> trees = queries.mamResearch().stream()
                     .map(tree -> ordered(
                             "id", tree.tree().id(),
-                            "name", tree.tree().label(),
+                            "name", tree.name(),
                             "researches", tree.researches().stream()
                                     .map(research -> ordered(
                                             "id", research.schematic().id().value(),

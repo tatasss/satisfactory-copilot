@@ -1,12 +1,15 @@
 package com.satisfactorycopilot.application.catalog;
 
 import com.satisfactorycopilot.application.FixtureCatalog;
+import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -182,6 +185,30 @@ class CatalogQueriesTest {
         assertThat(trees.get(1).researches()).singleElement()
                 .satisfies(research -> assertThat(research.recipes()).extracting(Recipe::name)
                         .containsExactly("Carburant résiduel (alternative)", "Plastique recyclé (alternative)"));
+    }
+
+    @Test
+    void the_tree_name_follows_the_language_of_the_catalog() {
+        CatalogSource french = FixtureCatalog.catalogSource();
+        CatalogSource english = new CatalogSource() {
+            @Override
+            public GameCatalog catalog() {
+                return french.catalog();
+            }
+
+            @Override
+            public Map<ItemId, Rate> mapMaxima() {
+                return french.mapMaxima();
+            }
+
+            @Override
+            public Locale locale() {
+                return Locale.forLanguageTag("en-US");
+            }
+        };
+
+        assertThat(queries.mamResearch().getFirst().name()).isEqualTo("Soufre");
+        assertThat(new CatalogQueries(english, ENGLISH).mamResearch().getFirst().name()).isEqualTo("Sulfur");
     }
 
     @Test
