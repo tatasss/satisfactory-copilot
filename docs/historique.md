@@ -2,6 +2,9 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos sans correction par `docs/close-t4-clock` (2026-11-29) :
+- Horloge des machines à puissance variable (T4) : l'hypothèse devient la règle, la loi (x / 100)^1,321928 s'applique aux deux bornes [min, max] du Converter, du Particle Accelerator et du Quantum Encoder. Le wiki la donne pour toute machine de production, sans règle à part pour celles-ci ([Clock speed](https://satisfactory.wiki.gg/wiki/Clock_speed)) ; la vérifier en jeu demande la fin de partie. Une erreur ne toucherait que l'intervalle de puissance affiché avec l'horloge (`PlanPower`), pas le choix des recettes : le critère `POWER` compte la puissance à 100 %. À rouvrir si une mesure en jeu dit autre chose.
+
 Point clos par `feat/mam-tree-english` (D-96 révisée, 2026-11-29) :
 - Noms des arbres du MAM toujours en français : avec une langue autre que `fr`, les arbres portent leur nom anglais (« Sulfur »), écrit à la main comme le français.
 
