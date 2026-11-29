@@ -2,7 +2,7 @@
 
 - Statut : **validée le 2026-11-29** (choix A à D acceptés)
 - Une PR : `feat/mcp-robustness`, depuis `master` @ `c51e64a` (merge de la PR #37 ; la PR #38 est encore ouverte, seuls des fichiers de docs sont communs).
-- Spec précédente : `.sixth-sense/specs/web-form-open-points.md` (celle de la PR #38 sera archivée à la fusion).
+- Spec précédente : `.sixth-sense/specs/web-form-open-points.md` (celle de la PR #38 est archivée dans `.sixth-sense/specs/web-polish-open-points.md`).
 - Modules : `copilot-mcp` et `copilot-application` (recherche). Fonctionnalité (logique sur plusieurs fichiers) : revues Dylan Dog puis Opus à la fin.
 
 ## Objectif

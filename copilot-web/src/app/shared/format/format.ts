@@ -1,4 +1,5 @@
 import type { ItemDto, PowerDto } from '../../api/generated';
+import { searchKey } from './search';
 
 /** Forme physique d'un item : elle fixe l'unité de ses débits. */
 export type ItemForm = ItemDto['form'];
@@ -64,4 +65,24 @@ export function planTitle(item: ItemDto, ratePerMinute: number): string {
   return item.form === 'SOLID'
     ? `${rate} ${pluralLabel(item.name, Math.round(ratePerMinute * 100) / 100, item.form)} /min`
     : `${rate} ${rateUnit(item.form)} ${item.name}`;
+}
+
+const FORM_NAMES: Record<ItemForm, string> = { SOLID: 'solide', LIQUID: 'liquide', GAS: 'gaz' };
+
+/**
+ * Libellé de chaque item, par id (D-110) : son nom, suivi de sa forme entre parenthèses (« Azote (gaz) ») quand un autre
+ * item porte le même nom, accents et casse ignorés ; sans cela, les deux options seraient indiscernables.
+ */
+export function itemLabels(items: readonly Pick<ItemDto, 'id' | 'name' | 'form'>[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const key = searchKey(item.name);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Map(
+    items.map(item => [
+      item.id,
+      (counts.get(searchKey(item.name)) ?? 0) > 1 ? `${item.name} (${FORM_NAMES[item.form]})` : item.name,
+    ]),
+  );
 }

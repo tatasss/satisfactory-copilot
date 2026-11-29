@@ -6,7 +6,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-111, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, MCP D-111, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -114,7 +114,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-66](docs/decisions/D-66.md) | Polices et icônes embarquées dans le build, sans Google Fonts. |
 | [D-67](docs/decisions/D-67.md) | nginx : fichiers hachés d'Angular en `public, max-age=31536000, immutable` (pas sur un 404), le reste en `no-cache`. |
 | [D-68](docs/decisions/D-68.md) | Accessibilité pendant un calcul : opacité 0,75 et région `role="status"`. |
-| [D-69](docs/decisions/D-69.md) | Liste des chips d'alternatives repliée sur les 6 premières. |
+| [D-69](docs/decisions/D-69.md) | Liste des chips d'alternatives repliée sur les 6 premières. Révisée par D-109. |
 | [D-70](docs/decisions/D-70.md) | MAXIMISE et `resourceLimits` dans le REST puis le front (deux PR). |
 | [D-71](docs/decisions/D-71.md) | `PlanRequestDto` : `mode` et `resourceLimits`, facultatifs. |
 | [D-72](docs/decisions/D-72.md) | `PlanResponse` : `mode`, `scale` (λ) et `bottlenecks` toujours à la racine. |
@@ -150,10 +150,12 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-102](docs/decisions/D-102.md) | Front : arbres du MAM repliables, repliés au départ, avec le nombre de cases cochées. |
 | [D-103](docs/decisions/D-103.md) | Front : « Réessayer » de la vue du plan garde le formulaire (`sessionStorage`) et ne dit plus « Plan calculé ». Révisée par D-108. |
 | [D-104](docs/decisions/D-104.md) | Graphe : police des libellés attendue (1 s au plus) avant la première mise en page, graphe jamais recréé. |
-| [D-105](docs/decisions/D-105.md) | Front : item de l'objectif choisi par son id, nom ambigu refusé. |
+| [D-105](docs/decisions/D-105.md) | Front : item de l'objectif choisi par son id, nom ambigu refusé. Révisée par D-110. |
 | [D-106](docs/decisions/D-106.md) | Front : erreurs de champ du serveur levées à chaque soumission. Révisée par D-108. |
 | [D-107](docs/decisions/D-107.md) | REST : schémas de requête OpenAPI détectés depuis les `requestBody`. |
 | [D-108](docs/decisions/D-108.md) | Front : mode choisi pendant le chargement gardé, erreur du serveur gardée sans envoi, instantané illisible signalé. |
+| [D-109](docs/decisions/D-109.md) | Front : fenêtre du repli des chips comptée sur les seules alternatives proposées. |
+| [D-110](docs/decisions/D-110.md) | Front : items de même nom suffixés de leur forme. |
 | [D-111](docs/decisions/D-111.md) | MCP : erreur inattendue au démarrage expliquée en français, erreurs graves d'un outil traduites, recherche repliée et comptée en lettres ou chiffres. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).

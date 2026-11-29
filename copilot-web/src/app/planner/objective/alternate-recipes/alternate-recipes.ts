@@ -26,17 +26,26 @@ import { filterByName } from '../../../shared/format/search';
 export const FOLDED_CHIP_COUNT = 6;
 
 /**
- * Chips visibles (D-69) : toutes si la liste est dépliée, sinon les `count` premières, plus celles de `keptIds` placées
- * au-delà, dans l'ordre d'origine. Cocher une chip visible ne déplace donc rien ; `keptIds` contient au moins les
- * chips cochées, qui ne sont jamais cachées.
+ * Chips visibles (D-69, D-109) : toutes si la liste est dépliée, sinon les `count` premières de celles qui comptent dans
+ * la fenêtre (`inWindow`), plus celles de `keptIds`, où qu'elles soient, dans l'ordre d'origine. Cocher une chip visible
+ * ne déplace donc rien, et une chip gardée hors fenêtre (une alternative ajoutée par le champ) ne pousse aucune autre
+ * sous le repli ; `keptIds` contient au moins les chips cochées, qui ne sont jamais cachées.
  */
 export function foldChips<T extends { id: string }>(
   proposed: readonly T[],
   keptIds: ReadonlySet<string>,
   expanded: boolean,
+  inWindow: (chip: T) => boolean = () => true,
   count: number = FOLDED_CHIP_COUNT,
 ): T[] {
-  return expanded ? [...proposed] : proposed.filter((chip, index) => index < count || keptIds.has(chip.id));
+  if (expanded) {
+    return [...proposed];
+  }
+  let counted = 0;
+  return proposed.filter(chip => {
+    const shown = inWindow(chip) && counted++ < count;
+    return shown || keptIds.has(chip.id);
+  });
 }
 
 /**
@@ -104,9 +113,19 @@ export class AlternateRecipes {
       if (granted.has(recipe.id) && !(enabled && selected.has(recipe.id))) {
         return false;
       }
-      const mainProduct = recipe.outputs[0]?.item.id;
-      return selected.has(recipe.id) || (mainProduct !== undefined && relevant.has(mainProduct));
+      return selected.has(recipe.id) || this.isRelevant(recipe, relevant);
     });
+  });
+
+  /** Alternative de l'objectif ou d'un item du plan (D-34) ; seules celles-là comptent dans la fenêtre du repli (D-109). */
+  private isRelevant(recipe: AlternateRecipeDto, relevant: ReadonlySet<string>): boolean {
+    const mainProduct = recipe.outputs[0]?.item.id;
+    return mainProduct !== undefined && relevant.has(mainProduct);
+  }
+
+  private readonly inWindow = computed(() => {
+    const relevant = this.relevantItemIds();
+    return (recipe: AlternateRecipeDto) => this.isRelevant(recipe, relevant);
   });
 
   /** Liste dépliée : état local, gardé d'un plan à l'autre. */
@@ -121,11 +140,13 @@ export class AlternateRecipes {
     computation: (ids, previous) => new Set([...(previous?.value ?? []), ...ids]),
   });
 
-  protected readonly visible = computed(() => foldChips(this.proposed(), this.kept(), this.expanded()));
+  protected readonly visible = computed(() =>
+    foldChips(this.proposed(), this.kept(), this.expanded(), this.inWindow()),
+  );
 
   /** Chips cachées par le repli : elles le resteraient si on repliait la liste maintenant. */
   protected readonly hiddenCount = computed(
-    () => this.proposed().length - foldChips(this.proposed(), this.kept(), false).length,
+    () => this.proposed().length - foldChips(this.proposed(), this.kept(), false, this.inWindow()).length,
   );
 
   /** Le libellé dit l'action, sans `aria-expanded` : « Réduire la liste, développé » serait ambigu. */
