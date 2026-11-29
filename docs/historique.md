@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/maximise-sweep-1e6` (D-75, 2026-11-29) :
+- Marge de D-75 vérifiée sur 8 cas seulement : `RealGameLimitsTest` balaie les 143 items produits par une recette, sources à 1e6, en MAXIMISE et en FIXED, sans exception.
+- `UNBOUNDED` près de 1e9 non réexaminé à 1e6 : seuls l'eau et la matière photonique excitée sont illimitées, à raison (aucune ressource plafonnée ne les limite) ; aucun conseil d'ajouter un plafond déjà présent.
+
 Point clos par `feat/lambda-scale-message` (2026-11-29) :
 - Échelle de λ (T7), message sans le palier : quand aucun palier n'aboutit, la rupture levée nomme le palier et le λ qui ont rompu, en plus de l'état et du niveau. Le reste du point (rupture au premier niveau, mutant non testable) reste ouvert.
 
