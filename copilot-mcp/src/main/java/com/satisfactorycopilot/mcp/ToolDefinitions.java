@@ -34,7 +34,8 @@ final class ToolDefinitions {
                         """
                         List the alternate recipes (unlocked by hard drives), sorted by name. Pass itemId to keep \
                         only those that produce that item. Alternates are never used by plan_production unless \
-                        their ids are passed in alternateRecipeIds.""",
+                        their ids are passed in alternateRecipeIds, or a research passed in mamResearchIds grants \
+                        them (list_mam_research shows them with alternate: true).""",
                         ALTERNATES_INPUT, ALTERNATES_OUTPUT, tools::listAlternateRecipes),
                 spec(json, "list_mam_research", "List MAM research",
                         """

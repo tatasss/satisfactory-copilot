@@ -35,6 +35,10 @@ Risques résiduels sans correction, reportés en v2.
   - **Machines non liées au palier** : une recherche peut débloquer une recette dont la machine arrive à un palier plus haut (le mélangeur du carburant de fusée), comme les alternatives.
   - **Items ramassés** : le tissu, le carburant ionisé, les éclats de puissance ou les protéines restent inatteignables avec leurs recherches, car le mycélium, les limaces de puissance et les restes de créatures ne sont produits par aucune recette ni source libre.
   - **Recherches « Discontinued - … »** gardées (D-95) : elles ne débloquent rien de nouveau.
+  - **Noms des arbres toujours en français** (D-96, revue Opus) : avec `COPILOT_GAME_DATA_LOCALE=en-US`, « Soufre » côtoie des recherches et des recettes en anglais.
+  - **Diagnostic sans la recherche manquante** (revue Dylan Dog) : le message `UNREACHABLE` nomme l'item verrouillé et cite les recherches du MAM, sans dire laquelle le débloquerait ; un client MCP doit lire `list_mam_research`.
+  - **Tri dans un arbre non testé sur la fixture** (revue Opus) : la fixture n'a qu'une recherche par arbre proposé ; le tri par nom puis id et la place d'« Autres » ne sont testés que sur `MamTree` et sur les vraies données (aucune n'y tombe).
+  - **Pour la PR 2 du front (D-99, revue Opus)** : `GET /api/alternate-recipes` liste aussi les alternatives qu'une recherche cochée accorde (turbocarburant, charbon enrichi). Leur case paraîtra décochée alors que le plan les utilise : les marquer « acquise par une recherche cochée » ou les retirer, à trancher dans la spec du front.
 
 - **REST MAXIMISE (`feat/rest-maximise`, revues Dylan Dog et Opus du 2026-11-28 ; limites acceptées)** :
   - **Marge de D-75 vérifiée sur 8 cas seulement** (`RealGameLimitsTest`, ceux qui rompaient à 1e9) : le balayage des 182 items du solveur ne tourne qu'aux maxima de la carte. Piste : le relancer une fois avec toutes les sources à 1e6.

@@ -74,9 +74,10 @@ public enum MamTree {
     }
 
     /**
-     * Les recettes qu'une recherche rend utilisables, dans l'ordre du catalogue : les siennes et celles des schematics
-     * qu'elle accorde, de proche en proche (« Turbocarburant » accorde le schematic de l'alternative du turbocarburant).
-     * C'est ce que le plan utilise quand elle est cochée (D-97), hors schematics de démarrage, acquis sans elle.
+     * Les recettes qu'une recherche rend utilisables, sans ordre garanti (les appelants trient) : les siennes et celles
+     * des schematics qu'elle accorde, de proche en proche (« Turbocarburant » accorde le schematic de l'alternative du
+     * turbocarburant). C'est ce que le plan utilise quand elle est cochée (D-97), hors schematics de démarrage, acquis
+     * sans elle ; {@code RealGameMamResearchTest} vérifie les deux chemins l'un contre l'autre.
      */
     public static Set<RecipeId> recipes(GameCatalog catalog, Schematic research) {
         Set<SchematicId> withoutIt = ids(catalog.closure(new Progression(Set.of())));

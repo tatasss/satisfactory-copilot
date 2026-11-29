@@ -5,6 +5,12 @@ import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.application.catalog.DocsDirectoryCatalogSource;
 import com.satisfactorycopilot.application.catalog.MamTree;
+import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Progression;
+import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
 import com.satisfactorycopilot.gamedata.MapMaxima;
 import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.Plan;
@@ -14,7 +20,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +46,41 @@ class RealGameMamResearchTest {
         assertThat(trees).extracting(CatalogQueries.MamTreeResearch::tree).doesNotContain(MamTree.OTHERS);
         assertThat(trees).flatExtracting(CatalogQueries.MamTreeResearch::researches)
                 .allSatisfy(research -> assertThat(research.schematic().event()).isFalse());
+    }
+
+    private static Set<RecipeId> available(List<String> research) {
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_IronIngot_C", 1.0)), null, 0, null, null,
+                research);
+        return USE_CASE.toPlanRequest(query).availableRecipes(SOURCE.catalog()).stream().map(Recipe::id)
+                .collect(Collectors.toSet());
+    }
+
+    @Test
+    void the_listed_recipes_of_each_research_are_exactly_what_it_adds_to_a_plan() {
+        // Deux chemins disent ce qu'une recherche débloque : la liste (MamTree.recipes) et le plan (fermeture de la
+        // progression). La revue Dylan Dog a trouvé un écart entre eux (schematics accordés) : ce test les lie.
+        GameCatalog catalog = SOURCE.catalog();
+        Set<RecipeId> tierZero = available(List.of());
+        List<Schematic> offered = catalog.schematics().stream().filter(s -> MamTree.offered(catalog, s)).toList();
+
+        assertThat(offered).allSatisfy(research -> {
+            Set<RecipeId> added = new HashSet<>(available(List.of(research.id().value())));
+            added.removeAll(tierZero);
+            Set<RecipeId> listed = new HashSet<>(MamTree.recipes(catalog, research));
+            listed.removeAll(tierZero);
+            assertThat(added).as(research.id().value()).isEqualTo(listed);
+        });
+    }
+
+    @Test
+    void no_offered_research_grants_another_offered_research() {
+        // Sinon, cocher l'une cocherait l'autre en silence, contre « une recherche n'implique pas les autres » (D-94).
+        GameCatalog catalog = SOURCE.catalog();
+        Set<SchematicId> offered = catalog.schematics().stream().filter(s -> MamTree.offered(catalog, s))
+                .map(Schematic::id).collect(Collectors.toSet());
+
+        assertThat(offered).allSatisfy(id -> assertThat(catalog.closure(Progression.of(id))).extracting(Schematic::id)
+                .filteredOn(offered::contains).as(id.value()).containsExactly(id));
     }
 
     @ParameterizedTest(name = "{0} avec {1}")

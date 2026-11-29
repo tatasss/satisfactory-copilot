@@ -48,14 +48,14 @@ Aucun changement. `SchematicType.MAM`, `Schematic.event` et `unlockedRecipes` su
   - id absent du catalogue → `UNKNOWN_REFERENCE`, « recherche inconnue : X » ;
   - id d'un schematic qui n'est pas une recherche proposée (milestone, recherche d'équipement, FICSMAS) → `UNKNOWN_REFERENCE`, « X n'est pas une recherche du MAM proposée ».
 - `PlanningUseCase.toPlanRequest` applique la règle 3.
-- `CatalogQueries.mamResearch()` : les arbres dans l'ordre de la table, chacun avec ses recherches proposées. Nouveaux types `MamTree(id, name, researches)` et `MamResearch(schematic, recipes)`, où `recipes` est la liste des recettes débloquées, triées par nom.
-- La table des arbres est une classe de `copilot-application` (`MamTrees`), sans fichier de données : elle ne dépend pas de la version du jeu au point d'un fichier.
+- `CatalogQueries.mamResearch()` : les arbres dans l'ordre de la table, chacun avec ses recherches proposées. Types `CatalogQueries.MamTreeResearch(tree, researches)` et `CatalogQueries.MamResearch(schematic, recipes)`, où `recipes` est la liste des recettes rendues utilisables, triées par nom.
+- La table des arbres est l'énumération `MamTree` de `copilot-application` (`id()`, `label()`, `of(id)`, `offered(catalog, schematic)`, `recipes(catalog, schematic)`), sans fichier de données.
 
 ### `copilot-app` (REST)
 
 - `PlanRequestDto.mamResearchIds` (`List<String>`, facultatif), décrit dans le schéma OpenAPI. Les erreurs gardent les chemins `mamResearchIds[i]`.
 - `GET /api/mam-research` → `[{id, name, researches: [{id, name, recipes: [{id, name, alternate}]}]}]`, dans l'ordre de `CatalogQueries.mamResearch()`. `id` de l'arbre = le préfixe principal, en minuscules (`sulfur`…, `other` pour « Autres »).
-- `OpenApiConfig.REQUEST_SCHEMAS` est mis à jour (point ouvert : sinon tous les champs seraient déclarés obligatoires). `openapi.json` est réécrit par son test.
+- `OpenApiConfig.REQUEST_SCHEMAS` ne change pas : `mamResearchIds` est une liste de chaînes de `PlanRequestDto`, déjà déclaré comme corps de requête. `openapi.json` est réécrit par son test.
 
 ### `copilot-mcp`
 
