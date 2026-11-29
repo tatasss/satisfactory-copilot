@@ -1,7 +1,8 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, viewChild } from '@angular/core';
+import { Component, DOCUMENT, ElementRef, Injector, afterNextRender, computed, inject, viewChild } from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import { CatalogState } from '../../shared/catalog/catalog-state';
+import { ProblemBanner } from '../../shared/problem-banner/problem-banner';
 import { planTitle } from '../../shared/format/format';
 import { ObjectivePanel } from '../objective/objective-panel/objective-panel';
 import { PlannerState } from '../planner-state';
@@ -16,7 +17,7 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
  */
 @Component({
   selector: 'app-planner-page',
-  imports: [ByproductAlerts, MatProgressBar, ObjectivePanel, PlanProblem, PlanView, SummaryCards],
+  imports: [ByproductAlerts, MatProgressBar, ObjectivePanel, PlanProblem, PlanView, ProblemBanner, SummaryCards],
   templateUrl: './planner-page.html',
   styleUrl: './planner-page.scss',
 })
@@ -26,6 +27,15 @@ export class PlannerPage {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly objective = viewChild.required(ObjectivePanel);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+
+  /**
+   * Le chunk de la vue du plan n'a pas pu se charger (D-92), le plus souvent un réseau coupé ou un client périmé après
+   * un déploiement (noms hachés disparus) : seule une page rechargée retrouve des chunks cohérents.
+   */
+  protected reloadPage(): void {
+    this.document.defaultView?.location.reload();
+  }
 
   /**
    * « Passer en débit fixe » (D-79) : recalcule depuis le formulaire comme la bascule de mode (D-81). Si le calcul

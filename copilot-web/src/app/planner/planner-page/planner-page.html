@@ -24,16 +24,43 @@
 
     @if (plan) {
       <app-summary-cards class="cards" [plan]="plan" />
-      <app-plan-view class="plan" [plan]="plan" [title]="title()" [busy]="state.isCalculating()" />
-    } @else if (state.isCalculating()) {
-      <div class="pending">
-        <mat-progress-bar mode="indeterminate" aria-label="Calcul du plan en cours" />
-        <p>Calcul du plan…</p>
+    }
+
+    <!--
+      Vue du plan (graphe Foblex et dagre, Tableau) dans son propre chunk (D-92) : préchargée dès que la page est au
+      repos, affichée au premier plan. Hors du @if, pour que le préchargement parte avant le premier calcul.
+    -->
+    @defer (when plan; prefetch on idle) {
+      @if (plan) {
+        <app-plan-view class="plan" [plan]="plan" [title]="title()" [busy]="state.isCalculating()" />
+      }
+    } @loading (after 150ms; minimum 300ms) {
+      <div class="pending view-loading">
+        <mat-progress-bar mode="indeterminate" aria-label="Chargement de la vue du plan" />
+        <p>Chargement de la vue du plan…</p>
       </div>
-    } @else if (!problem) {
-      <p class="empty-state">
-        {{ state.mode() === 'MAXIMISE' ? 'Choisis un item, puis calcule le plan.' : 'Choisis un item et un débit, puis calcule le plan.' }}
-      </p>
+    } @error {
+      @if (plan) {
+        <app-problem-banner
+          class="view-error"
+          message="La vue du plan n’a pas pu se charger. Recharge la page pour réessayer."
+          [retryable]="true"
+          (retry)="reloadPage()"
+        />
+      }
+    }
+
+    @if (!plan) {
+      @if (state.isCalculating()) {
+        <div class="pending">
+          <mat-progress-bar mode="indeterminate" aria-label="Calcul du plan en cours" />
+          <p>Calcul du plan…</p>
+        </div>
+      } @else if (!problem) {
+        <p class="empty-state">
+          {{ state.mode() === 'MAXIMISE' ? 'Choisis un item, puis calcule le plan.' : 'Choisis un item et un débit, puis calcule le plan.' }}
+        </p>
+      }
     }
   </div>
 </div>

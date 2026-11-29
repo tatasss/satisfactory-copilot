@@ -2,6 +2,10 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/planner-bundle` (D-92, 2026-11-29) :
+- Bundle lazy de `planner/` alourdi par Foblex et dagre (835 ko bruts, 158 ko transférés) : la vue du plan est un bloc `@defer` préchargé au repos. Le formulaire ne charge plus que 325 ko bruts (52 ko transférés) ; mesuré en serveur sans HMR, le chunk du graphe arrive avant le premier calcul.
+- Pas de déplacement à un doigt sur écran tactile : limite assumée, pas de changement. Un doigt fait défiler la page (D-45) ; déplacer le graphe à un doigt capterait le défilement d'une zone de 360 à 480 px, et le geste ne peut pas être vérifié sans appareil. Le pincement zoome, la barre et le Tableau restent.
+
 Point clos par `feat/graph-minimap-toggle` (D-91, 2026-11-29) :
 - Mini-carte posée sur le graphe, qui pouvait masquer un nœud : un bouton de la barre et la touche `m` la masquent, choix gardé d'un plan à l'autre et au passage par le Tableau, sans réajustement. Tant qu'elle est affichée, elle couvre toujours le coin bas droit.
 

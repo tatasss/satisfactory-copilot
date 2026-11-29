@@ -4,7 +4,7 @@ Langage du domaine, index des décisions et points ouverts. Chaque décision por
 qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-69 (et la révision de D-04) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
-- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-91, T6, T8, étape 3) ;
+- [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-92, T6, T8, étape 3) ;
 - [`docs/adr/`](docs/adr/) : ADR.
 
 ## Glossaire
@@ -134,6 +134,7 @@ qu'on retrouve dans le code. Le détail est dans `docs/`, à lire seulement quan
 | D-89 | Front : `scrollbar-gutter: stable` sur `html` réserve toujours la place de la barre de défilement, pour que son apparition ne réajuste pas le graphe (D-88) ni n'efface le zoom. Garde dans `web.yml` sur le CSS du build (les tests ne chargent pas les styles globaux). Écarté : ignorer les variations de largeur sous un seuil (largeur de barre variable, petit redimensionnement ignoré). |
 | D-90 | Graphe : la place d'un libellé de lien est sa largeur mesurée (`measureText` d'un canvas, police lue sur le style calculé d'une sonde `.edge-label`, plus l'espacement des lettres), arrondie au pixel supérieur, plus 12 px. Estimation de 7 px par caractère en repli (sans canvas). Si la police n'est pas chargée, `document.fonts.load` puis nouvelle mesure et graphe recréé une fois. Écartés : mesurer les libellés rendus puis refaire la mise en page (deux passes), table de largeurs en dur. |
 | D-91 | Graphe : bouton bascule « Mini-carte » (icône `map`, libellé et infobulle fixes, `aria-pressed` et fond marqué quand elle est affichée, `aria-keyshortcuts`) dans la barre, présent quand la mini-carte est proposée (D-43), et touche `m` sur la zone (répétition ignorée). Choix gardé par `PlanView` comme l'orientation (session de l'écran), sans réajustement. Écartés : réserver sa place dans l'ajustement (marge symétrique de Foblex), transparence au survol, mini-carte hors de la zone. |
+| D-92 | Front : la vue du plan (`app-plan-view` : graphe Foblex et dagre, Tableau) est un bloc `@defer (when plan; prefetch on idle)` de `planner-page`, posé hors du `@if (plan)` pour précharger son chunk dès que la page est au repos ; `@loading` (barre « Chargement de la vue du plan… ») et `@error` (bandeau, « Réessayer » recharge la page). Chunk du formulaire de 835 à 325 ko bruts (158 → 52 ko transférés), vue à part (518 ko, 110 ko transférés) ; bundle initial + 17 ko bruts (+ 2 ko transférés, moteur `@defer`). Garde dans `web.yml` : Foblex seul dans son chunk. Écartés : reporter le seul graphe (Tableau de 41 ko, deux blocs), route lazy à part. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
@@ -145,11 +146,10 @@ Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.m
 - **Recherches du MAM inaccessibles par l'API (revue Opus de `copilot-app`, 2026-11-27 ; **reporté en v2**)** : `Progression.upToTier` exclut le MAM et la requête n'a aucun champ pour l'ajouter. Sur les vraies données, 20 items listés par `GET /api/items` (carburant ionisé, tissu, éclat de puissance, munitions, filtres…) répondent donc toujours 422 `UNREACHABLE`, même avec toutes les alternatives. Pistes v2 : un champ de la requête pour les recherches du MAM, ou les inclure au preset de palier.
 
 - **Vue Graphe (`copilot-web`, 2026-11-28 ; limites acceptées en v1)** :
+  - **Vue du plan pas encore chargée** (D-92) : si le premier calcul revient avant la fin du préchargement (réseau très lent), la barre « Chargement de la vue du plan… » s'affiche sous les cartes. Un chunk introuvable (client périmé après un déploiement) affiche le bandeau d'erreur, sans repli.
   - **Police des libellés chargée après le premier rendu** (D-90) : à la toute première visite, le graphe est recréé et réajusté une fois la police arrivée, ce qui efface un zoom fait entre-temps.
   - **Mini-carte masquée sans bouton** (D-91, revue Dylan Dog) : le bouton n'existe que si la mini-carte est proposée. S'il a le focus quand un réajustement retire la proposition, le focus retombe sur la page ; et un choix « masquée » reste en vigueur, sans indice, jusqu'à la prochaine proposition.
   - **Mesure figée pour la vie du graphe** (D-90, revue Dylan Dog) : elle n'est refaite qu'au chargement de la police ; un changement de police CSS en cours de session ne remesure pas. Une police que le canvas refuserait (`context.font` ignoré en silence) serait mesurée avec la police par défaut du canvas ; inatteignable avec un style calculé. Un chargement qui échoue pendant un changement de plan n'est redemandé qu'au changement suivant.
-  - **Pas de déplacement à un doigt sur écran tactile** : un doigt fait défiler la page (D-45), le pincement zoome ; non testé sur un vrai appareil.
-  - **Bundle lazy de `planner/` plus lourd** : environ 800 ko bruts, 150 ko transférés, avec Foblex et dagre (le bundle initial ne bouge pas).
   - **Item retrouvé par son nom affiché** : aucun doublon de nom (accents et casse ignorés) dans les vraies données ; s'il en apparaît, passer l'id en valeur d'option avec `displayWith`.
   - **Erreur de champ du serveur** : elle bloque le renvoi de la même valeur tant que le champ n'est pas modifié ; inatteignable aujourd'hui, les bornes du front étant celles du serveur.
   - **`OpenApiConfig.REQUEST_SCHEMAS`** : liste à tenir à jour ; un nouveau corps de requête qui n'y serait pas aurait tous ses champs déclarés obligatoires.
