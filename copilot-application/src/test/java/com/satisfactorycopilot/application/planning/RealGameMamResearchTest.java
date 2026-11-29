@@ -60,10 +60,21 @@ class RealGameMamResearchTest {
         assertThat(explanation.missingResearch()).extracting(Schematic::name)
                 .containsExactly("Charbon compacté", "Turbocarburant");
         assertThat(explanation.text())
-                .endsWith(" Coche les recherches du MAM « Charbon compacté » et « Turbocarburant » pour le débloquer.");
+                .endsWith(" Coche les recherches du MAM « Charbon compacté » et « Turbocarburant » pour débloquer l'objectif.");
         assertThat(USE_CASE.plan(new PlanQuery(query.targets(), null, null, null, null, List.of(
                 "Research_Sulfur_RocketFuel_C", "Research_Sulfur_CompactedCoal_C", "Research_Sulfur_TurboFuel_C"))))
                 .isInstanceOf(Plan.class);
+    }
+
+    @Test
+    void a_current_research_is_suggested_rather_than_a_discontinued_one() {
+        // « Discontinued - Spiked Rebars » et « Pistolet à barres d'armature » débloquent la même recette (revue
+        // Dylan Dog de D-112) : la recherche retirée du jeu n'est pas suggérée.
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_SpikedRebar_C", 10.0)), null, 3);
+        Infeasible infeasible = (Infeasible) USE_CASE.plan(query);
+
+        assertThat(USE_CASE.explain(query, infeasible).missingResearch()).extracting(Schematic::name)
+                .containsExactly("Pistolet à barres d'armature");
     }
 
     private static Set<RecipeId> available(List<String> research) {

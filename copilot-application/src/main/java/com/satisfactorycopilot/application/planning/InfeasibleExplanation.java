@@ -25,17 +25,17 @@ public final class InfeasibleExplanation {
         return of(catalog, infeasible) + researchSentence(missingResearchNames);
     }
 
-    /** « Coche la recherche du MAM « A » pour le débloquer. », au pluriel pour plusieurs ; vide sans recherche. */
+    /** « Coche la recherche du MAM « A » pour débloquer l'objectif. », au pluriel pour plusieurs ; vide sans recherche. */
     static String researchSentence(List<String> names) {
         if (names.isEmpty()) {
             return "";
         }
         List<String> quoted = names.stream().map(name -> "« " + name + " »").toList();
         if (quoted.size() == 1) {
-            return " Coche la recherche du MAM " + quoted.getFirst() + " pour le débloquer.";
+            return " Coche la recherche du MAM " + quoted.getFirst() + " pour débloquer l'objectif.";
         }
         return " Coche les recherches du MAM " + String.join(", ", quoted.subList(0, quoted.size() - 1)) + " et "
-                + quoted.getLast() + " pour le débloquer.";
+                + quoted.getLast() + " pour débloquer l'objectif.";
     }
 
     public static String of(GameCatalog catalog, Infeasible infeasible) {

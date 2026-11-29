@@ -17,6 +17,7 @@ import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,15 +69,20 @@ public class PlanningUseCase {
      * alternatives. Toutes les recherches proposées non cochées sont d'abord ajoutées : si les cibles restent
      * inatteignables, la cause est ailleurs et la liste est vide. Sinon elles sont retirées une à une, de la dernière
      * à la première dans l'ordre d'affichage, tant que les cibles restent atteignables : il reste un ensemble dont
-     * aucune n'est superflue, les premières affichées gardées en cas d'alternative. Chaque essai n'est que le
-     * diagnostic d'atteignabilité du solveur, sans LP.
+     * aucune n'est superflue, les premières affichées gardées en cas d'alternative. Les recherches retirées du jeu
+     * (« Discontinued - … », D-95) sont essayées en premier au retrait : elles ne restent que si aucune recherche
+     * actuelle ne les remplace. Chaque essai n'est que le diagnostic d'atteignabilité du solveur, sans LP.
      */
     List<Schematic> missingResearch(PlanQuery query) {
         Set<String> checked = new HashSet<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
-        List<Schematic> kept = new CatalogQueries(catalogSource).mamResearch().stream()
+        List<Schematic> displayed = new CatalogQueries(catalogSource).mamResearch().stream()
                 .flatMap(tree -> tree.researches().stream())
                 .map(CatalogQueries.MamResearch::schematic)
                 .filter(schematic -> !checked.contains(schematic.id().value()))
+                .toList();
+        // Ordre des retraits, du dernier au premier : les retirées du jeu en fin de liste partent d'abord.
+        List<Schematic> kept = displayed.stream()
+                .sorted(Comparator.comparing(PlanningUseCase::discontinued))
                 .collect(Collectors.toCollection(ArrayList::new));
         if (kept.isEmpty() || !reachable(query, kept)) {
             return List.of();
@@ -87,7 +93,12 @@ public class PlanningUseCase {
                 kept.add(i, removed);
             }
         }
-        return List.copyOf(kept);
+        return displayed.stream().filter(kept::contains).toList();
+    }
+
+    /** Recherche retirée du jeu mais encore dans ses fichiers (D-95) : son nom, non traduit, le dit. */
+    private static boolean discontinued(Schematic research) {
+        return research.name().startsWith("Discontinued");
     }
 
     private boolean reachable(PlanQuery query, List<Schematic> extra) {

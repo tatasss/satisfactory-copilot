@@ -194,7 +194,7 @@ class PlanningUseCaseTest {
         assertThat(explanation.missingResearch()).extracting(s -> s.id().value())
                 .containsExactly("Research_Sulfur_LiquidFuel_C");
         assertThat(explanation.text()).startsWith("Objectif inatteignable : ")
-                .endsWith(" Coche la recherche du MAM « Carburant liquide » pour le débloquer.");
+                .endsWith(" Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.");
     }
 
     @Test
@@ -216,9 +216,9 @@ class PlanningUseCaseTest {
     @Test
     void lists_several_missing_research_in_one_sentence() {
         assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B", "C")))
-                .isEqualTo(" Coche les recherches du MAM « A », « B » et « C » pour le débloquer.");
+                .isEqualTo(" Coche les recherches du MAM « A », « B » et « C » pour débloquer l'objectif.");
         assertThat(InfeasibleExplanation.researchSentence(List.of("A", "B")))
-                .isEqualTo(" Coche les recherches du MAM « A » et « B » pour le débloquer.");
+                .isEqualTo(" Coche les recherches du MAM « A » et « B » pour débloquer l'objectif.");
         assertThat(InfeasibleExplanation.researchSentence(List.of())).isEmpty();
     }
 

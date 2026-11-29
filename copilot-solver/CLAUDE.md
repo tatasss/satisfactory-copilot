@@ -25,5 +25,6 @@ It depends on `copilot-domain` and ojAlgo (58.0.0, MIT, no dependencies); `copil
 - `Plan` carries its effective targets (λ × the request's; λ = `scale`, 1 for a reached fixed plan), recipe usages with the proposal ⌈n⌉ machines at x %, extraction, `Surplus` per item with its sink points, totals and a `FlowGraph` (producers feed consumers pro rata; cycles allowed).
 - `Plan.objectives` lists each level's value in level order; the verifier recomputes the level list and the values (not optimality).
 - Puissance du plan, `PlanPower` (T4, W-01, W-02) : [docs/solver/puissance.md](../docs/solver/puissance.md). À lire avant de toucher à `Plan.power` ou aux machines à puissance variable.
+- `ProductionPlanner.unreachable(catalog, PlanRequest)` runs only the pre-LP reachability diagnostic (same validation, recipes, free sources and targets as `plan`) and returns the same `UNREACHABLE` `Infeasible`, or empty: cheap trials of progressions without any LP (D-112).
 - Known limit: a recipe cycle with no external entry is reported UNREACHABLE although a steady-state LP could run it.
 

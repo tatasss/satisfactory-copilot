@@ -82,12 +82,10 @@ public final class PlanMapper {
                 byProducts, steps, edges, summary);
     }
 
-    /** {@link Infeasible} du solveur → extensions du 422, {@code detail} d'{@link InfeasibleExplanation} (D-22). */
-    public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible, String mode) {
-        return toInfeasible(catalog, infeasible, mode, InfeasibleExplanation.of(catalog, infeasible));
-    }
-
-    /** Idem, avec un {@code detail} déjà construit (recherches du MAM manquantes comprises, D-112). */
+    /**
+     * {@link Infeasible} du solveur → extensions du 422 ; {@code detail} est le texte français de
+     * {@code PlanningUseCase.explain}, recherches du MAM manquantes comprises (D-22, D-112).
+     */
     public static InfeasibleDto toInfeasible(GameCatalog catalog, Infeasible infeasible, String mode, String detail) {
         return new InfeasibleDto(infeasible.reason().name(), infeasible.lambda(),
                 bottlenecks(catalog, infeasible.bottlenecks()),

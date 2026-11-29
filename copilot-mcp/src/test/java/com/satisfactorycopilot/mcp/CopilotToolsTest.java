@@ -157,7 +157,7 @@ class CopilotToolsTest {
         ToolOutcome outcome = tools.planProduction(Map.of("targets", List.of(target("Desc_LiquidFuel_C", 10))));
 
         assertThat(outcome.error()).isTrue();
-        assertThat(outcome.text()).contains(" Coche la recherche du MAM « Carburant liquide » pour le débloquer.")
+        assertThat(outcome.text()).contains(" Coche la recherche du MAM « Carburant liquide » pour débloquer l'objectif.")
                 .endsWith("\nmamResearchIds à ajouter : Research_Sulfur_LiquidFuel_C");
     }
 
