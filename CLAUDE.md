@@ -67,7 +67,7 @@ Valable pour toute tâche. Une **petite tâche** touche moins de 3 fichiers sans
 7. **Revues** : pour une fonctionnalité, une revue Dylan Dog puis une revue Opus, une fois chacune, à la fin et pas après chaque tâche. Pour une petite tâche, aucune revue.
 8. **Documentation**, dans la même branche :
    - nouvelle décision : son fichier [`docs/decisions/D-xx.md`](docs/decisions/README.md) (sujet, section, texte, statut) et une ligne courte dans l'index de [CONTEXT.md](CONTEXT.md) ; réviser une décision, c'est modifier son seul fichier ;
-   - question laissée ouverte ou limite notée sans correction : dans le fichier de son module sous [`docs/points-ouverts/`](docs/points-ouverts.md) ; un point tranché passe dans [`docs/historique.md`](docs/historique.md) ;
+   - question laissée ouverte ou limite notée sans correction : dans le fichier concerné sous [`docs/points-ouverts/`](docs/points-ouverts.md) ; un point tranché passe dans [`docs/historique.md`](docs/historique.md) ;
    - règle technique d'un module : dans le `CLAUDE.md` du module si elle vaut pour tout travail dans ce module, sinon dans `docs/<module>/<sujet>.md`, avec un renvoi d'une ligne depuis le `CLAUDE.md`.
 9. **Commit et PR** : je pousse (le hook Sixth Sense bloque `git push`), puis Claude ouvre la PR avec `gh pr create`. Sa description résume la spec, les choix faits et le résultat des revues. Ne jamais merger : c'est moi qui merge.
 

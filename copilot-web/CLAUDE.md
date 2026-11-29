@@ -55,7 +55,7 @@ Règles détaillées dans [docs/web/mam.md](../docs/web/mam.md) : à lire avant 
 
 ## Vue Graphe (D-38 à D-48)
 
-Règles détaillées dans [docs/web/graphe.md](../docs/web/graphe.md) : à lire avant de toucher à la vue Graphe.
+Règles détaillées dans [docs/web/graphe.md](../docs/web/graphe.md) : à lire avant de toucher à la vue Graphe, à `scrollbar-gutter` de `styles.scss` (D-89) ou aux doublures de `src/test-setup.ts`.
 
 ## Erreurs (D-36)
 
@@ -68,7 +68,7 @@ ProblemDetail `/problems/<code>` : 400 `invalid-request` → erreurs sur les cha
 
 ## Image Docker (D-57)
 
-Règles détaillées dans [docs/web/docker.md](../docs/web/docker.md) : à lire avant de toucher à nginx ou à l'image du front.
+**Une route ne doit pas finir par un segment contenant un point** : nginx la prendrait pour un fichier et répondrait 404. Le reste (nginx, cache, relais vers `back`) est dans [docs/web/docker.md](../docs/web/docker.md) : à lire avant de toucher à nginx ou à l'image du front.
 
 ## CI (D-37)
 
