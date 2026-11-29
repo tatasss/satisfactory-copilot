@@ -1,4 +1,15 @@
-import { Component, DOCUMENT, ElementRef, Injector, afterNextRender, computed, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
 import { CatalogState } from '../../shared/catalog/catalog-state';
@@ -10,6 +21,8 @@ import { ByproductAlerts } from '../results/byproduct-alerts/byproduct-alerts';
 import { PlanProblem } from '../results/plan-problem/plan-problem';
 import { PlanView } from '../results/plan-view/plan-view';
 import { SummaryCards } from '../results/summary-cards/summary-cards';
+import { savePendingPlan, takePendingPlan } from './pending-plan';
+import { ViewFailedMark } from './view-failed';
 
 /**
  * Écran principal (maquette v1) : panneau Objectif à gauche, résultats à droite ; sur petit écran, le panneau
@@ -17,7 +30,16 @@ import { SummaryCards } from '../results/summary-cards/summary-cards';
  */
 @Component({
   selector: 'app-planner-page',
-  imports: [ByproductAlerts, MatProgressBar, ObjectivePanel, PlanProblem, PlanView, ProblemBanner, SummaryCards],
+  imports: [
+    ByproductAlerts,
+    MatProgressBar,
+    ObjectivePanel,
+    PlanProblem,
+    PlanView,
+    ProblemBanner,
+    SummaryCards,
+    ViewFailedMark,
+  ],
   templateUrl: './planner-page.html',
   styleUrl: './planner-page.scss',
 })
@@ -25,15 +47,43 @@ export class PlannerPage {
   protected readonly state = inject(PlannerState);
   private readonly catalog = inject(CatalogState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
-  private readonly objective = viewChild.required(ObjectivePanel);
+  /** Le panneau Objectif ; absent tant que la vue n'est pas créée (le catalogue peut déjà être chargé au démarrage). */
+  private readonly objective = viewChild(ObjectivePanel);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
 
+  /** Formulaire et mode laissés par « Réessayer » avant le rechargement (D-103) ; lus, et effacés, une seule fois. */
+  private pending = takePendingPlan(this.document.defaultView);
+
+  constructor() {
+    // Le formulaire se remplit une fois tout le catalogue lu : ses plafonds, alternatives et recherches en dépendent.
+    // Une lecture en erreur ferait prendre « pas chargé » pour « plus au catalogue » et perdre ces choix : l'instantané
+    // attend alors que « Réessayer » du catalogue aboutisse (revue Opus).
+    effect(() => {
+      const panel = this.objective();
+      if (!this.pending || !panel || this.catalog.catalogLoading() || this.catalog.catalogFailed()) {
+        return;
+      }
+      const { mode, form } = this.pending;
+      this.pending = undefined;
+      untracked(() => panel.restore(form, mode));
+    });
+  }
+
   /**
    * Le chunk de la vue du plan n'a pas pu se charger (D-92), le plus souvent un réseau coupé ou un client périmé après
-   * un déploiement (noms hachés disparus) : seule une page rechargée retrouve des chunks cohérents.
+   * un déploiement (noms hachés disparus) : seule une page rechargée retrouve des chunks cohérents. Le formulaire et le
+   * mode passent par `sessionStorage` (D-103) : le plan est recalculé au démarrage suivant.
    */
   protected reloadPage(): void {
+    const panel = this.objective();
+    if (panel) {
+      savePendingPlan(this.document.defaultView, { mode: this.state.mode(), form: panel.snapshot() });
+    }
+    this.reloadWindow();
+  }
+
+  private reloadWindow(): void {
     this.document.defaultView?.location.reload();
   }
 
@@ -44,10 +94,10 @@ export class PlannerPage {
    * erreur, le plus souvent le débit qui n'avait jamais été saisi. Le champ du débit n'existe qu'après le rendu.
    */
   protected switchToFixed(): void {
-    const calculating = this.objective().changeMode('FIXED');
+    const calculating = this.objective()?.changeMode('FIXED') ?? false;
     afterNextRender(
       () => {
-        if (calculating || !this.objective().focusFirstInvalid()) {
+        if (calculating || !this.objective()?.focusFirstInvalid()) {
           this.host.nativeElement
             .querySelector<HTMLElement>('.mode-toggle mat-button-toggle[value="FIXED"] button')
             ?.focus();

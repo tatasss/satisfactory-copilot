@@ -42,8 +42,9 @@
     } @error {
       @if (plan) {
         <app-problem-banner
+          appViewFailed
           class="view-error"
-          message="La vue du plan n’a pas pu se charger. Recharge la page pour réessayer : le formulaire sera remis à zéro."
+          message="La vue du plan n’a pas pu se charger. Réessayer recharge la page en gardant ton formulaire."
           [retryable]="true"
           (retry)="reloadPage()"
         />

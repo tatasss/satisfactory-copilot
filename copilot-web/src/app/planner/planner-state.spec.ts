@@ -143,6 +143,84 @@ describe('PlannerState', () => {
     await settle();
   });
 
+  describe('erreurs de champ levées au renvoi (D-106)', () => {
+    const REFUSAL = {
+      type: '/problems/invalid-request',
+      status: 400,
+      detail: 'Requête invalide.',
+      errors: [{ field: 'targets[0].ratePerMinute', message: 'débit trop élevé pour ce palier' }],
+    };
+
+    it('vide les erreurs de champ jusqu’à la réponse suivante', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(REFUSAL, 400);
+      expect(state.fieldErrors()).toEqual({ 'targets[0].ratePerMinute': 'débit trop élevé pour ce palier' });
+
+      state.dismissFieldErrors();
+
+      expect(state.fieldErrors()).toEqual({});
+      expect(state.problem()?.kind).toBe('invalid-request');
+    });
+
+    it('rend l’erreur quand le serveur refuse encore la même valeur', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(REFUSAL, 400);
+      state.dismissFieldErrors();
+
+      state.calculate(REQUEST);
+      await answerPlan(REFUSAL, 400);
+
+      expect(state.fieldErrors()).toEqual({ 'targets[0].ratePerMinute': 'débit trop élevé pour ce palier' });
+    });
+
+    it('ne change rien quand aucune erreur de champ n’est affichée', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(COMPUTER_PLAN);
+
+      state.dismissFieldErrors();
+
+      expect(state.fieldErrors()).toEqual({});
+      expect(state.displayedPlan()).toEqual(COMPUTER_PLAN);
+    });
+  });
+
+  describe('annonce quand la vue du plan ne se charge pas (D-68, D-103)', () => {
+    it('annonce le plan calculé tant que la vue n’a pas échoué', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(COMPUTER_PLAN);
+
+      expect(state.announcement()).toBe('Plan calculé');
+    });
+
+    it('n’annonce rien quand la vue a échoué, le bandeau d’erreur parlant déjà', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(COMPUTER_PLAN);
+
+      state.viewFailed.set(true);
+
+      expect(state.announcement()).toBe('');
+    });
+
+    it('annonce quand même un nouveau calcul en cours', async () => {
+      await settle();
+      state.calculate(REQUEST);
+      await answerPlan(COMPUTER_PLAN);
+      state.viewFailed.set(true);
+
+      state.calculate(REQUEST);
+      await settle();
+
+      expect(state.announcement()).toBe('Calcul du plan…');
+      http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+      await settle();
+    });
+  });
+
   it('garde le plan précédent pendant un nouveau calcul', async () => {
     await settle();
     state.calculate(REQUEST);

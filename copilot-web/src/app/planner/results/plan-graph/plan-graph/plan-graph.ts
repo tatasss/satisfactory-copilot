@@ -11,6 +11,7 @@ import {
   input,
   model,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -42,6 +43,11 @@ const FIT_MAX_SCALE = 1;
 const PAN_STEP = 40;
 /** Attente après le dernier changement de taille de la zone avant de réajuster : un seul recadrage par geste (D-88). */
 const RESIZE_DEBOUNCE_MS = 150;
+/**
+ * Attente maximale de la police des libellés avant de rendre le graphe (D-104). Passé ce délai, il est mesuré avec la
+ * police de secours et n'est plus recréé : une police arrivée plus tard sert au plan suivant.
+ */
+const FONT_WAIT_MS = 1000;
 
 const never = () => false;
 
@@ -92,24 +98,33 @@ export class PlanGraph {
   readonly minimapHidden = model(false);
 
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
-  /** Compte les chargements de la police des libellés : chacun recrée la mesure, donc son cache (D-90). */
-  private readonly fontLoads = signal(0);
+  /** Entrées de la mise en page : un objet neuf à chaque nouveau plan ou changement d'orientation. */
+  private readonly inputs = computed(() => ({ plan: this.plan(), orientation: this.orientation() }));
+  /**
+   * Entrées dont l'attente de la police est terminée (police arrivée, délai écoulé ou échec, D-104). De nouvelles
+   * entrées sont un autre objet : la police est alors redemandée si elle manque encore, un échec est donc retenté.
+   */
+  private readonly fontSettled = signal<object | undefined>(undefined);
+  /**
+   * Mesure des libellés, recréée (donc son cache vidé) à chaque nouvelles entrées et quand l'attente de la police se
+   * termine : une police arrivée après le délai sert à la mise en page suivante, sans toucher au graphe affiché (D-104).
+   */
   private readonly measurer = computed(() => {
-    this.fontLoads();
+    this.inputs();
+    this.fontSettled();
     return this.measureLabels();
   });
-  /** Chargement de la police des libellés en cours : il n'est demandé qu'une fois à la fois. */
-  private fontLoading = false;
-  /**
-   * Polices et textes déjà chargés avec succès : jamais redemandés, même si `check` restait faux, ce qui recréerait le
-   * graphe sans fin (revue Dylan Dog).
-   */
-  private readonly loadedFonts = new Set<string>();
+  private readonly layout = computed(() => layoutPlan(this.plan(), this.orientation(), this.measurer().measure));
+  /** Police et texte des libellés à attendre avant de rendre le graphe ; absent s'il n'y a rien à attendre. */
+  private readonly fontWait = computed(() =>
+    this.fontSettled() === this.inputs() ? undefined : this.missingFont(this.measurer().font, this.layout()),
+  );
 
-  /** Un tableau neuf à chaque changement : le `@for` recrée le graphe, qui se réajuste une fois rendu (D-47). */
-  protected readonly graphs = computed(() => [
-    layoutPlan(this.plan(), this.orientation(), this.measurer().measure),
-  ]);
+  /**
+   * Un tableau neuf à chaque changement : le `@for` recrée le graphe, qui se réajuste une fois rendu (D-47). Vide tant
+   * que la police des libellés est attendue (D-104) : la zone, elle, reste dans le DOM avec sa taille.
+   */
+  protected readonly graphs = computed(() => (this.fontWait() ? [] : [this.layout()]));
   protected readonly label = computed(() => {
     const count = this.plan().steps.length;
     return `Graphe du plan, ${count} étape${count > 1 ? 's' : ''}. Le détail est dans la vue Tableau.`;
@@ -128,7 +143,7 @@ export class PlanGraph {
   private readonly flowInjector = viewChild(FFlowComponent, { read: Injector });
 
   constructor() {
-    effect(() => this.awaitLabelFont(this.graphs()[0], this.measurer()));
+    effect((onCleanup) => this.awaitLabelFont(this.fontWait(), onCleanup));
     // Réajustement quand la zone change de taille (D-88) : fenêtre redimensionnée, passage en écran étroit, rotation.
     // Le premier signal donne la taille initiale, déjà couverte par l'ajustement au rendu (D-47).
     let last: { width: number; height: number } | undefined;
@@ -173,36 +188,44 @@ export class PlanGraph {
   }
 
   /**
-   * Si la police des libellés n'est pas encore chargée, ils ont été mesurés avec une police de secours : on la charge,
-   * puis la mesure est refaite et le graphe recréé, donc réajusté (D-90). Sans `document.fonts` (jsdom), rien à faire.
+   * La police des libellés, et leur texte, si elle n'est pas encore chargée : mesurés avec une police de secours, les
+   * libellés auraient une mauvaise largeur. Rien à attendre sans `document.fonts` (jsdom), sans police (pas de canvas)
+   * ni libellé, ou si le navigateur ne sait pas lire la police (l'estimation reste).
    */
-  private awaitLabelFont(graph: LaidOutGraph, { font }: LabelMeasurer): void {
+  private missingFont(font: string, graph: LaidOutGraph): { font: string; text: string } | undefined {
     const text = graph.edges.map((edge) => edge.label).join(' ');
-    const key = `${font}|${text}`;
-    if (this.fontLoading || !font || !text || this.loadedFonts.has(key) || !('fonts' in document)) {
-      return;
+    if (!font || !text || !('fonts' in document)) {
+      return undefined;
     }
     try {
-      if (document.fonts.check(font, text)) {
-        return;
-      }
+      return document.fonts.check(font, text) ? undefined : { font, text };
     } catch {
-      // Police que le navigateur ne sait pas lire : l'estimation reste.
+      return undefined;
+    }
+  }
+
+  /**
+   * Charge la police attendue, puis termine l'attente des entrées de mise en page actuelles : à son arrivée, à
+   * l'échec du chargement ou au bout de `FONT_WAIT_MS`, au premier des trois. Un plan qui change pendant l'attente
+   * l'abandonne (`onCleanup`) : un chargement périmé ne doit pas rendre l'ancien plan (D-104).
+   */
+  private awaitLabelFont(wait: { font: string; text: string } | undefined, onCleanup: (cleanup: () => void) => void): void {
+    if (!wait) {
       return;
     }
-    this.fontLoading = true;
-    document.fonts
-      .load(font, text)
-      .then(
-        (faces) => {
-          if (faces.length > 0) {
-            this.loadedFonts.add(key);
-            this.fontLoads.update((count) => count + 1);
-          }
-        },
-        () => undefined,
-      )
-      .finally(() => (this.fontLoading = false));
+    const inputs = untracked(this.inputs);
+    let abandoned = false;
+    const settle = () => {
+      if (!abandoned) {
+        this.fontSettled.set(inputs);
+      }
+    };
+    const timer = setTimeout(settle, FONT_WAIT_MS);
+    onCleanup(() => {
+      abandoned = true;
+      clearTimeout(timer);
+    });
+    document.fonts.load(wait.font, wait.text).then(settle, settle);
   }
 
   /** Ajuste le plan à la zone et décide de la mini-carte d'après l'échelle obtenue (D-43). */
@@ -213,7 +236,7 @@ export class PlanGraph {
     }
     canvas.fitToScreen({ x: FIT_PADDING, y: FIT_PADDING }, false, false, FIT_MAX_SCALE);
     const zone = this.zone().nativeElement;
-    const graph = this.graphs()[0];
+    const graph = this.layout();
     const size = { width: zone.clientWidth, height: zone.clientHeight };
     this.minimapOffered.set(showMinimap(fitScale(graph, size, FIT_PADDING, FIT_MAX_SCALE)));
   }

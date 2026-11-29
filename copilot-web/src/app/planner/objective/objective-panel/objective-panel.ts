@@ -30,9 +30,12 @@ const MAXIMISE_PROPORTION = 1;
 /** Borne haute d'un plafond saisi, alignée sur le serveur (D-75). */
 const MAX_LIMIT = 1e6;
 
-interface Objective {
-  /** Nom tapé ou choisi dans l'autocomplétion ; l'item est retrouvé par son nom. */
-  itemName: string;
+export interface Objective {
+  /**
+   * Id de l'item choisi dans l'autocomplétion, ou le texte tapé tant qu'aucun choix n'a été fait (D-105) : le texte
+   * désigne l'item qui porte ce nom, s'il est seul à le porter.
+   */
+  item: string;
   /** Débit voulu en Débit fixe ; NaN tant que le champ est vide. Masqué et gardé en Maximiser (D-80). */
   rate: number;
   alternatesEnabled: boolean;
@@ -47,13 +50,55 @@ const emptyLimits = (resources: ResourceDto[]): LimitRow[] =>
   resources.map(resource => ({ itemId: resource.item.id, rate: NaN }));
 
 const empty = (resources: ResourceDto[]): Objective => ({
-  itemName: '',
+  item: '',
   rate: NaN,
   alternatesEnabled: false,
   alternateIds: [],
   limits: emptyLimits(resources),
   mamResearchIds: [],
 });
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(id => typeof id === 'string');
+/** JSON écrit un NaN (champ vide) comme `null` : tout ce qui n'est pas un nombre vaut un champ vide. */
+const asRate = (value: unknown): number => (typeof value === 'number' ? value : NaN);
+
+/**
+ * Relit un instantané du formulaire (D-103), venu d'un stockage que rien ne garantit : `undefined` si sa forme n'est pas
+ * la bonne. Les plafonds, alternatives et recherches que le catalogue ne connaît plus sont laissés de côté ; un item
+ * disparu reste dans le champ, et sa validation le signale.
+ */
+function readObjective(
+  saved: unknown,
+  resources: ResourceDto[],
+  knownAlternateIds: Set<string>,
+  knownResearchIds: Set<string>,
+): Objective | undefined {
+  if (
+    !isObject(saved) ||
+    typeof saved['item'] !== 'string' ||
+    typeof saved['alternatesEnabled'] !== 'boolean' ||
+    !isStrings(saved['alternateIds']) ||
+    !isStrings(saved['mamResearchIds']) ||
+    !Array.isArray(saved['limits'])
+  ) {
+    return undefined;
+  }
+  const typed = new Map<string, number>();
+  for (const row of saved['limits']) {
+    if (isObject(row) && typeof row['itemId'] === 'string') {
+      typed.set(row['itemId'], asRate(row['rate']));
+    }
+  }
+  return {
+    item: saved['item'],
+    rate: asRate(saved['rate']),
+    alternatesEnabled: saved['alternatesEnabled'],
+    alternateIds: saved['alternateIds'].filter(id => knownAlternateIds.has(id)),
+    limits: resources.map(resource => ({ itemId: resource.item.id, rate: typed.get(resource.item.id) ?? NaN })),
+    mamResearchIds: saved['mamResearchIds'].filter(id => knownResearchIds.has(id)),
+  };
+}
 
 /** 0,000001 : formatNumber arrondirait la borne basse à 0. */
 const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 }).format(MIN_RATE);
@@ -135,15 +180,38 @@ export class ObjectivePanel {
     },
   });
 
-  /** Item dont le nom correspond exactement (sans accents ni casse) à la saisie. */
+  /** Item d'id donné, tel que l'autocomplétion le met dans le champ après un choix dans la liste (D-105). */
+  private readonly itemById = computed(() => new Map(this.items().map(item => [item.id, item])));
+
+  /**
+   * Items que désigne le champ (D-105) : celui dont l'id est dans le champ, sinon ceux dont le nom (sans accents ni
+   * casse) est le texte saisi. Plusieurs, si des items portent le même nom.
+   */
+  private readonly candidates = computed(() => {
+    const value = this.model().item;
+    const chosen = this.itemById().get(value);
+    if (chosen) {
+      return [chosen];
+    }
+    const key = searchKey(value);
+    return key ? this.items().filter(item => searchKey(item.name) === key) : [];
+  });
+
+  /** L'item du champ ; aucun si le texte ne désigne rien, ou plusieurs items (voir `candidates`). */
   protected readonly selectedItem = computed(() => {
-    const key = searchKey(this.model().itemName);
-    return key ? this.items().find(item => searchKey(item.name) === key) : undefined;
+    const [only, ...others] = this.candidates();
+    return others.length === 0 ? only : undefined;
   });
 
   protected readonly unit = computed(() => rateUnit(this.selectedItem()?.form ?? 'SOLID'));
 
-  protected readonly itemOptions = computed(() => filterByName(this.items(), this.model().itemName).slice(0, 50));
+  /** Nom que le champ affiche pour la valeur de l'option choisie (son id) ; un texte tapé reste tel quel. */
+  protected readonly itemLabel = (value: string | null): string => (value ? (this.itemById().get(value)?.name ?? value) : '');
+
+  /** Les options suivent le texte que le champ affiche, donc le nom de l'item une fois qu'il est choisi. */
+  protected readonly itemOptions = computed(() =>
+    filterByName(this.items(), this.itemLabel(this.model().item)).slice(0, 50),
+  );
 
   protected readonly relevantItemIds = computed(() => {
     const ids = new Set(this.state.planItemIds());
@@ -170,12 +238,15 @@ export class ObjectivePanel {
   });
 
   protected readonly objective = form(this.model, path => {
-    validate(path.itemName, ({ value }) => {
+    validate(path.item, ({ value }) => {
       if (!value().trim()) {
         return { kind: 'required', message: 'Choisis un item à produire.' };
       }
       const item = this.selectedItem();
       if (!item) {
+        if (this.candidates().length > 1) {
+          return { kind: 'ambiguous-item', message: 'Plusieurs items portent ce nom : choisis-le dans la liste.' };
+        }
         return { kind: 'unknown-item', message: 'Choisis un item de la liste.' };
       }
       return this.serverError(ITEM_FIELD, submitted => submitted?.targets[0]?.itemId === item.id);
@@ -241,7 +312,42 @@ export class ObjectivePanel {
     return !!field;
   }
 
+  /**
+   * Le formulaire tel qu'il est (D-103), pour que la page le mette à l'abri d'un rechargement. Les champs vides y sont
+   * des NaN, que JSON écrit `null` : {@link restore} les relit comme vides.
+   */
+  snapshot(): Objective {
+    return this.model();
+  }
+
+  /**
+   * Remplit le formulaire avec un instantané relu d'un stockage (D-103), passe au mode donné et recalcule le plan comme
+   * un clic sur Calculer. À appeler une fois le catalogue chargé. Renvoie `false`, sans rien changer, si l'instantané n'a
+   * pas la bonne forme, ou si l'utilisateur a déjà modifié le formulaire pendant le chargement : sa saisie l'emporte.
+   */
+  restore(saved: unknown, mode: PlanMode): boolean {
+    if (this.objective().dirty()) {
+      return false;
+    }
+    const objective = readObjective(
+      saved,
+      this.resources(),
+      new Set(this.alternates().map(alternate => alternate.id)),
+      new Set(this.mamTrees().flatMap(tree => tree.researches.map(research => research.id))),
+    );
+    if (!objective) {
+      return false;
+    }
+    this.state.mode.set(mode);
+    this.model.set(objective);
+    this.submitForm();
+    return true;
+  }
+
   private submitForm(): void {
+    // Une erreur de champ du serveur ne doit pas empêcher de renvoyer la même valeur (D-106) ; elle revient avec la
+    // réponse si le serveur la refuse encore.
+    this.state.dismissFieldErrors();
     if (this.objective.limits().invalid()) {
       this.resourcesOpen.set(true);
     }

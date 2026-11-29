@@ -6,6 +6,7 @@ import { MatInputHarness } from '@angular/material/input/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { provideApi } from '../../api/api.config';
+import { CatalogState } from '../../shared/catalog/catalog-state';
 import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
 import { PlannerState } from '../planner-state';
 import { PlannerPage } from './planner-page';
@@ -56,6 +57,11 @@ describe('PlannerPage', () => {
     http.expectOne('/api/resources').flush(RESOURCES);
     http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
     await settle();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
   });
 
   it('invite à calculer un plan avant le premier calcul', () => {
@@ -226,6 +232,11 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
     await settle();
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
   const answer = async () => {
     state.calculate({ targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }] });
     await settle();
@@ -266,16 +277,95 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
     expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5 Ordinateur(s) /min');
   });
 
-  it('signale une vue qui ne se charge pas et propose de recharger la page', async () => {
+  /** Remplit le formulaire par ses champs, calcule, puis fait échouer le chargement de la vue du plan. */
+  const calculateThenFailView = async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const item = await loader.getHarness(MatAutocompleteHarness.with({ selector: '.item-input' }));
+    await item.enterText('ordi');
+    await item.selectOption({ text: 'Ordinateur' });
+    await (await loader.getHarness(MatInputHarness.with({ selector: '.rate-input' }))).setValue('5');
+    element.querySelector<HTMLButtonElement>('button.calculate')!.click();
+    await settle();
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+    await showView(DeferBlockState.Error);
+  };
+  const retry = () => element.querySelector<HTMLButtonElement>('app-problem-banner.view-error button.retry')!.click();
+  const mockReload = () =>
+    vi
+      .spyOn(fixture.componentInstance as unknown as { reloadWindow: () => void }, 'reloadWindow')
+      .mockImplementation(() => undefined);
+
+  it('signale une vue qui ne se charge pas et propose de recharger la page en gardant le formulaire', async () => {
     await answer();
     await showView(DeferBlockState.Error);
-    const page = fixture.componentInstance as unknown as { reloadPage: () => void };
-    const reload = vi.spyOn(page, 'reloadPage').mockImplementation(() => undefined);
+    const reload = mockReload();
 
     const banner = element.querySelector('app-problem-banner.view-error');
     expect(banner?.getAttribute('role')).toBe('alert');
-    expect(banner?.textContent).toContain('La vue du plan n’a pas pu se charger. Recharge la page pour réessayer : le formulaire sera remis à zéro.');
-    banner?.querySelector<HTMLButtonElement>('button.retry')?.click();
+    expect(banner?.textContent).toContain(
+      'La vue du plan n’a pas pu se charger. Réessayer recharge la page en gardant ton formulaire.',
+    );
+    retry();
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('n’annonce plus « Plan calculé » quand la vue du plan ne se charge pas (D-68)', async () => {
+    const status = () => element.querySelector('.plan-status')?.textContent?.trim();
+    await answer();
+    expect(status()).toBe('Plan calculé');
+
+    await showView(DeferBlockState.Error);
+
+    expect(state.viewFailed()).toBe(true);
+    expect(status()).toBe('');
+  });
+
+  it('lève l’état d’échec de la vue quand le bandeau disparaît avec le plan', async () => {
+    await answer();
+    await showView(DeferBlockState.Error);
+
+    state.reset();
+    await settle();
+
+    expect(state.viewFailed()).toBe(false);
+  });
+
+  it('écrit le formulaire et le mode dans sessionStorage avant de recharger la page (D-103)', async () => {
+    await calculateThenFailView();
+    let savedBeforeReload: string | null = null;
+    const reload = mockReload().mockImplementation(() => {
+      savedBeforeReload = sessionStorage.getItem('copilot.pending-plan');
+    });
+
+    retry();
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(JSON.parse(savedBeforeReload!)).toEqual({
+      mode: 'FIXED',
+      form: {
+        item: 'Desc_Computer_C',
+        rate: 5,
+        alternatesEnabled: false,
+        alternateIds: [],
+        limits: [
+          { itemId: 'Desc_OreCopper_C', rate: null },
+          { itemId: 'Desc_LiquidOil_C', rate: null },
+        ],
+        mamResearchIds: [],
+      },
+    });
+  });
+
+  it('recharge quand même la page si le stockage refuse l’écriture', async () => {
+    await calculateThenFailView();
+    const reload = mockReload();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota dépassé', 'QuotaExceededError');
+    });
+
+    retry();
 
     expect(reload).toHaveBeenCalledOnce();
   });
@@ -291,5 +381,232 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
 
     await answer();
     expect(element.querySelector('app-plan-view')).not.toBeNull();
+  });
+});
+
+describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () => {
+  const KEY = 'copilot.pending-plan';
+  let http: HttpTestingController;
+  let state: PlannerState;
+  let element: HTMLElement;
+  let fixture: ComponentFixture<PlannerPage>;
+
+  const settle = async () => {
+    TestBed.tick();
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+  };
+
+  const create = () => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    state = TestBed.inject(PlannerState);
+    fixture = TestBed.createComponent(PlannerPage);
+    element = fixture.nativeElement;
+    fixture.autoDetectChanges();
+  };
+
+  const loadCatalog = async () => {
+    await settle();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
+    await settle();
+  };
+
+  /** Démarre la page avec ce qu'un rechargement précédent a laissé dans sessionStorage, puis charge le catalogue. */
+  const start = async (stored?: unknown) => {
+    if (stored !== undefined) {
+      sessionStorage.setItem(KEY, typeof stored === 'string' ? stored : JSON.stringify(stored));
+    }
+    create();
+    await loadCatalog();
+  };
+
+  const FORM = {
+    item: 'Desc_Computer_C',
+    rate: 5,
+    alternatesEnabled: true,
+    alternateIds: ['Recipe_Alternate_Computer_1_C'],
+    limits: [
+      { itemId: 'Desc_OreCopper_C', rate: null },
+      { itemId: 'Desc_LiquidOil_C', rate: 300 },
+    ],
+    mamResearchIds: ['Research_Mycelia_2_C'],
+  };
+  const FIXED_BODY = {
+    targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }],
+    mode: 'FIXED',
+    resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }],
+    alternateRecipeIds: ['Recipe_Alternate_Computer_1_C'],
+    mamResearchIds: ['Research_Mycelia_2_C'],
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('remplit le formulaire, recalcule le plan et efface la clé', async () => {
+    await start({ mode: 'FIXED', form: FORM });
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual(FIXED_BODY);
+    request.flush(COMPUTER_PLAN);
+    await settle();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Ordinateur');
+    expect(element.querySelector<HTMLInputElement>('.rate-input')?.value).toBe('5');
+    expect(element.querySelector('app-summary-cards')).not.toBeNull();
+  });
+
+  it('retrouve le mode Maximiser et recalcule sans débit', async () => {
+    await start({
+      mode: 'MAXIMISE',
+      form: { ...FORM, rate: null, alternatesEnabled: false, alternateIds: [], mamResearchIds: [] },
+    });
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual({
+      targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 1 }],
+      mode: 'MAXIMISE',
+      resourceLimits: [{ itemId: 'Desc_LiquidOil_C', ratePerMinute: 300 }],
+    });
+    expect(state.mode()).toBe('MAXIMISE');
+    request.flush(COMPUTER_PLAN);
+    await settle();
+  });
+
+  it('efface la clé dès le démarrage, avant que le catalogue soit chargé', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    http.expectNone('/api/plans');
+    await loadCatalog();
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  });
+
+  it('ignore les plafonds, alternatives et recherches qui ne sont plus au catalogue', async () => {
+    await start({
+      mode: 'FIXED',
+      form: {
+        ...FORM,
+        alternateIds: ['Recipe_Alternate_Computer_1_C', 'Recipe_Disparue_C'],
+        limits: [
+          { itemId: 'Desc_Disparu_C', rate: 10 },
+          { itemId: 'Desc_LiquidOil_C', rate: 300 },
+        ],
+        mamResearchIds: ['Research_Disparue_C', 'Research_Mycelia_2_C'],
+      },
+    });
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual(FIXED_BODY);
+    request.flush(COMPUTER_PLAN);
+    await settle();
+  });
+
+  it('montre l’erreur du champ sans calculer quand l’item sauvegardé n’existe plus', async () => {
+    await start({ mode: 'FIXED', form: { ...FORM, item: 'Desc_Disparu_C' } });
+
+    http.expectNone('/api/plans');
+    expect(element.textContent).toContain('Choisis un item de la liste.');
+  });
+
+  it('ignore un JSON illisible', async () => {
+    await start('{pas du json');
+
+    http.expectNone('/api/plans');
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+  });
+
+  it.each([
+    ['un mode inconnu', { mode: 'AUTRE', form: FORM }],
+    ['un formulaire absent', { mode: 'FIXED' }],
+    ['un formulaire qui n’est pas un objet', { mode: 'FIXED', form: 'texte' }],
+    ['un item qui n’est pas du texte', { mode: 'FIXED', form: { ...FORM, item: 42 } }],
+    ['des alternatives qui ne sont pas une liste', { mode: 'FIXED', form: { ...FORM, alternateIds: 'x' } }],
+    ['une valeur nulle', 'null'],
+  ])('ignore une sauvegarde mal formée : %s', async (_nom, stored) => {
+    await start(stored);
+
+    http.expectNone('/api/plans');
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(state.mode()).toBe('FIXED');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+  });
+
+  it('démarre normalement quand le stockage lève une exception à la lecture', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('accès refusé', 'SecurityError');
+    });
+
+    await start();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector('.empty-state')).not.toBeNull();
+  });
+
+  it('ne restaure rien quand la clé ne peut pas être effacée, pour ne pas la rejouer à chaque démarrage', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('accès refusé', 'SecurityError');
+    });
+
+    create();
+    await loadCatalog();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+  });
+
+  it('garde ce que l’utilisateur a saisi pendant le chargement du catalogue', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+    const input = element.querySelector<HTMLInputElement>('.item-input');
+    expect(input).not.toBeNull();
+    input!.value = 'Plas';
+    input!.dispatchEvent(new Event('input'));
+    await settle();
+
+    await loadCatalog();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Plas');
+  });
+
+  it('attend que tout le catalogue soit lu avant de restaurer, sans perdre les recherches cochées (revue Opus)', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ mode: 'FIXED', form: FORM }));
+    create();
+    await settle();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush({}, { status: 500, statusText: 'Erreur' });
+    await settle();
+
+    http.expectNone('/api/plans');
+
+    TestBed.inject(CatalogState).retryCatalog();
+    await settle();
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
+    await settle();
+
+    const request = http.expectOne('/api/plans');
+    expect(request.request.body).toEqual(FIXED_BODY);
+    request.flush(COMPUTER_PLAN);
+    await settle();
+  });
+
+  it('ne recalcule rien sans clé', async () => {
+    await start();
+
+    http.expectNone('/api/plans');
   });
 });
