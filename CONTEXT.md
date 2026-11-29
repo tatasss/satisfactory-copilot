@@ -158,7 +158,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-110](docs/decisions/D-110.md) | Front : items de même nom suffixés de leur forme. |
 | [D-111](docs/decisions/D-111.md) | MCP : erreur inattendue au démarrage expliquée en français, erreurs graves d'un outil traduites, recherche repliée et comptée en lettres ou chiffres. |
 | [D-112](docs/decisions/D-112.md) | Diagnostic : les recherches du MAM qui débloqueraient une cible inatteignable sont nommées. |
-| [D-113](docs/decisions/D-113.md) | Fichier de langue trouvé sans tenir compte de la casse ; refus d'un plafond qui nomme l'item. |
+| [D-113](docs/decisions/D-113.md) | Fichiers de langue et de structure trouvés sans tenir compte de la casse, dossier vide signalé ; refus d'un plafond qui nomme l'item. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

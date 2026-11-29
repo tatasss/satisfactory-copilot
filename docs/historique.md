@@ -2,6 +2,10 @@
 
 Points ouverts de [`points-ouverts.md`](points-ouverts.md) (autrefois dans `CONTEXT.md`) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Points clos par `feat/catalog-docs-dir` (D-113 révisée, 2026-11-29) :
+- Fichier de structure de nom fixe : `en-US.json` est trouvé à la casse près, comme le fichier de langue (`en-us.json` sous Linux).
+- Dossier de l'hôte créé vide par Docker Desktop : le démarrage dit « Le dossier … est vide : les fichiers du jeu n'y sont pas. » au lieu de « en-US.json introuvable ».
+
 Points clos sans correction par `docs/conclude-open-points` (2026-11-29), limites acceptées pour de bon :
 - Conception, plancher de précision du figement (T6) : la piste ne valait que si d'autres ruptures apparaissaient ; aucune depuis T7.
 - Solveur :
