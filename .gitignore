@@ -7,3 +7,8 @@ copilot-app/src/main/resources/application-dev.yml
 
 # Variables locales de docker compose (modèle : .env.example).
 .env
+
+# Fichiers locaux de Claude Code : serveurs du navigateur intégré (chemins de la machine) et skills réinstallables.
+.claude/launch.json
+.claude/skills/
+skills-lock.json
