@@ -101,7 +101,7 @@ class McpStdioEndToEndTest {
 
         JsonNode tools = request("tools/list", Map.of()).path("result").path("tools");
         assertThat(tools.valueStream().map(t -> t.path("name").asString()))
-                .containsExactly("search_items", "list_alternate_recipes", "plan_production");
+                .containsExactly("search_items", "list_alternate_recipes", "list_mam_research", "plan_production");
         assertThat(tools.valueStream()).allSatisfy(tool -> {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(tool.path("outputSchema").path("type").asString()).isEqualTo("object");
@@ -114,6 +114,10 @@ class McpStdioEndToEndTest {
 
         JsonNode alternates = call("list_alternate_recipes", Map.of("itemId", "Desc_Plastic_C"));
         assertThat(alternates.path("structuredContent").path("recipes").size()).isEqualTo(1);
+
+        JsonNode research = call("list_mam_research", Map.of());
+        assertThat(research.path("structuredContent").path("trees").get(0).path("name").asString())
+                .isEqualTo("Soufre");
 
         JsonNode plan = call("plan_production", Map.of("targets",
                 List.of(Map.of("itemId", "Desc_HeavyOilResidue_C", "ratePerMinute", 20))));

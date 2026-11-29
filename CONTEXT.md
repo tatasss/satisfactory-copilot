@@ -3,7 +3,7 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-93 (et la révision de D-04) ;
+- [`docs/decisions.md`](docs/decisions.md) : texte complet de D-01 à D-99 (et la révision de D-04) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : questions de conception à trancher et limites connues ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93, T6, T8, étape 3) ;
@@ -20,6 +20,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - **Ressource brute** : item extrait de la carte (minerais, eau, pétrole, gaz, SAM). Elle est identifiée explicitement par la native class `FGResourceDescriptor` et **ne se déduit pas** du graphe des recettes, car le Converter et l'Unpackage en produisent (D-09).
 - **Sinkable** : l'item peut être détruit dans l'AWESOME Sink. C'est un attribut explicite de l'`Item`, distinct de `sinkPoints`. Il vaut vrai si et seulement si l'item est **solide et rapporte des points** (S2-2). Aucun fluide n'est sinkable.
 - **Schematic** : déblocage du jeu (milestone, recherche MAM, alternative par disque dur…). Il rend disponibles une ou plusieurs recettes.
+- **Recherche du MAM** : schematic de type MAM, rangé dans un arbre (Soufre, Catérium…). Le joueur coche celles qu'il a faites, une à une, sans déduction des prérequis (D-94) ; seules celles qui débloquent une recette de production sont proposées (D-95).
 - **Progression** : l'ensemble des schematics débloqués par le joueur, **fermé sur les accords** : un schematic débloqué rend aussi débloqués ceux qu'il accorde (`Schematic.grantedSchematics`, 130 liens réels, ex. 9-1 → 9-1-1 qui porte le Converter). Une recette est **disponible** si au moins un schematic de cette fermeture la débloque.
 - **Source libre** : ressource brute qu'aucune recette synthétique ne produit (`GameCatalog.freeSources()`, 12 réelles). Ce sont les variables d'extraction sans coût du solveur, bornées par D-08b. L'eau n'en fait pas partie (D-09).
 - **Recette synthétique** : recette générée par l'adaptateur, absente des fichiers du jeu (`Recipe.synthetic()`). La seule est `Synthetic_WaterExtraction_C`, l'extracteur d'eau : 120 m³/min à 20 MW, avec la provenance de l'extracteur.
@@ -138,6 +139,12 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | D-91 | Graphe : bouton bascule « Mini-carte » et touche `m` (révisé par D-93). |
 | D-92 | Front : vue du plan dans un bloc `@defer` préchargé au repos. |
 | D-93 | Graphe : bouton « Mini-carte » toujours présent, inactif mais focalisable quand elle n'est pas proposée. |
+| D-94 | Recherches du MAM cochées une à une, sans déduction des prérequis. |
+| D-95 | Recherches du MAM proposées : celles qui débloquent une recette de production. |
+| D-96 | Arbre d'une recherche du MAM déduit du nom de classe, noms français écrits à la main. |
+| D-97 | Une recherche du MAM cochée rend utilisables ses recettes, alternatives comprises. |
+| D-98 | Recherches du MAM livrées en deux PR : back, puis front. |
+| D-99 | Front : section repliable « Recherches du MAM », cases groupées par arbre. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

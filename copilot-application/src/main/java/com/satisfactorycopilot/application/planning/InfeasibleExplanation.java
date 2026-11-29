@@ -52,8 +52,10 @@ public final class InfeasibleExplanation {
             parts.add("aucune recette ne produit " + names(catalog, sourceless));
         }
         if (!locked.isEmpty()) {
-            // Recette verrouillée par le palier, ou alternative non cochée (D-17) : le message nomme les deux.
-            parts.add("seules des recettes ni débloquées par le palier ni cochées parmi les alternatives produisent "
+            // Recette verrouillée par le palier ou une recherche du MAM non cochée (D-94), ou alternative non
+            // cochée (D-17).
+            parts.add("seules des recettes ni débloquées par le palier ou une recherche du MAM cochée,"
+                    + " ni cochées parmi les alternatives produisent "
                     + names(catalog, locked));
         }
         return "Objectif inatteignable : " + String.join(" ; ", parts) + ".";

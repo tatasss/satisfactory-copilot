@@ -20,7 +20,7 @@ SATISFACTORY_DOCS_DIR=... java -jar copilot-mcp/target/copilot-mcp.jar   # parle
 - **stdout is the protocol**: nothing else may write there.
   - Logs go through `slf4j-simple` to stderr (`simplelogger.properties`), and stderr is forced to UTF-8.
   - `maven.yml` fails on any `System.out.` in `src/main`, and `McpStdioEndToEndTest` checks that every stdout line is JSON-RPC.
-- **Tools** (`ToolDefinitions`, English descriptions; `CopilotTools`, SDK-free and unit-tested): `search_items(query, limit?)`, `list_alternate_recipes(itemId?)` and `plan_production(targets, mode?, tier?, alternateRecipeIds?, resourceLimits?)`. The parameter names are those of the REST DTO (D-64).
+- **Tools** (`ToolDefinitions`, English descriptions; `CopilotTools`, SDK-free and unit-tested): `search_items(query, limit?)`, `list_alternate_recipes(itemId?)`, `list_mam_research()` (offered MAM research grouped by tree, with the recipes each unlocks, D-95) and `plan_production(targets, mode?, tier?, alternateRecipeIds?, resourceLimits?, mamResearchIds?)`. The parameter names are those of the REST DTO (D-64).
   - All tools are annotated read-only and idempotent.
   - The SDK's own input validation is turned off (`validateToolInputs(false)`). The `inputSchema`s only describe the tools to the model. `Arguments` (types, unknown arguments) and `PlanQueryValidator` / `CatalogQueries` (rules) validate the arguments, and every error names its field in French (`McpStdioEndToEndTest` checks `tier: 10` and a string rate).
 - **Results** (D-63): JSON in `structuredContent` (each tool declares an `outputSchema`) and the same JSON as text. `plan_production` returns:

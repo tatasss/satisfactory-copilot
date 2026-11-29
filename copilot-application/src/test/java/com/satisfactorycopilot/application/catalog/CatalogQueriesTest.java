@@ -115,4 +115,27 @@ class CatalogQueriesTest {
                 .singleElement()
                 .satisfies(r -> assertThat(r.mapMaximum().perMinute()).isEqualTo(12600.0));
     }
+
+    @Test
+    void mam_research_is_grouped_by_tree_in_table_order_without_empty_trees() {
+        List<CatalogQueries.MamTreeResearch> trees = queries.mamResearch();
+
+        // Soufre avant Mycélium (ordre de la table) ; Catérium absent : sa recherche ne débloque qu'un équipement.
+        assertThat(trees).extracting(CatalogQueries.MamTreeResearch::tree)
+                .containsExactly(MamTree.SULFUR, MamTree.MYCELIA);
+        assertThat(trees.getFirst().researches()).singleElement().satisfies(research -> {
+            assertThat(research.schematic().id().value()).isEqualTo("Research_Sulfur_LiquidFuel_C");
+            assertThat(research.schematic().name()).isEqualTo("Carburant liquide");
+            assertThat(research.recipes()).extracting(Recipe::name).containsExactly("Carburant");
+        });
+        assertThat(trees.get(1).researches()).singleElement()
+                .satisfies(research -> assertThat(research.recipes()).extracting(Recipe::name)
+                        .containsExactly("Carburant résiduel (alternative)"));
+    }
+
+    @Test
+    void a_mam_only_recipe_named_alternate_is_not_in_the_alternates() {
+        assertThat(queries.alternateRecipes(null)).extracting(r -> r.id().value())
+                .doesNotContain("Recipe_Alternate_ResidualFuel_C");
+    }
 }

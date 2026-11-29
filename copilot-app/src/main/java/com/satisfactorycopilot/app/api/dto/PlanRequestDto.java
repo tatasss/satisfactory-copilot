@@ -14,6 +14,7 @@ import java.util.List;
  * @param mode               {@code FIXED} ou {@code MAXIMISE} ; absent = {@code FIXED}. Un texte, pas une énumération,
  *                           pour qu'une valeur fausse reçoive le message français du validateur
  * @param resourceLimits     plafonds saisis, dans les deux modes ; absent = le maximum de la carte pour chaque source
+ * @param mamResearchIds     recherches du MAM faites, cochées une à une (D-94) ; absent = aucune
  */
 @Schema(description = "Une propriété inconnue est rejetée (400)")
 public record PlanRequestDto(
@@ -29,13 +30,22 @@ public record PlanRequestDto(
         String mode,
         @Schema(description = "Plafonds d'extraction des sources libres (GET /api/resources), dans les deux modes ;"
                 + " une source sans plafond garde le maximum de la carte")
-        List<ResourceLimitDto> resourceLimits) {
+        List<ResourceLimitDto> resourceLimits,
+        @Schema(description = "Recherches du MAM faites (GET /api/mam-research), ajoutées au palier ; une recherche ne"
+                + " débloque pas celles qui la précèdent dans son arbre ; absent = aucune")
+        List<String> mamResearchIds) {
 
     /** Palier par défaut : toute la progression du jeu (D-17). */
     public static final int DEFAULT_TIER = 9;
 
     /** Requête en mode fixe, sans plafond : celle d'avant D-71. */
     public PlanRequestDto(List<TargetDto> targets, List<String> alternateRecipeIds, Integer tier) {
-        this(targets, alternateRecipeIds, tier, null, null);
+        this(targets, alternateRecipeIds, tier, null, null, null);
+    }
+
+    /** Requête sans recherche du MAM : celle d'avant D-94. */
+    public PlanRequestDto(List<TargetDto> targets, List<String> alternateRecipeIds, Integer tier, String mode,
+                          List<ResourceLimitDto> resourceLimits) {
+        this(targets, alternateRecipeIds, tier, mode, resourceLimits, null);
     }
 }

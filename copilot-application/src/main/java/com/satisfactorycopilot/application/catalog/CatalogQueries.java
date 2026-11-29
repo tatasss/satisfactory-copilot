@@ -5,9 +5,12 @@ import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
+import com.satisfactorycopilot.domain.Schematic;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,7 +22,7 @@ import java.util.stream.Stream;
 
 /**
  * Lectures du catalogue partagées par les adaptateurs entrants (D-23, D-59, D-64) : listes triées par nom localisé
- * ({@link NameOrder}) et recherche d'items par nom, dans les deux langues, ou par id.
+ * ({@link NameOrder}), recherches du MAM proposées et recherche d'items par nom, dans les deux langues, ou par id.
  */
 public final class CatalogQueries {
 
@@ -68,6 +71,34 @@ public final class CatalogQueries {
         Map<ItemId, Rate> maxima = source.mapMaxima();
         return source.catalog().freeSources().stream()
                 .map(item -> new Resource(item, maxima.get(item.id())))
+                .toList();
+    }
+
+    /**
+     * Une recherche du MAM proposée (D-95).
+     *
+     * @param recipes les recettes qu'elle débloque, triées par nom puis par id
+     */
+    public record MamResearch(Schematic schematic, List<Recipe> recipes) {
+    }
+
+    /** Un arbre du MAM et ses recherches proposées, triées par nom puis par id. */
+    public record MamTreeResearch(MamTree tree, List<MamResearch> researches) {
+    }
+
+    /** Les recherches du MAM proposées, groupées par arbre dans l'ordre de {@link MamTree}, sans arbre vide (D-96). */
+    public List<MamTreeResearch> mamResearch() {
+        GameCatalog catalog = source.catalog();
+        Comparator<Recipe> recipeOrder = NameOrder.of(source.locale(), Recipe::name, r -> r.id().value());
+        Map<MamTree, List<Schematic>> byTree = new EnumMap<>(MamTree.class);
+        catalog.schematics().stream().filter(MamTree::offered)
+                .sorted(NameOrder.of(source.locale(), Schematic::name, s -> s.id().value()))
+                .forEach(s -> byTree.computeIfAbsent(MamTree.of(s.id()), tree -> new ArrayList<>()).add(s));
+        return byTree.entrySet().stream()
+                .map(entry -> new MamTreeResearch(entry.getKey(), entry.getValue().stream()
+                        .map(s -> new MamResearch(s, s.unlockedRecipes().stream()
+                                .map(id -> catalog.recipe(id).orElseThrow()).sorted(recipeOrder).toList()))
+                        .toList()))
                 .toList();
     }
 

@@ -1,11 +1,14 @@
 package com.satisfactorycopilot.application.planning;
 
+import com.satisfactorycopilot.application.catalog.MamTree;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException.Kind;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
+import com.satisfactorycopilot.domain.SchematicId;
 import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 
@@ -51,6 +54,7 @@ final class PlanQueryValidator {
         List<FieldError> invalid = new ArrayList<>();
         checkTargets(request.targets(), invalid);
         checkAlternates(request.alternateRecipeIds(), invalid);
+        checkMamResearch(request.mamResearchIds(), invalid);
         checkMode(request.mode(), invalid);
         checkLimits(request.resourceLimits(), invalid);
         if (request.tier() != null && (request.tier() < MIN_TIER || request.tier() > MAX_TIER)) {
@@ -78,6 +82,18 @@ final class PlanQueryValidator {
                 unknown.add(new FieldError(field, "recette inconnue : " + id));
             } else if (!recipe.get().alternate()) {
                 unknown.add(new FieldError(field, id + " n'est pas une recette alternative"));
+            }
+        }
+        List<String> research = request.mamResearchIds() == null ? List.of() : request.mamResearchIds();
+        for (int i = 0; i < research.size(); i++) {
+            String id = research.get(i);
+            Optional<Schematic> schematic = catalog.schematic(SchematicId.of(id));
+            String field = "mamResearchIds[" + i + "]";
+            if (schematic.isEmpty()) {
+                unknown.add(new FieldError(field, "recherche inconnue : " + id));
+            } else if (!MamTree.offered(schematic.get())) {
+                // Milestone, recherche de bâtiment ou d'équipement, FICSMAS : refusés plutôt qu'ignorés (D-95).
+                unknown.add(new FieldError(field, id + " n'est pas une recherche du MAM proposée"));
             }
         }
         checkLimitedItems(request.resourceLimits(), catalog, unknown);
@@ -180,6 +196,25 @@ final class PlanQueryValidator {
             errors.add(new FieldError(field, "inférieur au minimum de 1e-6 /min, reçu " + rate));
         } else if (rate > MAX_TARGET) {
             errors.add(new FieldError(field, "supérieur au maximum de 1e9 /min, reçu " + rate));
+        }
+    }
+
+    private static void checkMamResearch(List<String> research, List<FieldError> errors) {
+        if (research == null) {
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < research.size(); i++) {
+            String path = "mamResearchIds[" + i + "]";
+            String id = research.get(i);
+            if (id == null) {
+                errors.add(new FieldError(path, "ne doit pas être nul"));
+            } else if (id.isBlank()) {
+                // SchematicId refuse un id blanc : sans cette règle, l'IllegalArgumentException finirait en 500.
+                errors.add(new FieldError(path, "est obligatoire, reçu une chaîne vide"));
+            } else if (!seen.add(id)) {
+                errors.add(new FieldError(path, "recherche en double : " + id));
+            }
         }
     }
 

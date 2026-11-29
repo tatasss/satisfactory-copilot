@@ -106,6 +106,34 @@ public final class CopilotTools {
         });
     }
 
+    // ---------------------------------------------------------------- list_mam_research
+
+    /** Les recherches du MAM proposées, groupées par arbre (D-95, D-96), à passer dans {@code mamResearchIds}. */
+    public ToolOutcome listMamResearch(Map<String, Object> args) {
+        return guarded(() -> {
+            Arguments read = new Arguments();
+            read.rejectUnknown(args, Set.of(), "");
+            if (!read.errors().isEmpty()) {
+                return invalid("Requête invalide", read.errors());
+            }
+            List<Map<String, Object>> trees = queries.mamResearch().stream()
+                    .map(tree -> ordered(
+                            "id", tree.tree().id(),
+                            "name", tree.tree().label(),
+                            "researches", tree.researches().stream()
+                                    .map(research -> ordered(
+                                            "id", research.schematic().id().value(),
+                                            "name", research.schematic().name(),
+                                            "recipes", research.recipes().stream()
+                                                    .map(recipe -> ordered("id", recipe.id().value(),
+                                                            "name", recipe.name()))
+                                                    .toList()))
+                                    .toList()))
+                    .toList();
+            return success(ordered("trees", trees));
+        });
+    }
+
     // ---------------------------------------------------------------- plan_production
 
     public ToolOutcome planProduction(Map<String, Object> args) {
@@ -136,19 +164,27 @@ public final class CopilotTools {
     }
 
     private static PlanQuery readPlanQuery(Map<String, Object> args, Arguments read) {
-        read.rejectUnknown(args, Set.of("targets", "mode", "tier", "alternateRecipeIds", "resourceLimits"), "");
+        read.rejectUnknown(args, Set.of("targets", "mode", "tier", "alternateRecipeIds", "resourceLimits",
+                "mamResearchIds"), "");
         List<PlanQuery.Target> targets = rates(args.get("targets"), "targets", read, PlanQuery.Target::new);
         List<PlanQuery.Limit> limits = rates(args.get("resourceLimits"), "resourceLimits", read, PlanQuery.Limit::new);
-        List<?> rawAlternates = read.list(args.get("alternateRecipeIds"), "alternateRecipeIds");
-        List<String> alternates = null;
-        if (rawAlternates != null) {
-            alternates = new ArrayList<>();
-            for (int i = 0; i < rawAlternates.size(); i++) {
-                alternates.add(read.string(rawAlternates.get(i), "alternateRecipeIds[" + i + "]"));
-            }
-        }
+        List<String> alternates = strings(args.get("alternateRecipeIds"), "alternateRecipeIds", read);
+        List<String> research = strings(args.get("mamResearchIds"), "mamResearchIds", read);
         return new PlanQuery(targets, alternates, read.integer(args.get("tier"), "tier"),
-                read.string(args.get("mode"), "mode"), limits);
+                read.string(args.get("mode"), "mode"), limits, research);
+    }
+
+    /** Liste de chaînes, {@code null} si absente ; un élément d'un autre type est une erreur à son indice. */
+    private static List<String> strings(Object value, String path, Arguments read) {
+        List<?> raw = read.list(value, path);
+        if (raw == null) {
+            return null;
+        }
+        List<String> strings = new ArrayList<>();
+        for (int i = 0; i < raw.size(); i++) {
+            strings.add(read.string(raw.get(i), path + "[" + i + "]"));
+        }
+        return strings;
     }
 
     /** Liste d'objets {@code {itemId, ratePerMinute}} : les objectifs et les plafonds ont la même forme. */

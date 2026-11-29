@@ -125,6 +125,56 @@ class PlanningUseCaseTest {
         assertThat(((Infeasible) result).lambda()).isZero();
     }
 
+    private static final RecipeId FUEL = RecipeId.of("Recipe_LiquidFuel_C");
+    private static final RecipeId RESIDUAL_FUEL = RecipeId.of("Recipe_Alternate_ResidualFuel_C");
+    private static final List<PlanQuery.Target> FUEL_TARGET = List.of(new PlanQuery.Target("Desc_LiquidFuel_C", 10.0));
+
+    private static PlanQuery fuel(List<String> alternates, List<String> research) {
+        return new PlanQuery(FUEL_TARGET, alternates, null, null, null, research);
+    }
+
+    @Test
+    void without_mam_research_its_recipes_stay_locked() {
+        PlanResult result = service.plan(fuel(null, null));
+
+        assertThat(result).isInstanceOf(Infeasible.class);
+        assertThat(((Infeasible) result).reason()).isEqualTo(Infeasible.Reason.UNREACHABLE);
+        assertThat(available(service.toPlanRequest(fuel(null, null)))).doesNotContain(FUEL, RESIDUAL_FUEL);
+    }
+
+    @Test
+    void a_checked_mam_research_makes_its_recipes_available() {
+        PlanResult result = service.plan(fuel(null, List.of("Research_Sulfur_LiquidFuel_C")));
+
+        assertThat(result).isInstanceOf(Plan.class);
+        assertThat(available(service.toPlanRequest(fuel(null, List.of("Research_Sulfur_LiquidFuel_C")))))
+                .contains(FUEL).doesNotContain(RESIDUAL_FUEL);
+    }
+
+    @Test
+    void a_mam_recipe_named_alternate_is_usable_without_being_checked_as_an_alternate() {
+        Plan plan = (Plan) service.plan(fuel(null, List.of("Research_Mycelia_ResidualFuel_C")));
+
+        assertThat(plan.recipes()).extracting(u -> u.recipe().id()).contains(RESIDUAL_FUEL);
+    }
+
+    @Test
+    void checking_an_alternate_does_not_exclude_the_recipes_of_checked_mam_research() {
+        PlanRequest request = service.toPlanRequest(fuel(List.of(ALTERNATE_PLASTIC.value()),
+                List.of("Research_Sulfur_LiquidFuel_C")));
+
+        assertThat(available(request)).contains(FUEL, ALTERNATE_PLASTIC, PLASTIC);
+    }
+
+    @Test
+    void mam_research_adds_to_the_tier_and_does_not_unlock_its_milestones() {
+        // Au palier 4, le plastique (milestone 5-1) reste verrouillé même avec une recherche du MAM.
+        PlanRequest request = service.toPlanRequest(new PlanQuery(FUEL_TARGET, null, 4, null, null,
+                List.of("Research_Sulfur_LiquidFuel_C")));
+
+        assertThat(available(request)).contains(FUEL).doesNotContain(PLASTIC);
+    }
+
     @Test
     void an_invalid_query_never_reaches_the_solver() {
         assertThatThrownBy(() -> service.plan(new PlanQuery(TARGET, null, null, "MAXIMUM", null)))

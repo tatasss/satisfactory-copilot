@@ -1,0 +1,67 @@
+package com.satisfactorycopilot.application.planning;
+
+import com.satisfactorycopilot.application.FixtureCatalog;
+import com.satisfactorycopilot.application.catalog.CatalogQueries;
+import com.satisfactorycopilot.application.catalog.CatalogSource;
+import com.satisfactorycopilot.application.catalog.DocsDirectoryCatalogSource;
+import com.satisfactorycopilot.application.catalog.MamTree;
+import com.satisfactorycopilot.gamedata.MapMaxima;
+import com.satisfactorycopilot.solver.Infeasible;
+import com.satisfactorycopilot.solver.Plan;
+import com.satisfactorycopilot.solver.ProductionPlanner;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Recherches du MAM sur les vraies données (D-94 à D-97), relevées sur la version du jeu du 2026-11-29 : 45 recherches
+ * proposées, toutes rangées dans un arbre connu.
+ */
+@EnabledIfEnvironmentVariable(named = "SATISFACTORY_DOCS_DIR", matches = ".+")
+class RealGameMamResearchTest {
+
+    private static final CatalogSource SOURCE = new DocsDirectoryCatalogSource(System.getenv("SATISFACTORY_DOCS_DIR"),
+            "fr", MapMaxima.load(), FixtureCatalog.SETTINGS);
+    private static final PlanningUseCase USE_CASE = new PlanningUseCase(SOURCE, new ProductionPlanner());
+
+    @Test
+    void forty_five_research_are_offered_none_from_ficsmas_and_none_in_others() {
+        List<CatalogQueries.MamTreeResearch> trees = new CatalogQueries(SOURCE).mamResearch();
+
+        assertThat(trees.stream().mapToInt(tree -> tree.researches().size()).sum()).isEqualTo(45);
+        assertThat(trees).extracting(CatalogQueries.MamTreeResearch::tree).doesNotContain(MamTree.OTHERS);
+        assertThat(trees).flatExtracting(CatalogQueries.MamTreeResearch::researches)
+                .allSatisfy(research -> assertThat(research.schematic().event()).isFalse());
+    }
+
+    @ParameterizedTest(name = "{0} avec {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            Desc_Gunpowder_C   | Research_Sulfur_1_C
+            Desc_RocketFuel_C  | Research_Sulfur_RocketFuel_C, Research_Sulfur_TurboFuel_C, Research_Sulfur_CompactedCoal_C
+            """)
+    void a_mam_only_item_becomes_plannable_with_its_research(String item, String research) {
+        List<PlanQuery.Target> target = List.of(new PlanQuery.Target(item, 10.0));
+
+        assertThat(USE_CASE.plan(new PlanQuery(target, null, null, null, null, null)))
+                .isInstanceOfSatisfying(Infeasible.class,
+                        infeasible -> assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.UNREACHABLE));
+        assertThat(USE_CASE.plan(new PlanQuery(target, null, null, null, null, List.of(research.split(", ")))))
+                .isInstanceOf(Plan.class);
+    }
+
+    @Test
+    void a_research_does_not_imply_the_ones_before_it() {
+        // Le carburant de fusée demande du turbocarburant, lui-même fait de charbon compacté : hors palier, seules les
+        // recherches « Turbocarburant » et « Charbon compacté » les débloquent. Cocher « Carburant de fusée » seule ne
+        // suffit pas (D-94).
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_RocketFuel_C", 10.0)), null, null, null,
+                null, List.of("Research_Sulfur_RocketFuel_C"));
+
+        assertThat(USE_CASE.plan(query)).isInstanceOf(Infeasible.class);
+    }
+}

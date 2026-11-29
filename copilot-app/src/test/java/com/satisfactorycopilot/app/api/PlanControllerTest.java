@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -155,5 +156,19 @@ class PlanControllerTest {
                 {"mode": "FIXED", "scale": 1.0, "bottlenecks": [],
                  "rawResources": [{"id": "source:Desc_LiquidOil_C", "ratePerMinute": 60.0}]}
                 """);
+    }
+
+    @Test
+    void a_checked_mam_research_unlocks_its_recipes() {
+        String body = """
+                {"targets": [{"itemId": "Desc_LiquidFuel_C", "ratePerMinute": 10}]%s}
+                """;
+
+        assertThat(post(body.formatted(""))).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT).bodyJson()
+                .isLenientlyEqualTo("""
+                        {"type": "/problems/infeasible-plan", "reason": "UNREACHABLE"}
+                        """);
+        assertThat(post(body.formatted(", \"mamResearchIds\": [\"Research_Sulfur_LiquidFuel_C\"]"))).hasStatusOk()
+                .bodyJson().extractingPath("$.steps[*].recipe.id").asArray().contains("Recipe_LiquidFuel_C");
     }
 }

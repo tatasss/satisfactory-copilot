@@ -55,8 +55,14 @@ public class PlanningUseCase {
             targets.put(ItemId.of(target.itemId()), Rate.perMinute(target.ratePerMinute()));
         }
         int tier = Objects.requireNonNullElse(query.tier(), PlanQuery.DEFAULT_TIER);
-        Progression byTier = Progression.upToTier(catalog, tier);
-        // Recettes autorisées : celles du palier, plus exactement les alternatives cochées (D-17, « une à une »).
+        Set<SchematicId> base = new HashSet<>(Progression.upToTier(catalog, tier).unlocked());
+        // Les recherches du MAM cochées s'ajoutent au palier, toutes leurs recettes comprises (D-94, D-97).
+        for (String research : Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of())) {
+            base.add(SchematicId.of(research));
+        }
+        Progression byTier = new Progression(base);
+        // Recettes autorisées : celles du palier et des recherches, plus exactement les alternatives cochées (D-17,
+        // « une à une »).
         Set<RecipeId> allowed = catalog.availableRecipes(byTier).stream().map(Recipe::id)
                 .collect(Collectors.toCollection(HashSet::new));
         Set<SchematicId> unlocked = new HashSet<>(byTier.unlocked());

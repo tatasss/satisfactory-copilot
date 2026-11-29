@@ -12,12 +12,20 @@ import java.util.List;
  * @param mode               {@code FIXED} ou {@code MAXIMISE} (D-14), {@code null} pour {@code FIXED}
  * @param resourceLimits     plafonds saisis (D-08b, D-59), {@code null} pour aucun : une source libre sans plafond
  *                           garde le maximum de la carte
+ * @param mamResearchIds     recherches du MAM faites, cochées une à une (D-94), {@code null} pour aucune : elles
+ *                           s'ajoutent au palier
  */
 public record PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier, String mode,
-                        List<Limit> resourceLimits) {
+                        List<Limit> resourceLimits, List<String> mamResearchIds) {
 
-    /** Palier par défaut : tout le jeu hors MAM (D-17). */
+    /** Palier par défaut : tout le jeu hors MAM (D-17) ; les recherches du MAM s'ajoutent une à une (D-94). */
     public static final int DEFAULT_TIER = 9;
+
+    /** Demande sans recherche du MAM. */
+    public PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier, String mode,
+                     List<Limit> resourceLimits) {
+        this(targets, alternateRecipeIds, tier, mode, resourceLimits, null);
+    }
 
     /** Demande en mode fixe, sans plafond saisi. */
     public PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier) {
