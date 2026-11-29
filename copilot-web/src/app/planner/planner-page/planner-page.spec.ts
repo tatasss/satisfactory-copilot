@@ -27,10 +27,21 @@ describe('PlannerPage', () => {
     await settle();
     http.expectOne('/api/plans').flush(body, { status, statusText: status === 200 ? 'OK' : 'Erreur' });
     await settle();
-    // La vue du plan est un bloc @defer (D-92) : son chunk se charge de façon asynchrone, même en Playthrough.
-    await fixture.whenStable();
-    await settle();
   };
+
+  /**
+   * La vue du plan est un bloc @defer (D-92) : son chunk se charge de façon asynchrone, même en Playthrough, et un
+   * chargement de plus de 150 ms passe par @loading, tenu 300 ms par un minuteur que `whenStable` n'attend pas.
+   */
+  const viewShown = () =>
+    vi.waitFor(
+      () => {
+        if (!element.querySelector('app-plan-view h2')) {
+          throw new Error('vue du plan pas encore rendue');
+        }
+      },
+      { timeout: 2000 },
+    );
 
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
@@ -55,6 +66,7 @@ describe('PlannerPage', () => {
 
   it('affiche cartes, alerte et plan une fois le plan reçu', async () => {
     await answer(COMPUTER_PLAN);
+    await viewShown();
 
     expect(element.querySelector('.empty-state')).toBeNull();
     expect(element.querySelector('app-summary-cards')).not.toBeNull();
@@ -64,6 +76,7 @@ describe('PlannerPage', () => {
 
   it('affiche le plan partiel sous son bandeau d’avertissement', async () => {
     await answer(PARTIAL_PROBLEM, 422);
+    await viewShown();
 
     expect(element.querySelector('app-plan-problem app-problem-banner.warning')).not.toBeNull();
     expect(element.querySelector('app-plan-view')).not.toBeNull();
@@ -75,6 +88,7 @@ describe('PlannerPage', () => {
     await settle();
     http.expectOne('/api/plans').flush(MAXIMISED_PLAN);
     await settle();
+    await viewShown();
 
     expect(element.querySelector('app-plan-view h2')?.textContent).toContain('5,25 Ordinateur(s) /min');
     expect(element.querySelector('app-summary-cards .card.maximum')).not.toBeNull();
@@ -223,7 +237,9 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
     await settle();
   };
 
-  it('ne montre ni la vue du plan ni son chargement avant le premier plan', () => {
+  it('pose le bloc de la vue avant le premier plan, pour la précharger, sans rien montrer', async () => {
+    // Un @defer placé dans le @if (plan) n'existerait qu'au premier plan : son préchargement ne partirait qu'alors.
+    expect(await fixture.getDeferBlocks()).toHaveLength(1);
     expect(element.querySelector('app-plan-view')).toBeNull();
     expect(element.querySelector('.view-loading')).toBeNull();
     expect(element.querySelector('.empty-state')).not.toBeNull();
@@ -256,7 +272,7 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
 
     const banner = element.querySelector('app-problem-banner.view-error');
     expect(banner?.getAttribute('role')).toBe('alert');
-    expect(banner?.textContent).toContain('La vue du plan n’a pas pu se charger. Recharge la page pour réessayer.');
+    expect(banner?.textContent).toContain('La vue du plan n’a pas pu se charger. Recharge la page pour réessayer : le formulaire sera remis à zéro.');
     banner?.querySelector<HTMLButtonElement>('button.retry')?.click();
 
     expect(reload).toHaveBeenCalledOnce();

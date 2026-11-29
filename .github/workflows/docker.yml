@@ -80,6 +80,10 @@ jobs:
         styles=$(grep -oE 'styles-[A-Z0-9]{8}\.css' <<< "$index" | sed -n 1p)
         grep -qi "$immutable" <<< "$(curl -fsSI "$front/$main")"
         grep -qi "$immutable" <<< "$(curl -fsSI "$front/$styles")"
+        # Chunk lazy cité par main.js, au hachage en casse mélangée (D-92).
+        chunk=$(grep -oE 'chunk-[A-Za-z0-9]{8}\.js' <<< "$(curl -fsS "$front/$main")" | sed -n 1p)
+        test -n "$chunk"
+        grep -qi "$immutable" <<< "$(curl -fsSI "$front/$chunk")"
         css=$(curl -fsS "$front/$styles")
         font=$(grep -oE 'media/material-symbols-outlined-[A-Z0-9]{8}\.woff2' <<< "$css" | sed -n 1p)
         grep -qi "$immutable" <<< "$(curl -fsSI "$front/$font")"
