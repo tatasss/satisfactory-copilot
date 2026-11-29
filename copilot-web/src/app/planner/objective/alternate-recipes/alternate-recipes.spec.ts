@@ -7,7 +7,7 @@ import { MatChipHarness, MatChipListboxHarness, MatChipSetHarness } from '@angul
 import { MatSlideToggleHarness } from '@angular/material/slide-toggle/testing';
 import { disabled, form } from '@angular/forms/signals';
 
-import type { AlternateRecipeDto } from '../../../api/generated';
+import type { AlternateRecipeDto, RecipeRefDto } from '../../../api/generated';
 import { ALTERNATES } from '../../../testing/samples';
 import { AlternateRecipes } from './alternate-recipes';
 
@@ -20,7 +20,7 @@ import { AlternateRecipes } from './alternate-recipes';
       [alternates]="alternates()"
       [relevantItemIds]="relevantItemIds()"
       [serverError]="serverError()"
-      [grantedIds]="grantedIds()"
+      [granted]="granted()"
     />
   `,
 })
@@ -32,7 +32,7 @@ class Host {
   readonly alternates = signal<AlternateRecipeDto[]>(ALTERNATES);
   readonly relevantItemIds = signal(new Set<string>(['Desc_Computer_C']));
   readonly serverError = signal<string | undefined>(undefined);
-  readonly grantedIds = signal<ReadonlySet<string>>(new Set());
+  readonly granted = signal<RecipeRefDto[]>([]);
 }
 
 describe('AlternateRecipes', () => {
@@ -215,6 +215,8 @@ describe('AlternateRecipes', () => {
 
   describe('alternatives accordées par une recherche du MAM cochée (D-100)', () => {
     const ELECTRO = 'Recipe_Alternate_ElectroAluminumScrap_C';
+    const ELECTRO_REF: RecipeRefDto = { id: ELECTRO, name: 'Barre électromagnétique alternative', alternate: true };
+    const COMPUTER_REF: RecipeRefDto = { id: 'Recipe_Alternate_Computer_1_C', name: 'Ordinateur en caterium', alternate: true };
     const grantedChips = async () =>
       (await loader.getHarnessOrNull(MatChipSetHarness.with({ selector: '.granted-chips' })))?.getChips() ?? [];
 
@@ -223,7 +225,7 @@ describe('AlternateRecipes', () => {
     });
 
     it('montre une alternative accordée, même hors de l’objectif et du plan, surlignée et non cliquable', async () => {
-      host.grantedIds.set(new Set([ELECTRO]));
+      host.granted.set([ELECTRO_REF]);
       await fixture.whenStable();
 
       const [chip] = (await grantedChips()) as MatChipHarness[];
@@ -231,14 +233,17 @@ describe('AlternateRecipes', () => {
       // Une mat-chip d'un mat-chip-set n'a ni case ni action : surlignée, elle se lit comme acquise.
       expect(await (await chip.host()).hasClass('mat-mdc-chip-highlighted')).toBe(true);
       expect(element.querySelector('.granted-chips [role="option"], .granted-chips button')).toBeNull();
-      expect(element.querySelector('.granted-chips')?.getAttribute('aria-labelledby')).toBe('granted-title');
+      // Un mat-chip-set avec des chips a le rôle presentation : le groupe nommé est le conteneur.
+      const group = element.querySelector('.granted');
+      expect(group?.getAttribute('role')).toBe('group');
+      expect(group?.getAttribute('aria-labelledby')).toBe('granted-title');
       expect(element.querySelector('#granted-title')?.textContent?.trim()).toBe(
         'Acquises par une recherche du MAM cochée',
       );
     });
 
     it('la montre même quand le switch des alternatives est désactivé', async () => {
-      host.grantedIds.set(new Set([ELECTRO]));
+      host.granted.set([ELECTRO_REF]);
       await fixture.whenStable();
 
       expect(host.model().alternatesEnabled).toBe(false);
@@ -247,7 +252,7 @@ describe('AlternateRecipes', () => {
 
     it('la retire des chips à cocher et du champ d’ajout, sans la mettre dans la sélection', async () => {
       host.model.set({ alternatesEnabled: true, alternateIds: [] });
-      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C', ELECTRO]));
+      host.granted.set([COMPUTER_REF, ELECTRO_REF]);
       await fixture.whenStable();
 
       expect(await chipTexts()).toEqual([]);
@@ -262,7 +267,7 @@ describe('AlternateRecipes', () => {
 
     it('laisse cochée dans la liste une alternative que l’utilisateur avait cochée lui-même', async () => {
       host.model.set({ alternatesEnabled: true, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
-      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C']));
+      host.granted.set([COMPUTER_REF]);
       await fixture.whenStable();
 
       const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
@@ -274,15 +279,39 @@ describe('AlternateRecipes', () => {
 
     it('la rend à son état d’avant quand la recherche est décochée', async () => {
       host.model.set({ alternatesEnabled: true, alternateIds: [] });
-      host.grantedIds.set(new Set(['Recipe_Alternate_Computer_1_C']));
+      host.granted.set([COMPUTER_REF]);
       await fixture.whenStable();
 
-      host.grantedIds.set(new Set());
+      host.granted.set([]);
       await fixture.whenStable();
 
       const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
       expect(await chip.getText()).toBe('Ordinateur en caterium');
       expect(await chip.isSelected()).toBe(false);
+      expect(await grantedChips()).toEqual([]);
+    });
+
+    it('la montre avec le nom donné par la recherche, même sans la liste des alternatives', async () => {
+      host.alternates.set([]);
+      host.granted.set([ELECTRO_REF]);
+      await fixture.whenStable();
+
+      const [chip] = (await grantedChips()) as MatChipHarness[];
+      expect(await chip.getText()).toBe('Barre électromagnétique alternative');
+    });
+
+    it('garde sous le pointeur une alternative accordée qu’on décoche à la main, jusqu’au prochain repli', async () => {
+      host.model.set({ alternatesEnabled: true, alternateIds: ['Recipe_Alternate_Computer_1_C'] });
+      host.granted.set([COMPUTER_REF]);
+      await fixture.whenStable();
+
+      const [chip] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
+      await chip.deselect();
+
+      expect(host.model().alternateIds).toEqual([]);
+      const [still] = await (await loader.getHarness(MatChipListboxHarness)).getChips();
+      expect(await still.getText()).toBe('Ordinateur en caterium');
+      expect(await still.isSelected()).toBe(false);
       expect(await grantedChips()).toEqual([]);
     });
   });

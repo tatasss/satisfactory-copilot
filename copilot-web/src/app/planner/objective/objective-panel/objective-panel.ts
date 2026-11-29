@@ -8,7 +8,7 @@ import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/f
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 
-import type { PlanRequestDto, ResourceDto } from '../../../api/generated';
+import type { PlanRequestDto, RecipeRefDto, ResourceDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber, rateUnit } from '../../../shared/format/format';
 import { CatalogState } from '../../../shared/catalog/catalog-state';
@@ -100,16 +100,21 @@ export class ObjectivePanel {
     this.catalog.mamResearch.hasValue() ? this.catalog.mamResearch.value() : [],
   );
 
-  /** Alternatives qu'une recherche du MAM cochée accorde : le plan les utilise sans qu'elles soient cochées (D-100). */
-  protected readonly grantedAlternateIds = computed(() => {
+  /**
+   * Alternatives qu'une recherche du MAM cochée accorde, une fois chacune, dans l'ordre de la liste des recherches : le
+   * plan les utilise sans qu'elles soient cochées (D-100).
+   */
+  protected readonly grantedAlternates = computed(() => {
     const checked = new Set(this.model().mamResearchIds);
-    return new Set(
-      this.mamTrees().flatMap(tree =>
-        tree.researches
-          .filter(research => checked.has(research.id))
-          .flatMap(research => research.recipes.filter(recipe => recipe.alternate).map(recipe => recipe.id)),
-      ),
-    );
+    const granted = new Map<string, RecipeRefDto>();
+    for (const tree of this.mamTrees()) {
+      for (const research of tree.researches) {
+        if (checked.has(research.id)) {
+          research.recipes.filter(recipe => recipe.alternate).forEach(recipe => granted.set(recipe.id, recipe));
+        }
+      }
+    }
+    return [...granted.values()];
   });
 
   /** Section « Recherches du MAM » dépliée ; repliée au départ et à la réinitialisation. */

@@ -69,5 +69,5 @@ Dans le panneau Objectif, le joueur coche les recherches du MAM qu'il a faites. 
 
 ## Points à confirmer
 
-1. Les textes : la consigne de la section, « N cochée(s) » dans l'en-tête, et « Acquise par une recherche du MAM cochée ».
+1. Les textes : la consigne de la section, « N cochée(s) » dans l'en-tête, et « Acquises par une recherche du MAM cochée » (au pluriel, comme la légende d'un groupe).
 2. La place de la section, sous « Mes ressources » et au-dessus des alternatives.

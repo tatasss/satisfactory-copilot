@@ -8,7 +8,7 @@ import { MatInput } from '@angular/material/input';
 import { MatOption } from '@angular/material/core';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 
-import type { AlternateRecipeDto } from '../../../api/generated';
+import type { AlternateRecipeDto, RecipeRefDto } from '../../../api/generated';
 import { filterByName } from '../../../shared/format/search';
 
 /** Nombre de chips montrées quand la liste est repliée (D-69). */
@@ -63,16 +63,22 @@ export class AlternateRecipes {
   /** Objectif et items du dernier plan : leurs alternatives sont proposées en chips. */
   readonly relevantItemIds = input.required<ReadonlySet<string>>();
   readonly serverError = input<string | undefined>(undefined);
-  /** Alternatives qu'une recherche du MAM cochée accorde (D-100). */
-  readonly grantedIds = input<ReadonlySet<string>>(new Set());
+  /**
+   * Alternatives qu'une recherche du MAM cochée accorde (D-100), avec le nom que donne `GET /api/mam-research` : le
+   * groupe s'affiche même si la liste des alternatives manque.
+   */
+  readonly granted = input<readonly RecipeRefDto[]>([]);
+
+  private readonly grantedIds = computed(() => new Set(this.granted().map(recipe => recipe.id)));
 
   /**
-   * Les alternatives accordées et pas cochées à la main, dans l'ordre reçu. Une alternative cochée reste dans la liste :
-   * hors de la liste, la chip-listbox la retirerait de la sélection au prochain clic.
+   * Le groupe « Acquises » : les alternatives accordées qui ne sont pas dans la liste. Une alternative cochée à la main
+   * y reste (hors de la liste, la chip-listbox la retirerait de la sélection au prochain clic), et une décochée y reste
+   * jusqu'au prochain repli, sous le pointeur et avec le focus, comme toute chip décochée (D-69).
    */
-  protected readonly granted = computed(() => {
-    const selected = new Set(this.selected()().value());
-    return this.alternates().filter(recipe => this.grantedIds().has(recipe.id) && !selected.has(recipe.id));
+  protected readonly grantedShown = computed(() => {
+    const inList = new Set(this.proposed().map(recipe => recipe.id));
+    return this.granted().filter(recipe => !inList.has(recipe.id));
   });
 
   protected readonly query = signal('');
@@ -81,8 +87,9 @@ export class AlternateRecipes {
     const relevant = this.relevantItemIds();
     const selected = new Set(this.selected()().value());
     const granted = this.grantedIds();
+    const kept = this.kept();
     return this.alternates().filter(recipe => {
-      if (granted.has(recipe.id) && !selected.has(recipe.id)) {
+      if (granted.has(recipe.id) && !selected.has(recipe.id) && !kept.has(recipe.id)) {
         return false;
       }
       const mainProduct = recipe.outputs[0]?.item.id;
