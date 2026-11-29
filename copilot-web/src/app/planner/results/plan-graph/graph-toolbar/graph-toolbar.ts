@@ -26,7 +26,7 @@ export class GraphToolbar {
   readonly fit = output();
 
   protected readonly minimapTooltip = computed(() =>
-    this.minimapOffered() ? 'Mini-carte (m)' : 'Plan entier visible, mini-carte inutile',
+    this.minimapOffered() ? 'Mini-carte (m)' : "Mini-carte proposée quand le plan ne tient pas à l'écran",
   );
 
   /** Un bouton `disabledInteractive` reçoit encore les clics : rien à faire tant que la mini-carte n'est pas proposée. */

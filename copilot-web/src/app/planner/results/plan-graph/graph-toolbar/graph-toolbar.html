@@ -23,16 +23,15 @@
 </mat-button-toggle-group>
 <span class="separator" aria-hidden="true"></span>
 <!--
-  Bouton bascule : libellé et icône fixes, l'état est dans aria-pressed (affichée) et le fond (D-91). Toujours présent :
-  inactif mais focalisable (aria-disabled) quand la mini-carte n'est pas proposée, le choix de l'utilisateur restant
-  annoncé (D-93).
+  Bouton bascule : libellé et icône fixes ; aria-pressed et le fond portent le choix de l'utilisateur, « affichée »
+  (D-91). Toujours présent : inactif mais focalisable (aria-disabled) quand la mini-carte n'est pas proposée, le choix
+  restant annoncé (D-93). Pas d'aria-keyshortcuts : la touche m agit sur la zone, pas sur le bouton (revue de D-93).
 -->
 <button
   mat-icon-button
   type="button"
   class="minimap-toggle"
   aria-label="Mini-carte"
-  aria-keyshortcuts="m"
   disabledInteractive
   [disabled]="!minimapOffered()"
   [matTooltip]="minimapTooltip()"

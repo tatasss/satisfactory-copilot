@@ -253,7 +253,7 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
     expect(toggle()).not.toBeNull();
     expect(toggle()!.disabled).toBe(false);
     expect(toggle()!.getAttribute('aria-disabled')).toBe('true');
-    expect(tooltip()).toBe('Plan entier visible, mini-carte inutile');
+    expect(tooltip()).toBe("Mini-carte proposée quand le plan ne tient pas à l'écran");
   });
 
   it('ignore un clic sur le bouton de la mini-carte quand elle n’est pas proposée (D-93)', () => {
@@ -268,7 +268,7 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
   it('rend le bouton actif, avec son infobulle habituelle, quand la mini-carte est proposée', () => {
     fitTo(200);
 
-    expect(toggle()!.getAttribute('aria-disabled')).not.toBe('true');
+    expect(toggle()!.getAttribute('aria-disabled')).toBeNull();
     expect(tooltip()).toBe('Mini-carte (m)');
   });
 
@@ -280,6 +280,19 @@ describe('PlanGraph et la mini-carte masquable (D-91)', () => {
     fitTo(4000);
 
     expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('annonce le choix « affichée » sur le bouton inactif : aria-pressed est le choix de l’utilisateur (D-93)', () => {
+    fitTo(4000);
+
+    expect(minimap()).toBeNull();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('n’annonce pas de raccourci sur le bouton, où la touche m n’agit pas (revue Dylan Dog de D-93)', () => {
+    fitTo(200);
+
+    expect(toggle()!.hasAttribute('aria-keyshortcuts')).toBe(false);
   });
 
   it('garde le focus sur le bouton quand un réajustement retire la mini-carte (D-93)', () => {
