@@ -51,4 +51,4 @@ Redimensionnement de 1600 à 560 px de large, après un zoom manuel à 0,81 : le
 
 - La largeur réservée à un libellé est estimée (7 px par caractère, Roboto Mono) : une police plus large déborderait de sa place. Aucun texte tronqué mesuré sur les deux plans.
 - Deux liens peuvent partager un segment de trait dans l'espace entre deux rangs (embranchement), sans que leurs libellés se touchent.
-- Une barre de défilement de la page qui apparaît ou disparaît change la largeur de la zone et réajuste le graphe, ce qui efface un zoom de l'utilisateur (second avis Opus, laissé en point ouvert).
+- Une barre de défilement de la page qui apparaît ou disparaît change la largeur de la zone et réajuste le graphe, ce qui efface un zoom de l'utilisateur (second avis Opus) : corrigé par D-89, `scrollbar-gutter: stable`.
