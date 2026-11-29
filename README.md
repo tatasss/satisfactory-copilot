@@ -147,7 +147,7 @@ flowchart LR
 ```
 
 1. **Roundtable** : avant de coder, le plan est soumis à une série de questions jusqu'à une compréhension partagée. Claude s'arrête ensuite et attend le feu vert.
-2. **Décisions** : chaque arbitrage reçoit un identifiant `D-xx`, résumé dans [CONTEXT.md](CONTEXT.md) et détaillé dans [docs/decisions.md](docs/decisions.md). On retrouve ces identifiants dans le code, les tests et les commits.
+2. **Décisions** : chaque arbitrage reçoit un identifiant `D-xx`, résumé dans [CONTEXT.md](CONTEXT.md) et détaillé dans [docs/decisions/](docs/decisions/README.md), un fichier par décision. On retrouve ces identifiants dans le code, les tests et les commits.
 3. **Spec** : une spec par étape (`.sixth-sense/specs/`), découpée en tranches livrables, avec le hors-périmètre explicite. **Aucune implémentation ne commence sans spec validée.**
 4. **TDD** : chaque tranche suit le cycle rouge → vert → refactor. Le test décrit un comportement (`snake_case`, par exemple `computes_ingredient_rates_at_full_clock`) et il doit échouer pour la bonne raison avant qu'on écrive le code.
 5. **Revue**, une seule fois à la fin de la fonctionnalité (voir les agents ci-dessous), puis correction des points retenus.
@@ -192,9 +192,9 @@ Les leçons générales tirées des revues sont gardées dans `.sixth-sense/lear
 
 | Fichier | Contenu |
 |---------|---------|
-| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-93 |
+| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-107 |
 | [docs/points-ouverts.md](docs/points-ouverts.md) | questions de conception à trancher et limites connues |
-| [docs/decisions.md](docs/decisions.md) | texte complet des décisions |
+| [docs/decisions/](docs/decisions/README.md) | texte complet des décisions, un fichier par décision |
 | [docs/adr/](docs/adr/) | ADR |
 | [docs/premortem-solveur.md](docs/premortem-solveur.md) | risques du solveur et mitigations |
 | [CLAUDE.md](CLAUDE.md) et `*/CLAUDE.md` | règles générales, puis règles de chaque module |

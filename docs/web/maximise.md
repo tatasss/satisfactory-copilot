@@ -1,0 +1,10 @@
+# copilot-web — MAXIMISE et plafonds (D-76 à D-84)
+
+Règles de `copilot-web` propres à cette fonctionnalité, à lire avant d'y toucher. Les règles du module sont dans [copilot-web/CLAUDE.md](../../copilot-web/CLAUDE.md).
+
+- Le mode (`FIXED` / `MAXIMISE`) vit dans `PlannerState.mode` et part dans chaque requête. `ObjectivePanel.changeMode()` le change et, si un plan a déjà été demandé, soumet le **formulaire actuel** (D-81) : invalide, il montre ses erreurs sans calculer. « Passer en débit fixe » passe par la même méthode (`viewChild` de la page). « Réinitialiser » remet `FIXED`.
+- En Maximiser, le champ de l'objectif est masqué, sa validation est coupée, et la proportion envoyée vaut 1 (D-80). Le débit saisi est gardé pour le retour en Débit fixe.
+- `PlannerState.calculate()` ne garde que les plafonds remplis (débit fini) et omet `resourceLimits` quand il n'en reste aucun. Les lignes de « Mes ressources » (`GET /api/resources`, lu par `CatalogState`) sont dans le modèle du formulaire, un champ vide valant NaN. Elles s'affichent dans le composant `resource-limits` (D-84), mais leurs validations restent dans le formulaire du panneau.
+- L'erreur serveur `resourceLimits[i].ratePerMinute` suit la position dans la requête **envoyée** (seuls les plafonds remplis), pas la ligne affichée : `limitServerError` retrouve la ligne par `itemId`. La section se déplie d'office à chaque réponse qui refuse un plafond (la source du `linkedSignal` est l'objet `fieldErrors`, nouveau à chaque réponse). `fieldErrors` est vide pendant un calcul : ses indices suivent la requête précédente.
+- `summary-cards` montre la carte « Débit maximal » (débit obtenu et goulots) quand `plan.mode === 'MAXIMISE'` (D-80). Le titre d'un plan maximisé prend le débit obtenu (`targets` du plan). Les deux utilisent `formatQuantity`, qui n'affiche pas 0 pour un très petit débit (D-82).
+- Le 422 `unbounded-plan` est la variante `unbounded` de `Problem` ; `plan-problem` émet `switchToFixed` ; la page appelle `changeMode('FIXED')` et donne le focus au bouton « Débit fixe », le bandeau disparaissant avec la réponse.
