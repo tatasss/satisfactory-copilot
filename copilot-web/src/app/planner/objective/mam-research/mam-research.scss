@@ -13,13 +13,39 @@
 }
 
 .mam-tree + .mam-tree {
-  margin-top: 12px;
+  margin-top: 4px;
 }
 
-.mam-tree-name {
-  margin: 0 0 4px;
+.mam-tree-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  border-radius: var(--mat-sys-corner-small);
+  background: none;
   font: var(--mat-sys-title-small);
   color: var(--mat-sys-on-surface);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-highest);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  mat-icon {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.mam-tree-list {
+  margin-bottom: 8px;
 }
 
 .mam-recipes {

@@ -394,6 +394,14 @@ describe('ObjectivePanel', () => {
   describe('recherches du MAM (D-99, D-100)', () => {
     const research = () => loader.getHarness(MatExpansionPanelHarness.with({ selector: '.mam-research' }));
     const box = (label: string) => loader.getHarness(MatCheckboxHarness.with({ label }));
+    /** Déplie la section, puis l'arbre qui porte ce nom (D-102). */
+    const openTree = async (name: string) => {
+      await (await research()).expand();
+      [...element.querySelectorAll<HTMLButtonElement>('.mam-tree-toggle')]
+        .find(button => button.textContent?.includes(name))
+        ?.click();
+      await stable();
+    };
 
     it('envoie les recherches cochées, et rien quand aucune ne l’est', async () => {
       await fill('ordi', 'Ordinateur', '5');
@@ -403,7 +411,7 @@ describe('ObjectivePanel', () => {
       first.flush(COMPUTER_PLAN);
       await stable();
 
-      await (await research()).expand();
+      await openTree('Soufre');
       await (await box('Poudre noire')).check();
       await clickCalculate();
 
@@ -414,7 +422,7 @@ describe('ObjectivePanel', () => {
 
     it('garde les recherches cochées quand le mode change', async () => {
       await fill('ordi', 'Ordinateur', '5');
-      await (await research()).expand();
+      await openTree('Mycélium');
       await (await box('Tissu')).check();
       await clickCalculate();
       plans()[0].flush(COMPUTER_PLAN);
@@ -430,7 +438,7 @@ describe('ObjectivePanel', () => {
     });
 
     it('vide et replie la section à la réinitialisation', async () => {
-      await (await research()).expand();
+      await openTree('Mycélium');
       await (await box('Tissu')).check();
 
       await (await loader.getHarness(MatButtonHarness.with({ text: 'Réinitialiser' }))).click();
@@ -442,7 +450,7 @@ describe('ObjectivePanel', () => {
     it('montre à part l’alternative qu’une recherche cochée accorde, sans l’envoyer parmi les alternatives', async () => {
       await fill('plast', 'Plastique', '10');
       await (await loader.getHarness(MatSlideToggleHarness)).toggle();
-      await (await research()).expand();
+      await openTree('Soufre');
       await (await box('Turbocarburant')).check();
 
       const granted = await loader.getHarness(MatChipSetHarness.with({ selector: '.granted-chips' }));
