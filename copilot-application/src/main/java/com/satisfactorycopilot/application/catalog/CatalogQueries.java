@@ -205,11 +205,11 @@ public final class CatalogQueries {
     }
 
     /**
-     * Sans accents (NFD puis marques retirées), en minuscules, lettres sans décomposition repliées (« ß » en « ss »,
+     * Sans accents (NFKD puis marques retirées : pleine chasse, ligatures et exposants aussi), en minuscules, lettres sans décomposition repliées (« ß » en « ss »,
      * « œ » en « oe », D-111), espaces de bord retirés.
      */
     static String normalize(String text) {
-        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFKD);
         String lower = DIACRITICS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
         StringBuilder folded = new StringBuilder(lower.length());
         lower.codePoints().forEach(codePoint -> {
