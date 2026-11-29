@@ -160,7 +160,7 @@ Une décision se prend avec ses alternatives écartées, et elle peut être rév
 - **LP plutôt qu'arbre** (D-01) : une expansion récursive ne sait ni réutiliser un sous-produit d'une autre branche, ni traiter les boucles, ni basculer vers une alternative quand une ressource est plafonnée.
 - **Un spike avant de s'engager** (D-38) : Foblex Flow a été testé sur sept points dans le navigateur avant d'être adopté pour la vue Graphe, avec ngx-vflow en repli si un point bloquant échouait.
 - **Révision explicite** : D-57 (deux conteneurs) révise D-52 (front servi par Spring), et D-52 le signale dans l'index.
-- **MVP assumé** : la v1 est un MVP. Les questions de conception ouvertes et les limites connues du solveur sont reportées en v2, mais **écrites** dans les « Points ouverts » de CONTEXT.md, pas oubliées dans une PR.
+- **MVP assumé** : la v1 est un MVP. Les questions de conception ouvertes et les limites connues du solveur sont reportées en v2, mais **écrites** dans [docs/points-ouverts.md](docs/points-ouverts.md), pas oubliées dans une PR.
 
 Le solveur a en plus eu son **premortem** ([docs/premortem-solveur.md](docs/premortem-solveur.md)) : onze manières dont il pourrait échouer (R-01 à R-11), chacune avec sa mitigation. Le vérificateur indépendant en est issu.
 
@@ -192,7 +192,8 @@ Les leçons générales tirées des revues sont gardées dans `.sixth-sense/lear
 
 | Fichier | Contenu |
 |---------|---------|
-| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-57, points ouverts |
+| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-93 |
+| [docs/points-ouverts.md](docs/points-ouverts.md) | questions de conception à trancher et limites connues |
 | [docs/decisions.md](docs/decisions.md) | texte complet des décisions |
 | [docs/adr/](docs/adr/) | ADR |
 | [docs/premortem-solveur.md](docs/premortem-solveur.md) | risques du solveur et mitigations |
