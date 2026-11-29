@@ -2,6 +2,9 @@
 
 Points ouverts de [`CONTEXT.md`](../CONTEXT.md) une fois tranchés ou corrigés, du plus récent au plus ancien.
 
+Point clos par `fix/graph-scrollbar-refit` (D-89, 2026-11-29) :
+- Réajustement sur une barre de défilement : `scrollbar-gutter: stable` réserve sa place. Mesuré avec des barres classiques de 17 px : la zone garde sa largeur et le zoom de l'utilisateur reste ; sans la règle, la zone perd 17 px et l'échelle retombe de 0,80 à 0,49.
+
 Points clos par `feat/graph-links-resize` (D-87, D-88, 2026-11-29) :
 - Libellés de liens qui se chevauchent sur les plans denses et les boucles : les liens suivent le tracé de dagre et les libellés sont des nœuds posés à la place que dagre leur réserve. 0 chevauchement mesuré sur les lingots d'aluminium et sur le Superordinateur avec toutes les alternatives.
 - Pas de réajustement au redimensionnement de la fenêtre : un `ResizeObserver` sur la zone réajuste le plan.

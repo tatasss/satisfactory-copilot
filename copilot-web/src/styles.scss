@@ -10,6 +10,9 @@
 html {
   height: 100%;
   color-scheme: dark;
+  // Place de la barre de défilement toujours réservée (D-89) : quand elle apparaît, la largeur de la page ne change
+  // pas, et le graphe n'est pas réajusté (D-88), ce qui effacerait le zoom de l'utilisateur.
+  scrollbar-gutter: stable;
   // Police des nombres (débits, MW), réutilisée par les composants.
   --app-font-mono: 'Roboto Mono', monospace;
 }

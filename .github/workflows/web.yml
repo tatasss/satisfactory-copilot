@@ -45,3 +45,12 @@ jobs:
           echo "::error::Le build cite Google Fonts (D-66)."
           exit 1
         fi
+    # Place de la barre de défilement toujours réservée (D-89) : son apparition ne doit pas réajuster le graphe. Les
+    # tests Vitest ne chargent pas les styles globaux, d'où cette vérification sur le CSS du build.
+    - name: Scrollbar gutter
+      run: |
+        test -d dist/copilot-web/browser
+        if ! grep -qE 'scrollbar-gutter: *stable' dist/copilot-web/browser/styles-*.css; then
+          echo "::error::Le CSS global ne réserve plus la place de la barre de défilement (D-89)."
+          exit 1
+        fi
