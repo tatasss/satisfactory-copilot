@@ -15,3 +15,10 @@ class InertResizeObserver implements ResizeObserver {
 }
 
 globalThis.ResizeObserver ??= InertResizeObserver;
+
+// jsdom n'a pas de canvas : son `getContext` signale « Not implemented » à chaque appel. La mesure des libellés
+// (D-90) revient alors à l'estimation, ce qu'une doublure qui ne renvoie aucun contexte donne en silence. Les tests de
+// la mesure la remplacent par `vi.spyOn`.
+HTMLCanvasElement.prototype.getContext = function getContext() {
+  return null;
+} as HTMLCanvasElement['getContext'];

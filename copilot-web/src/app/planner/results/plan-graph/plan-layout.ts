@@ -49,6 +49,12 @@ export interface ByProductNode extends Box {
 
 export type GraphNode = StepNode | RawNode | ByProductNode;
 
+/** Largeur en pixels du texte d'un libellé de lien, sans la marge (D-90). */
+export type LabelMeasure = (label: string) => number;
+
+/** Estimation de repli : `LABEL_CHAR_WIDTH` par caractère (D-90). */
+export const estimateLabelWidth: LabelMeasure = (label) => label.length * LABEL_CHAR_WIDTH;
+
 /** Point du graphe, en pixels du graphe. */
 export interface Point {
   readonly x: number;
@@ -91,8 +97,11 @@ export const NODE_HEIGHT = 72;
 /** Hauteur d'un nœud sous-produit (quatre lignes). */
 export const BY_PRODUCT_NODE_HEIGHT = 92;
 
-/** Largeur moyenne d'un caractère du libellé de lien (Roboto Mono, label-small) et hauteur du libellé. */
-const LABEL_CHAR_WIDTH = 7;
+/**
+ * Largeur moyenne d'un caractère du libellé de lien (Roboto Mono, label-small) : estimation de repli quand la mesure
+ * réelle est indisponible (D-90). Hauteur du libellé et marge ajoutée à la largeur du texte.
+ */
+export const LABEL_CHAR_WIDTH = 7;
 const LABEL_HEIGHT = 20;
 const LABEL_PADDING = 12;
 /** Sous cet écart (en pixels), deux points sont alignés : pas de coude entre eux. */
@@ -131,9 +140,15 @@ export function showMinimap(fitScale: number): boolean {
 
 /**
  * Place le plan en couches avec dagre (D-46) : un nœud par étape, ressource brute et sous-produit, aucun pour les
- * objectifs (D-39), un lien par arc du plan sauf ceux qui vont vers un objectif. Fonction pure, sans DOM.
+ * objectifs (D-39), un lien par arc du plan sauf ceux qui vont vers un objectif. Fonction pure, sans DOM : la largeur
+ * des libellés vient de `measure`, mesure réelle fournie par le composant ou estimation par défaut (D-90).
  */
-export function layoutPlan(plan: PlanResponse, orientation: Orientation): PlanGraph {
+export function layoutPlan(
+  plan: PlanResponse,
+  orientation: Orientation,
+  measure: LabelMeasure = estimateLabelWidth,
+): PlanGraph {
+  const labelWidth = (label: string) => Math.ceil(measure(label)) + LABEL_PADDING;
   const items = indexItems(plan);
   const nodes = buildNodes(plan);
   const mainItems = new Map<string, string>([
@@ -285,11 +300,6 @@ function withElbows(start: Point, waypoints: readonly Point[], end: Point, ranks
     }
   }
   return route;
-}
-
-/** Place que dagre réserve au libellé d'un lien (D-41). */
-function labelWidth(label: string): number {
-  return label.length * LABEL_CHAR_WIDTH + LABEL_PADDING;
 }
 
 /** Index des items dénormalisés de la réponse : les arcs ne portent que l'identifiant de leur item. */

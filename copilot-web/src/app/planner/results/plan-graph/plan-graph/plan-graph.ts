@@ -6,6 +6,7 @@ import {
   ViewEncapsulation,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   model,
@@ -30,7 +31,8 @@ import type { PlanResponse } from '../../../../api/generated';
 import { GraphLegend } from '../graph-legend/graph-legend';
 import { GraphNode } from '../graph-node/graph-node';
 import { GraphToolbar } from '../graph-toolbar/graph-toolbar';
-import { type Orientation, fitScale, layoutPlan, showMinimap } from '../plan-layout';
+import { type Orientation, type PlanGraph as LaidOutGraph, fitScale, layoutPlan, showMinimap } from '../plan-layout';
+import { type LabelMeasurer, createLabelMeasure } from './label-measure';
 
 /** Marge autour du plan lors d'un ajustement, en pixels de l'écran. */
 const FIT_PADDING = 40;
@@ -87,8 +89,20 @@ export class PlanGraph {
   readonly plan = input.required<PlanResponse>();
   readonly orientation = model<Orientation>('horizontal');
 
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  /** Compte les chargements de la police des libellés : chacun recrée la mesure, donc son cache (D-90). */
+  private readonly fontLoads = signal(0);
+  private readonly measurer = computed(() => {
+    this.fontLoads();
+    return this.measureLabels();
+  });
+  /** Chargement de la police des libellés en cours : il n'est demandé qu'une fois à la fois. */
+  private fontLoading = false;
+
   /** Un tableau neuf à chaque changement : le `@for` recrée le graphe, qui se réajuste une fois rendu (D-47). */
-  protected readonly graphs = computed(() => [layoutPlan(this.plan(), this.orientation())]);
+  protected readonly graphs = computed(() => [
+    layoutPlan(this.plan(), this.orientation(), this.measurer().measure),
+  ]);
   protected readonly label = computed(() => {
     const count = this.plan().steps.length;
     return `Graphe du plan, ${count} étape${count > 1 ? 's' : ''}. Le détail est dans la vue Tableau.`;
@@ -104,6 +118,7 @@ export class PlanGraph {
   private readonly flowInjector = viewChild(FFlowComponent, { read: Injector });
 
   constructor() {
+    effect(() => this.awaitLabelFont(this.graphs()[0], this.measurer()));
     // Réajustement quand la zone change de taille (D-88) : fenêtre redimensionnée, passage en écran étroit, rotation.
     // Le premier signal donne la taille initiale, déjà couverte par l'ajustement au rendu (D-47).
     let last: { width: number; height: number } | undefined;
@@ -130,6 +145,48 @@ export class PlanGraph {
       observer?.disconnect();
       clearTimeout(pending);
     });
+  }
+
+  /**
+   * Mesure des libellés (D-90) : une sonde `.edge-label`, posée le temps de lire son style calculé dans l'hôte, où
+   * s'appliquent les styles du composant.
+   */
+  private measureLabels(): LabelMeasurer {
+    const probe = document.createElement('span');
+    probe.className = 'edge-label';
+    this.host.append(probe);
+    try {
+      return createLabelMeasure(probe);
+    } finally {
+      probe.remove();
+    }
+  }
+
+  /**
+   * Si la police des libellés n'est pas encore chargée, ils ont été mesurés avec une police de secours : on la charge,
+   * puis la mesure est refaite et le graphe recréé, donc réajusté (D-90). Sans `document.fonts` (jsdom), rien à faire.
+   */
+  private awaitLabelFont(graph: LaidOutGraph, { font }: LabelMeasurer): void {
+    const text = graph.edges.map((edge) => edge.label).join(' ');
+    if (this.fontLoading || !font || !text || !('fonts' in document)) {
+      return;
+    }
+    try {
+      if (document.fonts.check(font, text)) {
+        return;
+      }
+    } catch {
+      // Police que le navigateur ne sait pas lire : l'estimation reste.
+      return;
+    }
+    this.fontLoading = true;
+    document.fonts
+      .load(font, text)
+      .then(
+        (faces) => faces.length > 0 && this.fontLoads.update((count) => count + 1),
+        () => undefined,
+      )
+      .finally(() => (this.fontLoading = false));
   }
 
   /** Ajuste le plan à la zone et décide de la mini-carte d'après l'échelle obtenue (D-43). */
