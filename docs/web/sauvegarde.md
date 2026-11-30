@@ -28,3 +28,14 @@ Spike du 2026-11-30 (D-121, étape 0) sur une vraie partie (version de sauvegard
 ## Puissance
 
 Le composant `mPowerInfo` porte `mTargetConsumption`, la consommation **à l'instant** de la sauvegarde (0,1 MW pour une machine à l'arrêt, 4 MW pour un constructeur qui tourne) : elle ne remplace pas la règle de D-116 (puissance à l'horloge × productivité). Les générateurs portent `mDynamicProductionCapacity` (150 MW pour un générateur à charbon à 200 %, 20 et 30 MW pour la biomasse). Les pompes de pipeline consomment (4 MW) sans être des machines à recette.
+
+## Extracteur (`shared/savegame/`)
+
+`extract-snapshot.ts` : fonction pure des objets lus (`RawObject`, forme minimale écrite à la main) vers le `FactorySnapshotDto`. Le worker (`save-reader.worker.ts`, via `read-save.ts`) appelle `Parser.ParseSave`, puis l'extracteur, et ne renvoie que le relevé ; la bibliothèque reste dans le chunk du worker (`web.yml` le vérifie).
+
+- **Schematics** : dernier segment des chemins de `mPurchasedSchematics` du `BP_SchematicManager_C`. Sans ce gestionnaire, la sauvegarde n'a pas de progression (raison `no-progression`).
+- **Machine** : un objet qui a une position (`transform.translation`, donc une entité, pas un composant) et une famille ; sinon ce n'est pas une machine. Première règle qui s'applique : `PRODUCTION` (`mCurrentRecipe` ou `mInputInventory`, une machine sans recette garde ses inventaires), `EXTRACTION` (`mExtractableResource`), `GENERATION` (`mFuelInventory`, ou `mDynamicProductionCapacity` dans son `mPowerInfo`), `CONSUMER` (`mTargetConsumption` dans son `mPowerInfo`).
+- **Champs** : `machineId` et `recipeId` sont les derniers segments de `typePath` et de `mCurrentRecipe` ; `resourceItemId` est le premier `mAllowedItemDescriptors` du composant `<instance>.OutputInventory` ; `clock` vaut `mCurrentPotential`, 1 s'il est absent ; `productivity` vaut `ProduceDuration / Duration` (numérateur absent = 0), absente si la durée est absente ou nulle ; `inputs` et `outputs` sont les piles non vides (item au dernier segment, `NumItems` > 0) ; `capacityMW` vient de `mDynamicProductionCapacity`, `instantMW` de `mTargetConsumption`.
+- **Tolérance** : une propriété à la forme inattendue est comme absente, jamais une exception. Le back ignore et compte les classes qu'il ne connaît pas (`Build_SpaceElevator_C`, `Build_TruckStation_C`, `Build_ResourceSink_C` sont lus comme machines).
+- **Échecs** (`SaveReadFailure`) : la bibliothèque lève → `not-a-save` ; pas de gestionnaire de schematics → `no-progression` ; l'extraction lève → `failed`. Le worker qui plante ou un fichier illisible sont aussi `failed`.
+- **Partie d'essai** (version 60) : 165 machines (109 `PRODUCTION`, 28 `EXTRACTION`, 13 `GENERATION`, 15 `CONSUMER`), 95 schematics, 46 Ko de JSON, 0,25 s sous Node.

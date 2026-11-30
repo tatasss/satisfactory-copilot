@@ -1,12 +1,16 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { CatalogState } from '../../shared/catalog/catalog-state';
 
-/** Barre du haut : nom de l'application et état des données du jeu (D-35). */
+/**
+ * Barre du haut : nom de l'application, navigation entre les deux écrans (D-120) et état des données du jeu (D-35).
+ * Elle ne fait que des liens : `shell/` n'importe jamais `planner/` ni `factory/`, chargés en lazy (D-31).
+ */
 @Component({
   selector: 'app-top-bar',
-  imports: [MatIcon],
+  imports: [MatIcon, RouterLink, RouterLinkActive],
   templateUrl: './top-bar.html',
   styleUrl: './top-bar.scss',
 })

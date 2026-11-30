@@ -1,0 +1,55 @@
+@if (extractorLines().length > 0) {
+  <h3 class="subtitle">Extracteurs</h3>
+  <ul class="extractors">
+    @for (line of extractorLines(); track line.key) {
+      <li>{{ line.text }}</li>
+    }
+  </ul>
+}
+
+@if (groupViews().length === 0) {
+  <p class="empty">Aucune machine arrêtée ou sous-utilisée.</p>
+} @else {
+  <h3 class="subtitle">Machines sous le seuil (productivité sous 95 %)</h3>
+  <mat-accordion multi>
+    @for (group of groupViews(); track group.key) {
+      <mat-expansion-panel>
+        <mat-expansion-panel-header>
+          <mat-panel-title><span class="count">{{ group.count }}</span> {{ group.title }}</mat-panel-title>
+          <mat-panel-description class="loss">{{ group.loss }}</mat-panel-description>
+        </mat-expansion-panel-header>
+        <ng-template matExpansionPanelContent>
+          <div class="scroller" tabindex="0" role="region" [attr.aria-label]="'Machines : ' + group.count + ' ' + group.title">
+            <table class="machines">
+              <thead>
+                <tr>
+                  <th scope="col">Productivité</th>
+                  <th scope="col">Horloge</th>
+                  <th scope="col">Cause</th>
+                  <th scope="col">Position</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (machine of group.machines; track $index) {
+                  <tr>
+                    <td class="number">{{ machine.productivity }}</td>
+                    <td class="number">{{ machine.clock }}</td>
+                    <td>{{ machine.cause }}</td>
+                    <td class="number">{{ machine.position }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </ng-template>
+      </mat-expansion-panel>
+    }
+  </mat-accordion>
+}
+
+@if (unmeasuredLine()) {
+  <p class="aside unmeasured">Non mesurées, hors bilan : {{ unmeasuredLine() }}.</p>
+}
+@if (noRecipeLine()) {
+  <p class="aside no-recipe">Sans recette : {{ noRecipeLine() }}.</p>
+}

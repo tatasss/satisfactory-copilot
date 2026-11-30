@@ -1,0 +1,68 @@
+:host {
+  display: block;
+}
+
+.subtitle {
+  margin: 16px 0 8px;
+  font: var(--mat-sys-title-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.extractors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.7;
+}
+
+.count,
+.loss {
+  font-family: var(--app-font-mono);
+}
+
+// Les machines d'un groupe défilent dans leur conteneur, jamais la page ; focalisable au clavier (WCAG 2.1.1).
+.scroller {
+  overflow-x: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.machines {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 6px 12px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th {
+    font: var(--mat-sys-label-large);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  td {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+.number {
+  font-family: var(--app-font-mono);
+}
+
+.empty,
+.aside {
+  margin: 8px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

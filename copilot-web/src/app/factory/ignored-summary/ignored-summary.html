@@ -1,0 +1,10 @@
+@if (summary()) {
+  <details>
+    <summary>{{ summary() }}</summary>
+    <ul>
+      @for (line of details(); track line) {
+        <li>{{ line }}</li>
+      }
+    </ul>
+  </details>
+}

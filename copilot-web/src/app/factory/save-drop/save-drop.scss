@@ -1,0 +1,69 @@
+:host {
+  display: block;
+}
+
+.zone {
+  display: flex;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 2px dashed var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container-low);
+
+  // Un fichier survole la zone : le trait et le fond changent, le texte « glisser-déposer » reste la consigne.
+  &.dragging {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+
+    .or,
+    .privacy {
+      color: inherit;
+    }
+  }
+}
+
+.icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  font-size: 40px;
+  color: var(--mat-sys-primary);
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.or {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.status {
+  margin: 0;
+  font: var(--mat-sys-body-large);
+  overflow-wrap: anywhere;
+}
+
+.privacy {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  code {
+    font-family: var(--app-font-mono);
+    overflow-wrap: anywhere;
+  }
+}

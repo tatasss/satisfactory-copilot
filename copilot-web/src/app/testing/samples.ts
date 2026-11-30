@@ -1,5 +1,6 @@
 import type {
   AlternateRecipeDto,
+  FactoryReportDto,
   InfeasibleProblem,
   ItemDto,
   MamTreeDto,
@@ -191,3 +192,115 @@ export const MAM_RESEARCH: MamTreeDto[] = [
     researches: [{ id: 'Research_Mycelia_2_C', name: 'Tissu', recipes: [{ id: 'Recipe_Fabric_C', name: 'Tissu', alternate: false }] }],
   },
 ];
+
+/**
+ * Rapport d'usine de POST /api/factory-reports (D-115, D-125) : un cuivre qui manque (production inconnue, extracteurs
+ * dont 3 sous-utilisés), du plastique et des circuits imprimés sous-utilisés, des machines non mesurées, sans recette
+ * ou inconnues, et un réseau électrique excédentaire à plage de consommation. Les ids des items sont ceux de ITEMS.
+ */
+export const FACTORY_REPORT: FactoryReportDto = {
+  balance: [
+    { itemId: 'Desc_LiquidOil_C', producedPerMinute: 0, consumedPerMinute: 240, netPerMinute: -240, productionUnknown: true },
+    { itemId: 'Desc_OreCopper_C', producedPerMinute: 0, consumedPerMinute: 120, netPerMinute: -120, productionUnknown: true },
+    { itemId: 'Desc_CircuitBoard_C', producedPerMinute: 17.5, consumedPerMinute: 20, netPerMinute: -2.5, productionUnknown: false },
+    { itemId: 'Desc_Plastic_C', producedPerMinute: 160, consumedPerMinute: 160, netPerMinute: 0, productionUnknown: false },
+    { itemId: 'Desc_Computer_C', producedPerMinute: 5, consumedPerMinute: 0, netPerMinute: 5, productionUnknown: false },
+  ],
+  extractors: [
+    { machineId: 'Build_MinerMk2_C', machineName: 'Foreuse Mk.2', resourceItemId: 'Desc_OreCopper_C', count: 8, underusedCount: 3 },
+    { machineId: 'Build_OilPump_C', machineName: 'Puits de pétrole', resourceItemId: 'Desc_LiquidOil_C', count: 2, underusedCount: 0 },
+  ],
+  underused: [
+    {
+      machineId: 'Build_OilRefinery_C',
+      machineName: 'Raffinerie',
+      recipeId: 'Recipe_Plastic_C',
+      recipeName: 'Plastique',
+      resourceItemId: null,
+      count: 3,
+      lostItemId: 'Desc_Plastic_C',
+      lostPerMinute: 40,
+      machines: [
+        {
+          productivity: 0.02,
+          clock: 1,
+          cause: 'INPUT_MISSING',
+          causeItemId: 'Desc_LiquidOil_C',
+          position: { x: 123_400, y: -345_600, z: 1_200 },
+        },
+        { productivity: 0.5, clock: 1.5, cause: 'OUTPUT_BLOCKED', causeItemId: null, position: { x: 0, y: 5_000, z: -300 } },
+        { productivity: 0.8889, clock: 1, cause: 'OUTPUT_BLOCKED', causeItemId: null, position: { x: 10_000, y: 20_000, z: 30_000 } },
+      ],
+    },
+    {
+      machineId: 'Build_AssemblerMk1_C',
+      machineName: 'Assembleuse',
+      recipeId: 'Recipe_CircuitBoard_C',
+      recipeName: 'Circuit imprimé',
+      resourceItemId: null,
+      count: 1,
+      lostItemId: 'Desc_CircuitBoard_C',
+      lostPerMinute: 0.004567,
+      machines: [
+        {
+          productivity: 0.9,
+          clock: 1,
+          cause: 'INPUT_MISSING',
+          causeItemId: 'Desc_Plastic_C',
+          position: { x: 50_000, y: 50_000, z: 0 },
+        },
+      ],
+    },
+    {
+      machineId: 'Build_MinerMk2_C',
+      machineName: 'Foreuse Mk.2',
+      recipeId: null,
+      recipeName: null,
+      resourceItemId: 'Desc_OreCopper_C',
+      count: 3,
+      lostItemId: null,
+      lostPerMinute: null,
+      machines: [
+        { productivity: 0, clock: 2, cause: 'OUTPUT_BLOCKED', causeItemId: null, position: { x: -80_000, y: 9_900, z: 700 } },
+        { productivity: 0.1, clock: 1, cause: 'OUTPUT_BLOCKED', causeItemId: null, position: { x: -90_000, y: 9_900, z: 700 } },
+        { productivity: 0.3, clock: 1, cause: 'OUTPUT_BLOCKED', causeItemId: null, position: { x: -70_000, y: 9_900, z: 700 } },
+      ],
+    },
+  ],
+  unmeasured: {
+    recipes: [{ id: 'Recipe_Computer_C', name: 'Ordinateur', count: 2 }],
+    machines: [{ id: 'Build_MinerMk2_C', name: 'Foreuse Mk.2', count: 1 }],
+  },
+  power: {
+    producedMW: 840,
+    capacityMW: 900,
+    consumedMinMW: 590,
+    consumedMaxMW: 630,
+    consumedAverageMW: 610,
+    balanceMW: 230,
+    clockedMinMW: 700,
+    clockedMaxMW: 760,
+    unmeasuredCapacityMW: 0,
+    unmeasuredClockedMinMW: 0,
+    unmeasuredClockedMaxMW: 0,
+    production: [{ machineId: 'Build_GeneratorCoal_C', machineName: 'Générateur à charbon', count: 6, capacityMW: 900, producedMW: 840 }],
+    consumption: [
+      { machineId: 'Build_ManufacturerMk1_C', machineName: 'Façonneuse', count: 2, minMW: 400, maxMW: 440, averageMW: 420 },
+      { machineId: 'Build_ConstructorMk1_C', machineName: null, count: 5, minMW: 190, maxMW: 190, averageMW: 190 },
+    ],
+  },
+  progress: {
+    schematicIds: ['Schematic_1-1_C', 'Schematic_2-1_C'],
+    alternateRecipeIds: ['Recipe_Alternate_RecycledPlastic_C'],
+    highestTier: 5,
+    milestonesBought: 2,
+    milestonesTotal: 4,
+    mamResearchCount: 58,
+  },
+  ignored: {
+    noRecipe: [{ id: 'Build_ConstructorMk1_C', name: 'Constructeur', count: 1 }],
+    unknownMachines: [{ id: 'Build_Mystery_C', name: null, count: 1 }],
+    unknownRecipes: [{ id: 'Recipe_Modded_C', name: null, count: 2 }],
+    unknownSchematics: 4,
+  },
+};

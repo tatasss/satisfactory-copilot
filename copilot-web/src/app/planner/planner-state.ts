@@ -3,9 +3,20 @@ import { Service, computed, signal, untracked } from '@angular/core';
 import { planResource } from '../api/generated/@angular/common.gen';
 import type { PlanRequestDto, PlanResponse } from '../api/generated';
 import { type Problem, toProblem } from '../api/problem';
+import type { ImportedProgress } from './objective/mam-research/mam-research';
 
 /** Mode du calcul (D-71) : débits fixes à atteindre, ou proportions à maximiser sous les plafonds. */
 export type PlanMode = NonNullable<PlanRequestDto['mode']>;
+
+/**
+ * Brouillon du panneau Objectif, gardé en mémoire quand la page du planificateur est détruite en changeant d'écran
+ * (D-103) : le mode, le formulaire (`Objective`, dont le panneau vérifie la forme) et l'origine de la progression importée.
+ */
+export interface PlannerDraft {
+  mode: PlanMode;
+  form: unknown;
+  importedFrom?: ImportedProgress;
+}
 
 /**
  * État de l'écran du planificateur (D-30) : la dernière requête soumise et le plan qui en découle ; le catalogue est
@@ -19,6 +30,12 @@ export class PlannerState {
    * formulaire (D-81), jamais depuis la dernière requête soumise.
    */
   readonly mode = signal<PlanMode>('FIXED');
+
+  /**
+   * Formulaire laissé par la page quand on quitte l'écran, que la page suivante remet sans recalculer ; en mémoire seulement
+   * (un rechargement passe par `sessionStorage`, D-103). Effacé par {@link reset}.
+   */
+  draft: PlannerDraft | undefined;
 
   private readonly request = signal<PlanRequestDto | undefined>(undefined);
   /** Dernière requête soumise ; `undefined` avant le premier calcul et après {@link reset}. */
@@ -141,6 +158,7 @@ export class PlannerState {
   }
 
   reset(): void {
+    this.draft = undefined;
     this.mode.set('FIXED');
     this.restoreFailed.set(false);
     this.kept.set(undefined);

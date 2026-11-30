@@ -1,0 +1,91 @@
+:host {
+  display: block;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.card,
+.breakdown {
+  padding: 16px;
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container);
+  min-width: 0;
+}
+
+.label {
+  margin: 0 0 4px;
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.value {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+  font-family: var(--app-font-mono);
+
+  // Le signe moins porte le sens ; la couleur ne fait que l'appuyer.
+  &.negative {
+    color: var(--mat-sys-error);
+  }
+}
+
+.hint {
+  margin: 4px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.breakdowns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.breakdown ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breakdown li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 4px 0;
+
+  .name {
+    flex: 1 1 12ch;
+  }
+
+  .hint {
+    margin: 0;
+  }
+}
+
+.number {
+  font-family: var(--app-font-mono);
+  white-space: nowrap;
+}
+
+.note {
+  margin: 12px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 959px) {
+  .cards,
+  .breakdowns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

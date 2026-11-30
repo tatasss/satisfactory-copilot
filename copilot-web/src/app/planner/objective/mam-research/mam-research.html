@@ -2,46 +2,84 @@
   <mat-expansion-panel-header>
     <mat-panel-title>{{ title() }}</mat-panel-title>
   </mat-expansion-panel-header>
-  <p class="mam-hint">Coche chaque recherche faite : une recherche ne coche pas celles qui la précèdent.</p>
-  @for (tree of trees(); track tree.id) {
-    @let treeId = 'mam-tree-' + tree.id;
-    @let listId = 'mam-tree-list-' + tree.id;
-    @let expanded = expandedTrees().has(tree.id);
-    <div class="mam-tree" role="group" [attr.aria-labelledby]="treeId">
+  <div class="mam-import">
+    <button
+      #importButton
+      mat-stroked-button
+      type="button"
+      class="import-button"
+      disabledInteractive
+      [disabled]="reading()"
+      (click)="requestImport(picker)"
+    >
+      <mat-icon aria-hidden="true">upload_file</mat-icon>
+      {{ importLabel() }}
+    </button>
+    @if (known()) {
       <button
+        mat-button
         type="button"
-        class="mam-tree-toggle"
-        [attr.aria-expanded]="expanded"
-        [attr.aria-controls]="listId"
-        (click)="toggleTree(tree.id)"
+        class="other-button"
+        disabledInteractive
+        [disabled]="reading()"
+        (click)="chooseOther(picker)"
       >
-        <mat-icon aria-hidden="true">{{ expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}</mat-icon>
-        <span [id]="treeId">{{ tree.name }}</span>{{ treeCounts().get(tree.id) }}
+        Autre sauvegarde…
       </button>
-      <div class="mam-tree-list" [id]="listId" [hidden]="!expanded">
-        @if (expanded) {
-          @for (research of tree.researches; track research.id) {
-            @let recipes = recipeNames().get(research.id);
-            @let recipesId = 'mam-recipes-' + research.id;
-            <div class="mam-research-row">
-              @if (recipes) {
-                <mat-checkbox
-                  class="mam-box"
-                  [checked]="checked().has(research.id)"
-                  [aria-describedby]="recipesId"
-                  (change)="toggle(research.id, $event.checked)"
-                  >{{ research.name }}</mat-checkbox
-                >
-                <p class="mam-recipes" [id]="recipesId">{{ recipes }}</p>
-              } @else {
-                <mat-checkbox class="mam-box" [checked]="checked().has(research.id)" (change)="toggle(research.id, $event.checked)">{{
-                  research.name
-                }}</mat-checkbox>
-              }
-            </div>
-          }
-        }
-      </div>
+    }
+    <input #picker type="file" accept=".sav" hidden (change)="onFile(picker)" />
+    <p class="import-status" role="status">{{ reading() ? 'Lecture de la sauvegarde…' : '' }}</p>
+    @if (importError(); as error) {
+      <p class="import-error" role="alert">{{ error }}</p>
+    }
+  </div>
+  @if (summary(); as text) {
+    <div class="mam-summary">
+      <p class="summary-text">{{ text }}</p>
+      <button mat-button type="button" class="manual-button" (click)="enterByHand()">Saisir à la main</button>
     </div>
+  } @else {
+    <p class="mam-hint">Coche chaque recherche faite : une recherche ne coche pas celles qui la précèdent.</p>
+    @for (tree of trees(); track tree.id) {
+      @let treeId = 'mam-tree-' + tree.id;
+      @let listId = 'mam-tree-list-' + tree.id;
+      @let expanded = expandedTrees().has(tree.id);
+      <div class="mam-tree" role="group" [attr.aria-labelledby]="treeId">
+        <button
+          type="button"
+          class="mam-tree-toggle"
+          [attr.aria-expanded]="expanded"
+          [attr.aria-controls]="listId"
+          (click)="toggleTree(tree.id)"
+        >
+          <mat-icon aria-hidden="true">{{ expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}</mat-icon>
+          <span [id]="treeId">{{ tree.name }}</span>{{ treeCounts().get(tree.id) }}
+        </button>
+        <div class="mam-tree-list" [id]="listId" [hidden]="!expanded">
+          @if (expanded) {
+            @for (research of tree.researches; track research.id) {
+              @let recipes = recipeNames().get(research.id);
+              @let recipesId = 'mam-recipes-' + research.id;
+              <div class="mam-research-row">
+                @if (recipes) {
+                  <mat-checkbox
+                    class="mam-box"
+                    [checked]="checked().has(research.id)"
+                    [aria-describedby]="recipesId"
+                    (change)="toggle(research.id, $event.checked)"
+                    >{{ research.name }}</mat-checkbox
+                  >
+                  <p class="mam-recipes" [id]="recipesId">{{ recipes }}</p>
+                } @else {
+                  <mat-checkbox class="mam-box" [checked]="checked().has(research.id)" (change)="toggle(research.id, $event.checked)">{{
+                    research.name
+                  }}</mat-checkbox>
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+    }
   }
 </mat-expansion-panel>

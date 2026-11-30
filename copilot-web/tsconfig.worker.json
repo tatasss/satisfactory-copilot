@@ -1,0 +1,11 @@
+/* Configuration du Web Worker de lecture des sauvegardes (shared/savegame/save-reader.worker.ts). */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "webworker"],
+    "types": []
+  },
+  "include": [
+    "src/**/*.worker.ts"
+  ]
+}

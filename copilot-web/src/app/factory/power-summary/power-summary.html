@@ -1,0 +1,57 @@
+<div class="cards">
+  <section class="card produced" aria-label="Produite">
+    <h3 class="label">Produite</h3>
+    <p class="value">{{ produced() }}</p>
+    <p class="hint">{{ capacity() }}</p>
+  </section>
+
+  <section class="card consumed" aria-label="Consommée">
+    <h3 class="label">Consommée</h3>
+    <p class="value">{{ consumed() }}</p>
+    <p class="hint">{{ clocked() }}</p>
+  </section>
+
+  <section class="card balance" aria-label="Écart">
+    <h3 class="label">Écart</h3>
+    <p class="value" [class.negative]="deficit()">{{ balance() }}</p>
+    <p class="hint">produite moins consommée{{ variable() ? ' (moyenne)' : '' }}</p>
+  </section>
+</div>
+
+<div class="breakdowns">
+  @if (production().length > 0) {
+    <section class="breakdown production" aria-label="Production par générateur">
+      <h3 class="label">Production par générateur</h3>
+      <ul>
+        @for (row of production(); track row.key) {
+          <li>
+            <span class="name"><span class="number">{{ row.count }}</span> {{ row.name }}</span>
+            <span class="number">{{ row.value }}</span>
+            <span class="hint">{{ row.hint }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (consumption().length > 0) {
+    <section class="breakdown consumption" aria-label="Consommation par machine">
+      <h3 class="label">Consommation par machine</h3>
+      <ul>
+        @for (row of consumption(); track row.key) {
+          <li>
+            <span class="name"><span class="number">{{ row.count }}</span> {{ row.name }}</span>
+            <span class="number">{{ row.value }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>
+
+@if (unmeasured()) {
+  <p class="note unmeasured-note">Non mesurés, comptés à part : {{ unmeasured() }}.</p>
+}
+<p class="note fuel-note">
+  Le carburant brûlé par les générateurs n’est pas compté dans le bilan par item (charbon, biomasse…).
+</p>

@@ -6,4 +6,9 @@
 
 main {
   flex: 1;
+
+  // Focalisé par programme à chaque navigation : pas de contour, ce n'est pas un contrôle.
+  &:focus {
+    outline: none;
+  }
 }

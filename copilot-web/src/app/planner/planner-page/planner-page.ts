@@ -1,6 +1,7 @@
 import {
   Component,
   DOCUMENT,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -16,7 +17,7 @@ import { CatalogState } from '../../shared/catalog/catalog-state';
 import { ProblemBanner } from '../../shared/problem-banner/problem-banner';
 import { planTitle } from '../../shared/format/format';
 import { ObjectivePanel } from '../objective/objective-panel/objective-panel';
-import { PlannerState } from '../planner-state';
+import { type PlannerDraft, PlannerState } from '../planner-state';
 import { ByproductAlerts } from '../results/byproduct-alerts/byproduct-alerts';
 import { PlanProblem } from '../results/plan-problem/plan-problem';
 import { PlanView } from '../results/plan-view/plan-view';
@@ -54,6 +55,12 @@ export class PlannerPage {
 
   /** Formulaire et mode laissés par « Réessayer » avant le rechargement (D-103) ; lus, et effacés, une seule fois. */
   private pending: PendingPlan | undefined;
+  /**
+   * Brouillon laissé en mémoire par la page précédente (retour d'un autre écran) : remis sans recalcul, le plan étant
+   * encore dans `PlannerState`. « Réessayer » reste prioritaire : après un rechargement il n'y en a pas, et s'il y en a
+   * un, l'instantané de `sessionStorage` est plus récent.
+   */
+  private draft: PlannerDraft | undefined;
 
   constructor() {
     const taken = takePendingPlan(this.document.defaultView);
@@ -63,21 +70,35 @@ export class PlannerPage {
     } else {
       this.pending = taken;
     }
+    this.draft = this.pending ? undefined : this.state.draft;
     // Le formulaire se remplit une fois tout le catalogue lu : ses plafonds, alternatives et recherches en dépendent.
     // Une lecture en erreur ferait prendre « pas chargé » pour « plus au catalogue » et perdre ces choix : l'instantané
     // attend alors que « Réessayer » du catalogue aboutisse (revue Opus).
     effect(() => {
       const panel = this.objective();
-      if (!this.pending || !panel || this.catalog.catalogLoading() || this.catalog.catalogFailed()) {
+      if ((!this.pending && !this.draft) || !panel || this.catalog.catalogLoading() || this.catalog.catalogFailed()) {
         return;
       }
-      const { mode, form } = this.pending;
+      const { pending, draft } = this;
       this.pending = undefined;
+      this.draft = undefined;
       untracked(() => {
-        if (panel.restore(form, mode) === 'invalid') {
-          this.state.restoreFailed.set(true);
+        if (pending) {
+          if (panel.restore(pending.form, pending.mode) === 'invalid') {
+            this.state.restoreFailed.set(true);
+          }
+        } else if (draft) {
+          panel.restoreDraft(draft.form, draft.mode, draft.importedFrom);
         }
       });
+    });
+    // Quitter l'écran détruit la page, pas `PlannerState` : le formulaire y est laissé pour le retour. Un brouillon pas
+    // encore remis (catalogue en chargement) reste tel quel : le panneau est alors encore vide.
+    inject(DestroyRef).onDestroy(() => {
+      const panel = this.objective();
+      if (panel && !this.pending && !this.draft) {
+        this.state.draft = { mode: this.state.mode(), ...panel.draft() };
+      }
     });
   }
 

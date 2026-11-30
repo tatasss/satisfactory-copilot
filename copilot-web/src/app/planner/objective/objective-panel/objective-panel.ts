@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { FormField, applyEach, disabled, form, submit, validate } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
@@ -8,16 +8,17 @@ import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/f
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 
-import type { PlanRequestDto, RecipeRefDto, ResourceDto } from '../../../api/generated';
+import type { FactoryReportDto, PlanRequestDto, RecipeRefDto, ResourceDto } from '../../../api/generated';
 import { filterByName, searchKey } from '../../../shared/format/search';
 import { formatNumber, itemLabels, rateUnit } from '../../../shared/format/format';
 import { CatalogState } from '../../../shared/catalog/catalog-state';
 import { ProblemBanner } from '../../../shared/problem-banner/problem-banner';
+import { SaveState } from '../../../shared/savegame/save-state';
 import { ALTERNATES_FIELD_PREFIX, ITEM_FIELD, RATE_FIELD, isLimitRateField, limitRateField } from '../../field-paths';
 import { type PlanMode, PlannerState } from '../../planner-state';
 import { AlternateRecipes } from '../alternate-recipes/alternate-recipes';
 import { type LimitRow, ResourceLimits } from '../resource-limits/resource-limits';
-import { MamResearch } from '../mam-research/mam-research';
+import { type ImportedProgress, MamResearch } from '../mam-research/mam-research';
 
 /** Bornes du débit d'un objectif, alignées sur le serveur (D-17). */
 const MIN_RATE = 1e-6;
@@ -44,6 +45,11 @@ export interface Objective {
   limits: LimitRow[];
   /** Recherches du MAM cochées, dans l'ordre où elles l'ont été (D-99). */
   mamResearchIds: string[];
+  /**
+   * Schematics achetés importés d'une sauvegarde (D-122) ; `null` : progression saisie à la main, avec les recherches du
+   * MAM. Présents, ils remplacent les recherches du MAM dans la requête.
+   */
+  schematicIds: string[] | null;
 }
 
 const emptyLimits = (resources: ResourceDto[]): LimitRow[] =>
@@ -56,12 +62,17 @@ const empty = (resources: ResourceDto[]): Objective => ({
   alternateIds: [],
   limits: emptyLimits(resources),
   mamResearchIds: [],
+  schematicIds: null,
 });
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(id => typeof id === 'string');
 /** JSON écrit un NaN (champ vide) comme `null` : tout ce qui n'est pas un nombre vaut un champ vide. */
 const asRate = (value: unknown): number => (typeof value === 'number' ? value : NaN);
+
+/** Un instantané d'avant l'import (D-122) n'a pas le champ : il vaut la saisie à la main. */
+const readSchematicIds = (value: unknown): string[] | null | undefined =>
+  value === undefined || value === null ? null : isStrings(value) ? value : undefined;
 
 /**
  * Relit un instantané du formulaire (D-103), venu d'un stockage que rien ne garantit : `undefined` si sa forme n'est pas
@@ -74,8 +85,10 @@ function readObjective(
   knownAlternateIds: Set<string>,
   knownResearchIds: Set<string>,
 ): Objective | undefined {
+  const schematicIds = isObject(saved) ? readSchematicIds(saved['schematicIds']) : undefined;
   if (
     !isObject(saved) ||
+    schematicIds === undefined ||
     typeof saved['item'] !== 'string' ||
     typeof saved['alternatesEnabled'] !== 'boolean' ||
     !isStrings(saved['alternateIds']) ||
@@ -97,6 +110,7 @@ function readObjective(
     alternateIds: saved['alternateIds'].filter(id => knownAlternateIds.has(id)),
     limits: resources.map(resource => ({ itemId: resource.item.id, rate: typed.get(resource.item.id) ?? NaN })),
     mamResearchIds: saved['mamResearchIds'].filter(id => knownResearchIds.has(id)),
+    schematicIds,
   };
 }
 
@@ -137,7 +151,10 @@ const MIN_RATE_TEXT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 
 export class ObjectivePanel {
   protected readonly state = inject(PlannerState);
   protected readonly catalog = inject(CatalogState);
+  private readonly saveState = inject(SaveState);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  /** La section des recherches du MAM ; absente tant que le catalogue n'en a pas. */
+  private readonly mam = viewChild(MamResearch);
 
   private readonly items = computed(() => (this.catalog.items.hasValue() ? this.catalog.items.value() : []));
   protected readonly alternates = computed(() =>
@@ -167,6 +184,14 @@ export class ObjectivePanel {
 
   /** Section « Recherches du MAM » dépliée ; repliée au départ et à la réinitialisation. */
   protected readonly mamResearchOpen = signal(false);
+
+  /** Fichier et relevé de la progression importée (D-122), pour son résumé : ils ne font pas partie du formulaire. */
+  private readonly importedFrom = signal<ImportedProgress | undefined>(undefined);
+
+  /** Progression importée qui remplace les cases du MAM ; `undefined` en saisie à la main. */
+  protected readonly imported = computed<ImportedProgress | undefined>(() =>
+    this.model().schematicIds === null ? undefined : (this.importedFrom() ?? {}),
+  );
 
   protected readonly maximise = computed(() => this.state.mode() === 'MAXIMISE');
   /**
@@ -348,6 +373,11 @@ export class ObjectivePanel {
     return this.model();
   }
 
+  /** Le brouillon de la page (formulaire et origine de la progression importée), que {@link restoreDraft} remet. */
+  draft(): { form: Objective; importedFrom: ImportedProgress | undefined } {
+    return { form: this.model(), importedFrom: this.importedFrom() };
+  }
+
   /**
    * Remplit le formulaire avec un instantané relu d'un stockage (D-103), passe au mode donné et recalcule le plan comme
    * un clic sur Calculer. À appeler une fois le catalogue chargé. Sans rien changer, renvoie `'kept'` si l'utilisateur a
@@ -355,6 +385,22 @@ export class ObjectivePanel {
    * l'instantané n'a pas la bonne forme.
    */
   restore(saved: unknown, mode: PlanMode): RestoreOutcome {
+    const outcome = this.fill(saved, mode);
+    if (outcome === 'restored') {
+      this.submitForm();
+    }
+    return outcome;
+  }
+
+  /**
+   * Remet le brouillon qu'une page détruite a laissé en mémoire : comme {@link restore}, mais sans calcul, le plan étant
+   * encore dans `PlannerState`. `importedFrom` redonne son résumé complet à la progression importée.
+   */
+  restoreDraft(saved: unknown, mode: PlanMode, importedFrom: ImportedProgress | undefined): RestoreOutcome {
+    return this.fill(saved, mode, importedFrom);
+  }
+
+  private fill(saved: unknown, mode: PlanMode, importedFrom?: ImportedProgress): RestoreOutcome {
     if (this.objective().dirty() || this.modeChosen) {
       return 'kept';
     }
@@ -369,8 +415,22 @@ export class ObjectivePanel {
     }
     this.state.mode.set(mode);
     this.model.set(objective);
-    this.submitForm();
+    this.importedFrom.set(importedFrom ?? this.importedFromSave(objective.schematicIds));
     return 'restored';
+  }
+
+  /**
+   * Le fichier et le relevé de la sauvegarde lue dans `SaveState`, si c'est de lui que viennent ces schematics : sans
+   * cela, un formulaire repris après un rechargement n'a pas de quoi refaire le résumé de l'import.
+   */
+  private importedFromSave(schematicIds: string[] | null): ImportedProgress | undefined {
+    const progress = this.saveState.report()?.progress;
+    const same =
+      schematicIds !== null &&
+      progress !== undefined &&
+      progress.schematicIds.length === schematicIds.length &&
+      progress.schematicIds.every((id, index) => id === schematicIds[index]);
+    return same ? { fileName: this.saveState.fileName(), progress } : undefined;
   }
 
   private submitForm(): void {
@@ -396,7 +456,7 @@ export class ObjectivePanel {
     if (!item) {
       return;
     }
-    const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds } = this.model();
+    const { rate, alternatesEnabled, alternateIds, limits, mamResearchIds, schematicIds } = this.model();
     const request: PlanRequestDto = {
       targets: [{ itemId: item.id, ratePerMinute: this.maximise() ? MAXIMISE_PROPORTION : rate }],
       resourceLimits: limits.map(row => ({ itemId: row.itemId, ratePerMinute: row.rate })),
@@ -404,7 +464,10 @@ export class ObjectivePanel {
     if (alternatesEnabled) {
       request.alternateRecipeIds = [...alternateIds];
     }
-    if (mamResearchIds.length > 0) {
+    // Deux sources de progression sont refusées (D-122) : la sauvegarde importée remplace les recherches du MAM.
+    if (schematicIds !== null) {
+      request.schematicIds = [...schematicIds];
+    } else if (mamResearchIds.length > 0) {
       request.mamResearchIds = [...mamResearchIds];
     }
     this.state.calculate(request);
@@ -415,7 +478,33 @@ export class ObjectivePanel {
     this.objective().reset(empty(this.resources()));
     this.resourcesOpen.set(false);
     this.mamResearchOpen.set(false);
+    this.importedFrom.set(undefined);
+    // Une lecture demandée avant la réinitialisation ne doit pas importer son relevé à son arrivée.
+    this.mam()?.cancelImport();
     this.state.reset();
+  }
+
+  /**
+   * Importe la progression d'une sauvegarde (D-122) : ses schematics remplacent les recherches du MAM, cochées ou non, et
+   * ses alternatives de disque dur s'ajoutent aux chips cochées, sans rien décocher (D-34 : une alternative s'active, et
+   * le switch passe donc à actif).
+   */
+  protected importProgress(report: FactoryReportDto): void {
+    const { schematicIds, alternateRecipeIds } = report.progress;
+    this.model.update(current => ({
+      ...current,
+      schematicIds: [...schematicIds],
+      mamResearchIds: [],
+      alternatesEnabled: true,
+      alternateIds: [...new Set([...current.alternateIds, ...alternateRecipeIds])],
+    }));
+    this.importedFrom.set({ fileName: this.saveState.fileName(), progress: report.progress });
+  }
+
+  /** « Saisir à la main » : abandonne la progression importée, les cases du MAM reviennent vides. */
+  protected enterProgressManually(): void {
+    this.model.update(current => ({ ...current, schematicIds: null, mamResearchIds: [] }));
+    this.importedFrom.set(undefined);
   }
 
   /** Erreur de champ du serveur, montrée tant que la valeur du champ est celle qui a été soumise. */

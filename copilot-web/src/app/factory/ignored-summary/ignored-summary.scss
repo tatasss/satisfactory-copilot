@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+summary {
+  cursor: pointer;
+  padding: 4px 0;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-family: var(--app-font-mono);
+}

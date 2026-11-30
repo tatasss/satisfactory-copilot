@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
@@ -20,6 +20,20 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('app-top-bar')).not.toBeNull();
+  });
+
+  it('donne le focus au contenu à chaque navigation, sauf la première', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+    const main: HTMLElement = fixture.nativeElement.querySelector('main');
+    expect(main.getAttribute('tabindex')).toBe('-1');
+
+    await router.navigateByUrl('/usine');
+    expect(document.activeElement).not.toBe(main);
+
+    await router.navigateByUrl('/');
+    expect(document.activeElement).toBe(main);
   });
 
   it('ouvre le planificateur à la racine', async () => {

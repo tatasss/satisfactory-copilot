@@ -4,6 +4,17 @@
     <h1 class="name">Satisfactory Copilot</h1>
     <p class="subtitle">Planificateur d’usine</p>
   </div>
+  <nav class="nav" aria-label="Navigation principale">
+    <a
+      class="nav-link"
+      routerLink="/"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: true }"
+      >Planificateur</a
+    >
+    <a class="nav-link" routerLink="/usine" routerLinkActive="active" ariaCurrentWhenActive="page">Mon usine</a>
+  </nav>
   <span class="data-badge" [class.error]="failed()" role="status">
     <mat-icon aria-hidden="true">{{ failed() ? 'error' : 'database' }}</mat-icon>
     <span class="badge-text">{{ badge() }}</span>

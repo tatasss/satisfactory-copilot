@@ -6,7 +6,9 @@ import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
 import { form } from '@angular/forms/signals';
 
+import { SaveState } from '../../../shared/savegame/save-state';
 import { MAM_RESEARCH } from '../../../testing/samples';
+import { fakeSaveState } from '../../fake-save-state';
 import { MamResearch } from './mam-research';
 
 @Component({
@@ -48,6 +50,7 @@ describe('MamResearch', () => {
   let fixture: ComponentFixture<Host>;
 
   beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: SaveState, useValue: fakeSaveState() }] });
     fixture = TestBed.createComponent(Host);
     loader = TestbedHarnessEnvironment.loader(fixture);
     element = fixture.nativeElement;
