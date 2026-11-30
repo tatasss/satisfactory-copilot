@@ -101,3 +101,11 @@
     white-space: normal;
   }
 }
+
+// Impression : le nom de l'application reste, sans navigation ni badge de données.
+@media print {
+  .nav,
+  .data-badge {
+    display: none;
+  }
+}

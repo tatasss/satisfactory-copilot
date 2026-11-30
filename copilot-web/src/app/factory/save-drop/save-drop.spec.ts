@@ -168,4 +168,36 @@ describe('SaveDrop', () => {
     render('error', 'partie.sav');
     expect(element.querySelector('.clear')).not.toBeNull();
   });
+
+  describe('en barre compacte', () => {
+    const renderCompact = (phase: SavePhase = 'ready') => {
+      render(phase, 'partie.sav');
+      fixture.componentRef.setInput('compact', true);
+      fixture.detectChanges();
+    };
+
+    it('tient sur une ligne : nom du fichier, état, « Changer de sauvegarde » et « Retirer la sauvegarde »', () => {
+      renderCompact();
+
+      expect(status()).toBe('partie.sav · Tableau prêt.');
+      expect(visibleText(element.querySelector('button:not(.clear)'))).toBe('folder_open Changer de sauvegarde');
+      expect(element.querySelector('.clear')).not.toBeNull();
+      expect(element.querySelector('.zone')?.classList).toContain('compact');
+    });
+
+    it('laisse de côté la consigne de glisser-déposer et le rappel sur la confidentialité', () => {
+      renderCompact();
+
+      expect(element.querySelector('.or')).toBeNull();
+      expect(element.querySelector('.privacy')).toBeNull();
+    });
+
+    it('accepte toujours un fichier déposé sur la barre', () => {
+      renderCompact();
+
+      element.querySelector('.zone')!.dispatchEvent(dragEvent('drop', [save]));
+
+      expect(chosen).toHaveBeenCalledExactlyOnceWith(save);
+    });
+  });
 });

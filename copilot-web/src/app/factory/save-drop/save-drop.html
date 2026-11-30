@@ -1,19 +1,24 @@
 <div
   class="zone"
   [class.dragging]="dragging()"
+  [class.compact]="compact()"
   (dragover)="dragOver($event)"
   (dragleave)="dragLeave($event)"
   (drop)="drop($event)"
 >
-  <mat-icon class="icon" aria-hidden="true">upload_file</mat-icon>
+  @if (!compact()) {
+    <mat-icon class="icon" aria-hidden="true">upload_file</mat-icon>
+  }
   <div class="content">
     <div class="actions">
       <button #chooser mat-flat-button type="button" (click)="picker.click()">
         <mat-icon aria-hidden="true">folder_open</mat-icon>
-        Choisir une sauvegarde
+        {{ compact() ? 'Changer de sauvegarde' : 'Choisir une sauvegarde' }}
       </button>
       <input #picker class="picker" type="file" accept=".sav" hidden (change)="pick($event)" />
-      <span class="or">ou glisser-déposer un fichier .sav sur cette zone</span>
+      @if (!compact()) {
+        <span class="or">ou glisser-déposer un fichier .sav sur cette zone</span>
+      }
       @if (settled()) {
         <button class="clear" mat-button type="button" (click)="clear()">
           <mat-icon aria-hidden="true">close</mat-icon>
@@ -27,9 +32,11 @@
       <mat-progress-bar mode="indeterminate" aria-label="Lecture de la sauvegarde en cours" />
     }
 
-    <p class="privacy">
-      Le fichier reste sur votre ordinateur ; seul le relevé des machines est envoyé. Dossier habituel des sauvegardes :
-      <code>%LOCALAPPDATA%\FactoryGame\Saved\SaveGames</code>
-    </p>
+    @if (!compact()) {
+      <p class="privacy">
+        Le fichier reste sur votre ordinateur ; seul le relevé des machines est envoyé. Dossier habituel des
+        sauvegardes : <code>%LOCALAPPDATA%\FactoryGame\Saved\SaveGames</code>
+      </p>
+    }
   </div>
 </div>

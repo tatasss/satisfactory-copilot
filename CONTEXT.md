@@ -81,7 +81,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-30](docs/decisions/D-30.md) | État en signals seuls : service d'écran `PlannerState`, plan calculé au clic ; pas de store NgRx en v1. Le catalogue est dans `CatalogState` (D-85). |
 | [D-31](docs/decisions/D-31.md) | Dossiers par fonctionnalité (`api`, `shell`, `planner` en lazy, `shared`) ; un dossier et trois fichiers .ts/.html/.scss par composant. |
 | [D-32](docs/decisions/D-32.md) | Formulaire en Signal Forms, validation alignée sur D-17, erreurs 400 affichées sur le champ. |
-| [D-33](docs/decisions/D-33.md) | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres. |
+| [D-33](docs/decisions/D-33.md) | Thème Material prêt à l'emploi `cyan-orange` (sombre), jetons `--mat-sys-*`, Roboto Mono pour les nombres ; noir sur blanc à l'impression. |
 | [D-34](docs/decisions/D-34.md) | Switch = alternatives actives ; chips = alternatives de l'objectif et des items du dernier plan, plus un champ pour ajouter les autres. |
 | [D-35](docs/decisions/D-35.md) | Correspondance réponse → écran (cartes, alerte, tableau), pluriel entre parenthèses, puissance cadencée « à l'horloge proposée », sans bouton « ? ». |
 | [D-36](docs/decisions/D-36.md) | Chargement et erreurs : ProblemDetail par cas, plan partiel du 422 affiché comme un plan sous un bandeau « N % du débit ». |

@@ -17,6 +17,12 @@ html {
   --app-font-mono: 'Roboto Mono', monospace;
 }
 
+// « Mon usine » défile dans sa propre zone, jamais la fenêtre : la place réservée (D-89 vise le graphe du planificateur,
+// qui ne doit pas être réajusté quand la barre de la page apparaît) laisserait une bande vide à droite de l'écran.
+html:has(app-factory-page) {
+  scrollbar-gutter: auto;
+}
+
 body {
   margin: 0;
   height: 100%;
@@ -24,4 +30,42 @@ body {
   color: var(--mat-sys-on-background);
   font: var(--mat-sys-body-medium);
   font-family: Roboto, sans-serif;
+}
+
+// Impression (exception à D-33, limitée à @media print) : le thème sombre sortirait en gris clair sur le papier, les fonds
+// étant retirés par le navigateur. On redéfinit les jetons --mat-sys-* utilisés par l'application en clair : texte noir
+// sur fond blanc.
+@media print {
+  html {
+    color-scheme: light;
+    --mat-sys-background: #fff;
+    --mat-sys-on-background: #000;
+    --mat-sys-surface: #fff;
+    --mat-sys-surface-container-lowest: #fff;
+    --mat-sys-surface-container-low: #fff;
+    --mat-sys-surface-container: #fff;
+    --mat-sys-surface-container-high: #f2f2f2;
+    --mat-sys-surface-container-highest: #e6e6e6;
+    --mat-sys-on-surface: #000;
+    --mat-sys-on-surface-variant: #333;
+    --mat-sys-outline: #666;
+    --mat-sys-outline-variant: #bbb;
+    --mat-sys-primary: #004f4f;
+    --mat-sys-on-primary: #fff;
+    --mat-sys-primary-container: #e6e6e6;
+    --mat-sys-on-primary-container: #000;
+    --mat-sys-secondary-container: #e6e6e6;
+    --mat-sys-on-secondary-container: #000;
+    --mat-sys-tertiary: #7a3a00;
+    --mat-sys-tertiary-container: #e6e6e6;
+    --mat-sys-on-tertiary-container: #000;
+    --mat-sys-error: #a00000;
+    --mat-sys-error-container: #fbe4e4;
+    --mat-sys-on-error-container: #600000;
+  }
+
+  body {
+    background: white;
+    color: black;
+  }
 }

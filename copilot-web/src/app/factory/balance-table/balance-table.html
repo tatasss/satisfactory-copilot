@@ -1,32 +1,63 @@
+<div class="toolbar">
+  <ng-content />
+  @if (rows().length > 0) {
+    <div class="finder">
+      <mat-form-field class="search" subscriptSizing="dynamic">
+        <mat-label>Rechercher un item</mat-label>
+        <input matInput type="text" autocomplete="off" [value]="query()" (input)="search($event)" />
+      </mat-form-field>
+      <p class="count" role="status">{{ resultCount() }}</p>
+    </div>
+  }
+</div>
+
 @if (rows().length === 0) {
   <p class="empty">Aucune machine mesurée : le bilan est vide.</p>
 } @else {
-  <div class="scroller" tabindex="0" role="region" aria-label="Bilan par item">
-    <table mat-table [dataSource]="rows()">
-      <ng-container matColumnDef="item">
-        <th mat-header-cell *matHeaderCellDef>Item</th>
-        <td mat-cell *matCellDef="let row">{{ row.name }}</td>
-      </ng-container>
 
-      <ng-container matColumnDef="produced">
-        <th mat-header-cell *matHeaderCellDef class="number">Produit</th>
-        <td mat-cell *matCellDef="let row" class="number" [class.unknown]="row.unknown">{{ row.produced }}</td>
-      </ng-container>
+  @if (matches().length === 0) {
+    <p class="empty">Aucun item ne correspond à « {{ query().trim() }} ».</p>
+  } @else {
+    <div #area class="area">
+      <div class="scroller" tabindex="0" role="region" aria-label="Bilan par item">
+        <table mat-table [dataSource]="pageRows()">
+          <ng-container matColumnDef="item">
+            <th mat-header-cell *matHeaderCellDef>Item</th>
+            <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+          </ng-container>
 
-      <ng-container matColumnDef="consumed">
-        <th mat-header-cell *matHeaderCellDef class="number">Consommé</th>
-        <td mat-cell *matCellDef="let row" class="number">{{ row.consumed }}</td>
-      </ng-container>
+          <ng-container matColumnDef="produced">
+            <th mat-header-cell *matHeaderCellDef class="number">Produit</th>
+            <td mat-cell *matCellDef="let row" class="number" [class.unknown]="row.unknown">{{ row.produced }}</td>
+          </ng-container>
 
-      <ng-container matColumnDef="net">
-        <th mat-header-cell *matHeaderCellDef class="number">Net</th>
-        <td mat-cell *matCellDef="let row" class="number" [class.negative]="row.negative">{{ row.net }}</td>
-      </ng-container>
+          <ng-container matColumnDef="consumed">
+            <th mat-header-cell *matHeaderCellDef class="number">Consommé</th>
+            <td mat-cell *matCellDef="let row" class="number">{{ row.consumed }}</td>
+          </ng-container>
 
-      <tr mat-header-row *matHeaderRowDef="columns"></tr>
-      <tr mat-row *matRowDef="let row; columns: columns"></tr>
-    </table>
-  </div>
+          <ng-container matColumnDef="net">
+            <th mat-header-cell *matHeaderCellDef class="number">Net</th>
+            <td mat-cell *matCellDef="let row" class="number" [class.negative]="row.negative">{{ row.net }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        </table>
+      </div>
+      @if (matches().length > pageSize()) {
+        <mat-paginator
+          [length]="matches().length"
+          [pageSize]="pageSize()"
+          [pageIndex]="pageIndex()"
+          [hidePageSize]="true"
+          [showFirstLastButtons]="true"
+          aria-label="Pages du bilan par item"
+          (page)="changePage($event)"
+        />
+      }
+    </div>
+  }
   @if (hasUnknown()) {
     <p class="note">
       « inconnue » : la pureté des nœuds n’est pas lue dans la sauvegarde. Le net de ces items est alors un minimum

@@ -1,25 +1,102 @@
+// L'écran tient dans la hauteur que l'application lui laisse sous la barre du haut (voir app.scss) : la barre de dépôt
+// reste en haut, et seule la zone `.sections` défile, une section par écran.
 :host {
-  display: block;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .page {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 24px;
+  min-height: 0;
+}
+
+.top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 20px 24px;
+  padding: 12px 24px;
+}
+
+// Zone de défilement : positionnée dans la place restante, sa hauteur est définie, donc le `min-height: 100%` des
+// sections vaut exactement un écran. `proximity` : une section plus haute que l'écran défile librement. `.viewport` est
+// le conteneur de taille dont la requête `@container` plus bas lit la hauteur : celle de la zone, pas de la fenêtre.
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+
+// Région focalisable : Page suiv., Espace et les flèches la font défiler. Le contour n'apparaît qu'au clavier, et à
+// l'intérieur de la zone (elle est rognée par son propre `overflow`).
+.sections {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  scroll-snap-type: y proximity;
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
 }
 
 .block {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  min-height: 100%;
+  margin: 0 auto;
+  // À droite, la place du sommaire.
+  padding: 16px 56px 16px 24px;
+  scroll-snap-align: start;
 }
 
+// Le bilan occupe la place restante de sa section, pour que son nombre de lignes suive la hauteur de la zone : sa
+// hauteur est donc définie (exactement la zone) et non fixée par son contenu. Le nombre de lignes par page et le
+// défilement du tableau absorbent le reste.
+.balance {
+  height: 100%;
+}
+
+.balance app-balance-table {
+  flex: 1;
+  min-height: 0;
+}
+
+// Focalisé par programme quand on saute à la section : le contour n'apparaît qu'au clavier.
 .block-title {
   margin: 0;
   font: var(--mat-sys-title-large);
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.heading {
+  flex: 1 1 16rem;
 }
 
 .block-hint {
@@ -34,7 +111,7 @@
 }
 
 .empty-state {
-  margin: 0;
+  margin: 20px 24px;
   padding: 48px 24px;
   border: 1px dashed var(--mat-sys-outline-variant);
   border-radius: var(--mat-sys-corner-large);
@@ -43,8 +120,109 @@
   text-align: center;
 }
 
+// Sommaire : trois points à droite, au milieu de la hauteur, au-dessus de la zone de défilement (qui le suit dans le
+// DOM, d'où le `z-index`).
+.outline {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform: translateY(-50%);
+}
+
+// Cible tactile de 24 px autour d'un point de 12 px.
+.dot {
+  display: block;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: var(--mat-sys-corner-full);
+  background: radial-gradient(circle, var(--mat-sys-outline) 0 6px, transparent 6.5px);
+
+  &:hover {
+    background: radial-gradient(circle, var(--mat-sys-on-surface) 0 6px, transparent 6.5px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 0;
+  }
+
+  // Section courante : aria-current porte le sens, la couleur et la taille le montrent.
+  &[aria-current] {
+    background: radial-gradient(circle, var(--mat-sys-primary) 0 8px, transparent 8.5px);
+  }
+}
+
 @media (max-width: 959px) {
-  .page {
-    padding: 16px;
+  .top {
+    padding: 8px 16px;
+  }
+
+  .block {
+    padding: 12px 40px 12px 16px;
+  }
+
+  .outline {
+    right: 8px;
+  }
+}
+
+// Zone très basse (moins de 24 rem, soit 384 px) : plus d'aimantation ni de hauteur d'écran, les sections s'empilent et
+// le tableau garde une hauteur fixe (sa place ne dépend plus de celle de la zone). Seuil = surcoût fixe + 3 lignes :
+// marges de la section 32 + ligne d'en-tête (titre 28 + aide 16, recherche compacte de 40) 44 + espace 8 + en-tête du
+// tableau 56 + paginateur 56 + bordure 2 + espace 8 + note « inconnue » 20 = 226 px ; 3 lignes de 52 px = 156 px ;
+// 382 px, arrondis à 24 rem (384 px).
+@container (max-height: 24rem) {
+  .sections {
+    scroll-snap-type: none;
+  }
+
+  .block,
+  .balance {
+    height: auto;
+    min-height: 0;
+    scroll-snap-align: none;
+  }
+
+  .balance app-balance-table {
+    flex: none;
+    height: 32rem;
+  }
+}
+
+// Impression : la page reprend sa hauteur naturelle (app.scss), tout le contenu s'étale sur les feuilles, sans zone de
+// défilement, sans aimantation et sans sommaire.
+@media print {
+  .viewport {
+    container-type: normal;
+  }
+
+  .sections {
+    position: static;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .block,
+  .balance {
+    height: auto;
+    min-height: 0;
+    scroll-snap-align: none;
+  }
+
+  .balance app-balance-table {
+    flex: none;
+    height: auto;
+  }
+
+  .outline {
+    display: none;
   }
 }
