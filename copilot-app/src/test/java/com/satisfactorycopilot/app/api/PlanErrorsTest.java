@@ -92,6 +92,9 @@ class PlanErrorsTest {
             item inconnu                | {"targets": [{"itemId": "Desc_Nope_C", "ratePerMinute": 1}]}                           | unknown-reference | targets[0].itemId        | Desc_Nope_C
             alternative inconnue        | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": ["Recipe_Nope_C"]} | unknown-reference | alternateRecipeIds[0] | Recipe_Nope_C
             recette non alternative     | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "alternateRecipeIds": ["Recipe_Plastic_C"]} | unknown-reference | alternateRecipeIds[0] | pas une recette alternative
+            schematicIds avec tier      | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "schematicIds": ["Schematic_5-1_C"], "tier": 5} | invalid-request | schematicIds | pas des deux
+            schematicIds avec MAM       | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "schematicIds": [], "mamResearchIds": ["Research_Sulfur_LiquidFuel_C"]} | invalid-request | schematicIds | pas des deux
+            schematicIds nul            | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "schematicIds": [null]} | invalid-request | schematicIds[0] | ne doit pas être nul
             recherche du MAM nulle      | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mamResearchIds": [null]} | invalid-request | mamResearchIds[0] | ne doit pas être nul
             recherche du MAM en double  | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mamResearchIds": ["Research_Sulfur_LiquidFuel_C", "Research_Sulfur_LiquidFuel_C"]} | invalid-request | mamResearchIds[1] | en double
             recherche du MAM inconnue   | {"targets": [{"itemId": "Desc_Plastic_C", "ratePerMinute": 1}], "mamResearchIds": ["Research_Nope_C"]} | unknown-reference | mamResearchIds[0] | Research_Nope_C

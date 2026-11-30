@@ -60,6 +60,15 @@ final class ProblemSchemas {
             List<ItemDto> unboundedTargets) {
     }
 
+    @Schema(name = "PayloadTooLargeProblem", description = "413 : type /problems/payload-too-large")
+    record PayloadTooLargeProblem(
+            @Schema(example = "/problems/payload-too-large") String type,
+            @Schema(example = "Corps trop volumineux") String title,
+            @Schema(example = "413") int status,
+            @Schema(example = "Le relevé d'usine dépasse 16 Mo.") String detail,
+            @Schema(example = "/api/factory-reports") String instance) {
+    }
+
     @Schema(name = "InternalErrorProblem", description = "500 : type /problems/internal-error, sans détail interne")
     record InternalErrorProblem(
             @Schema(example = "/problems/internal-error") String type,

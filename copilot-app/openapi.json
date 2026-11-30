@@ -79,6 +79,455 @@
         "required" : [ "from", "item", "ratePerMinute", "to" ],
         "type" : "object"
       },
+      "FactoryConsumptionDto" : {
+        "description" : "Consommation des machines mesurées d'un type, en MW",
+        "properties" : {
+          "averageMW" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "count" : {
+            "description" : "Nombre de machines mesurées seulement",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "machineId" : {
+            "type" : "string"
+          },
+          "machineName" : {
+            "description" : "Nom de la machine, nom dans la langue du catalogue, null si l'id est inconnu",
+            "type" : [ "string", "null" ]
+          },
+          "maxMW" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "minMW" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "averageMW", "count", "machineId", "machineName", "maxMW", "minMW" ],
+        "type" : "object"
+      },
+      "FactoryExtractorGroupDto" : {
+        "description" : "Extracteurs d'une même machine sur une même ressource",
+        "properties" : {
+          "count" : {
+            "description" : "Tous les extracteurs du groupe, mesurés ou non",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "machineId" : {
+            "type" : "string"
+          },
+          "machineName" : {
+            "description" : "Nom de l'extracteur, nom dans la langue du catalogue, null si l'id est inconnu",
+            "type" : [ "string", "null" ]
+          },
+          "resourceItemId" : {
+            "description" : "Ressource extraite ; peut être null",
+            "type" : [ "string", "null" ]
+          },
+          "underusedCount" : {
+            "description" : "Ceux dont la productivité mesurée est sous le seuil",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "count", "machineId", "machineName", "resourceItemId", "underusedCount" ],
+        "type" : "object"
+      },
+      "FactoryIdCountDto" : {
+        "description" : "Un id du jeu et le nombre de machines (ou de schematics) qui s'y rattachent",
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Nom de la machine ou de la recette, nom dans la langue du catalogue, null si l'id est inconnu",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "count", "id", "name" ],
+        "type" : "object"
+      },
+      "FactoryIgnoredDto" : {
+        "description" : "Éléments que le back ne comprend pas, ignorés et comptés sans faire échouer le calcul",
+        "properties" : {
+          "noRecipe" : {
+            "description" : "Machines de production sans recette, par machine",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryIdCountDto"
+            },
+            "type" : "array"
+          },
+          "unknownMachines" : {
+            "description" : "Machines absentes du catalogue, par id, tous genres confondus",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryIdCountDto"
+            },
+            "type" : "array"
+          },
+          "unknownRecipes" : {
+            "description" : "Recettes absentes du catalogue, par id",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryIdCountDto"
+            },
+            "type" : "array"
+          },
+          "unknownSchematics" : {
+            "description" : "Nombre de schematics absents du catalogue",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "noRecipe", "unknownMachines", "unknownRecipes", "unknownSchematics" ],
+        "type" : "object"
+      },
+      "FactoryItemBalanceDto" : {
+        "description" : "Bilan d'un item, par minute",
+        "properties" : {
+          "consumedPerMinute" : {
+            "description" : "Consommé par les machines mesurées, par minute",
+            "format" : "double",
+            "type" : "number"
+          },
+          "itemId" : {
+            "type" : "string"
+          },
+          "netPerMinute" : {
+            "description" : "Produit moins consommé, par minute : négatif quand l'item se vide",
+            "format" : "double",
+            "type" : "number"
+          },
+          "producedPerMinute" : {
+            "description" : "Produit par les machines mesurées, par minute ; ne compte pas les extracteurs hors eau, dont la production n'est pas lue",
+            "format" : "double",
+            "type" : "number"
+          },
+          "productionUnknown" : {
+            "description" : "Vrai si un extracteur hors eau extrait cet item : sa production n'est pas lue, le net est alors un minorant",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "consumedPerMinute", "itemId", "netPerMinute", "producedPerMinute", "productionUnknown" ],
+        "type" : "object"
+      },
+      "FactoryPowerDto" : {
+        "description" : "Électricité, en MW. Les machines non mesurées n'entrent ni dans la consommation ni dans la production : leur puissance à l'horloge et leur capacité sont comptées à part",
+        "properties" : {
+          "balanceMW" : {
+            "description" : "Produit moins consommé moyen : négatif en déficit",
+            "format" : "double",
+            "type" : "number"
+          },
+          "capacityMW" : {
+            "description" : "Somme des capacités des générateurs mesurés, productivité non appliquée",
+            "format" : "double",
+            "type" : "number"
+          },
+          "clockedMaxMW" : {
+            "description" : "Idem, borne haute",
+            "format" : "double",
+            "type" : "number"
+          },
+          "clockedMinMW" : {
+            "description" : "Mêmes machines mesurées, puissance à l'horloge sans la productivité, borne basse",
+            "format" : "double",
+            "type" : "number"
+          },
+          "consumedAverageMW" : {
+            "description" : "Moyenne des deux bornes",
+            "format" : "double",
+            "type" : "number"
+          },
+          "consumedMaxMW" : {
+            "description" : "Consommation des machines mesurées, borne haute",
+            "format" : "double",
+            "type" : "number"
+          },
+          "consumedMinMW" : {
+            "description" : "Consommation des machines mesurées, borne basse : puissance à l'horloge (loi de l'horloge) × productivité, plus les consommateurs à l'instant",
+            "format" : "double",
+            "type" : "number"
+          },
+          "consumption" : {
+            "description" : "Consommation par machine, la plus grosse en tête",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryConsumptionDto"
+            },
+            "type" : "array"
+          },
+          "producedMW" : {
+            "description" : "Somme sur les générateurs mesurés de capacité × productivité",
+            "format" : "double",
+            "type" : "number"
+          },
+          "production" : {
+            "description" : "Production par générateur, la plus grosse en tête",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryProductionDto"
+            },
+            "type" : "array"
+          },
+          "unmeasuredCapacityMW" : {
+            "description" : "Capacité des générateurs non mesurés",
+            "format" : "double",
+            "type" : "number"
+          },
+          "unmeasuredClockedMaxMW" : {
+            "description" : "Idem, borne haute",
+            "format" : "double",
+            "type" : "number"
+          },
+          "unmeasuredClockedMinMW" : {
+            "description" : "Puissance à l'horloge des machines et extracteurs non mesurés, borne basse",
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "balanceMW", "capacityMW", "clockedMaxMW", "clockedMinMW", "consumedAverageMW", "consumedMaxMW", "consumedMinMW", "consumption", "producedMW", "production", "unmeasuredCapacityMW", "unmeasuredClockedMaxMW", "unmeasuredClockedMinMW" ],
+        "type" : "object"
+      },
+      "FactoryProductionDto" : {
+        "description" : "Production des générateurs mesurés d'un type, en MW",
+        "properties" : {
+          "capacityMW" : {
+            "description" : "Capacité, productivité non appliquée",
+            "format" : "double",
+            "type" : "number"
+          },
+          "count" : {
+            "description" : "Nombre de générateurs mesurés seulement",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "machineId" : {
+            "type" : "string"
+          },
+          "machineName" : {
+            "description" : "Nom du générateur, nom dans la langue du catalogue, null si l'id est inconnu",
+            "type" : [ "string", "null" ]
+          },
+          "producedMW" : {
+            "description" : "Capacité × productivité",
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "capacityMW", "count", "machineId", "machineName", "producedMW" ],
+        "type" : "object"
+      },
+      "FactoryProgressDto" : {
+        "description" : "Progression lue dans les schematics connus du catalogue",
+        "properties" : {
+          "alternateRecipeIds" : {
+            "description" : "Recettes des alternatives (disques durs) achetées, à cocher dans alternateRecipeIds, dans l'ordre du catalogue",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "highestTier" : {
+            "description" : "Palier le plus haut dont au moins un jalon est acheté ; null si aucun",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "mamResearchCount" : {
+            "description" : "Recherches du MAM achetées",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "milestonesBought" : {
+            "description" : "Jalons achetés dans ce palier",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "milestonesTotal" : {
+            "description" : "Jalons de ce palier au catalogue, événements exclus",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "schematicIds" : {
+            "description" : "Schematics connus, dans l'ordre reçu, à renvoyer tels quels dans schematicIds de POST /api/plans",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "alternateRecipeIds", "highestTier", "mamResearchCount", "milestonesBought", "milestonesTotal", "schematicIds" ],
+        "type" : "object"
+      },
+      "FactoryReportDto" : {
+        "description" : "Tableau de bord d'une usine. Débits par minute, puissances en MW, ids du jeu ; noms des machines et des recettes",
+        "properties" : {
+          "balance" : {
+            "description" : "Bilan par item au débit réel, les items qui se vident en tête",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryItemBalanceDto"
+            },
+            "type" : "array"
+          },
+          "extractors" : {
+            "description" : "Extracteurs regroupés par machine et ressource",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryExtractorGroupDto"
+            },
+            "type" : "array"
+          },
+          "ignored" : {
+            "$ref" : "#/components/schemas/FactoryIgnoredDto",
+            "description" : "Ce que le catalogue ne connaît pas, ignoré et compté"
+          },
+          "power" : {
+            "$ref" : "#/components/schemas/FactoryPowerDto",
+            "description" : "Électricité"
+          },
+          "progress" : {
+            "$ref" : "#/components/schemas/FactoryProgressDto",
+            "description" : "Progression lue dans les schematics"
+          },
+          "underused" : {
+            "description" : "Machines arrêtées ou sous-utilisées (productivité sous 0,95), groupées, la plus grosse perte en tête",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryUnderusedGroupDto"
+            },
+            "type" : "array"
+          },
+          "unmeasured" : {
+            "$ref" : "#/components/schemas/FactoryUnmeasuredDto",
+            "description" : "Machines sans productivité mesurée, hors bilan"
+          }
+        },
+        "required" : [ "balance", "extractors", "ignored", "power", "progress", "underused", "unmeasured" ],
+        "type" : "object"
+      },
+      "FactorySnapshotDto" : {
+        "description" : "Relevé d'usine lu dans la sauvegarde. Une propriété inconnue est rejetée (400)",
+        "properties" : {
+          "machines" : {
+            "description" : "Machines de l'usine, au plus 50 000",
+            "items" : {
+              "$ref" : "#/components/schemas/SnapshotMachineDto"
+            },
+            "type" : "array"
+          },
+          "schematicIds" : {
+            "description" : "Schematics achetés lus dans la sauvegarde ; un id inconnu du catalogue est ignoré et compté, jamais refusé",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "machines", "schematicIds" ],
+        "type" : "object"
+      },
+      "FactoryUnderusedGroupDto" : {
+        "description" : "Groupe de machines sous le seuil : par recette, ou par machine et ressource pour un extracteur",
+        "properties" : {
+          "count" : {
+            "description" : "Nombre de machines du groupe",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lostItemId" : {
+            "description" : "Item dont la perte est chiffrée : premier produit de la recette ; null pour un extracteur hors eau",
+            "type" : [ "string", "null" ]
+          },
+          "lostPerMinute" : {
+            "description" : "Somme de (nominal - réel) de cet item, par minute ; null pour un extracteur hors eau (sa production n'est pas lue)",
+            "format" : "double",
+            "type" : [ "number", "null" ]
+          },
+          "machineId" : {
+            "description" : "Machine de la recette, ou l'extracteur",
+            "type" : "string"
+          },
+          "machineName" : {
+            "description" : "Nom de la machine, nom dans la langue du catalogue, null si l'id est inconnu",
+            "type" : [ "string", "null" ]
+          },
+          "machines" : {
+            "description" : "Les machines, productivité croissante",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryUnderusedMachineDto"
+            },
+            "type" : "array"
+          },
+          "recipeId" : {
+            "description" : "Recette du groupe ; null pour un extracteur",
+            "type" : [ "string", "null" ]
+          },
+          "recipeName" : {
+            "description" : "Nom de la recette, nom dans la langue du catalogue, null si l'id est inconnu ; null pour un extracteur",
+            "type" : [ "string", "null" ]
+          },
+          "resourceItemId" : {
+            "description" : "Ressource extraite, pour un extracteur seulement ; peut être null",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "count", "lostItemId", "lostPerMinute", "machineId", "machineName", "machines", "recipeId", "recipeName", "resourceItemId" ],
+        "type" : "object"
+      },
+      "FactoryUnderusedMachineDto" : {
+        "description" : "Une machine sous le seuil",
+        "properties" : {
+          "cause" : {
+            "description" : "INPUT_MISSING : une entrée a moins que la quantité d'un cycle (item dans causeItemId). OUTPUT_BLOCKED : sinon, la sortie ne part pas. Null pour un extracteur à la sortie vide : aucune cause lisible",
+            "enum" : [ "INPUT_MISSING", "OUTPUT_BLOCKED" ],
+            "type" : [ "string", "null" ]
+          },
+          "causeItemId" : {
+            "description" : "Item manquant, pour INPUT_MISSING seulement",
+            "type" : [ "string", "null" ]
+          },
+          "clock" : {
+            "description" : "Horloge, 1 = 100 %",
+            "format" : "double",
+            "type" : "number"
+          },
+          "position" : {
+            "$ref" : "#/components/schemas/SnapshotPositionDto",
+            "description" : "Position dans la carte, en centimètres"
+          },
+          "productivity" : {
+            "description" : "Productivité mesurée, de 0 à 1",
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "cause", "causeItemId", "clock", "position", "productivity" ],
+        "type" : "object"
+      },
+      "FactoryUnmeasuredDto" : {
+        "description" : "Machines sans productivité mesurée (durée de mesure absente ou nulle), hors bilan",
+        "properties" : {
+          "machines" : {
+            "description" : "Extracteurs et générateurs, par machine",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryIdCountDto"
+            },
+            "type" : "array"
+          },
+          "recipes" : {
+            "description" : "Machines de production, par recette",
+            "items" : {
+              "$ref" : "#/components/schemas/FactoryIdCountDto"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "machines", "recipes" ],
+        "type" : "object"
+      },
       "FieldErrorDto" : {
         "properties" : {
           "field" : {
@@ -349,6 +798,33 @@
         "required" : [ "id", "item", "ratePerMinute" ],
         "type" : "object"
       },
+      "PayloadTooLargeProblem" : {
+        "description" : "413 : type /problems/payload-too-large",
+        "properties" : {
+          "detail" : {
+            "example" : "Le relevé d'usine dépasse 16 Mo.",
+            "type" : "string"
+          },
+          "instance" : {
+            "example" : "/api/factory-reports",
+            "type" : "string"
+          },
+          "status" : {
+            "example" : 413,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "example" : "Corps trop volumineux",
+            "type" : "string"
+          },
+          "type" : {
+            "example" : "/problems/payload-too-large",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PlanRequestDto" : {
         "description" : "Une propriété inconnue est rejetée (400)",
         "properties" : {
@@ -375,6 +851,13 @@
             "description" : "Plafonds d'extraction des sources libres (GET /api/resources), dans les deux modes ; une source sans plafond garde le maximum de la carte",
             "items" : {
               "$ref" : "#/components/schemas/ResourceLimitDto"
+            },
+            "type" : "array"
+          },
+          "schematicIds" : {
+            "description" : "Progression exacte lue dans la sauvegarde (schematics achetés, D-122) : remplace `tier` et `mamResearchIds`, que l'on ne peut pas envoyer avec lui ; les recettes disponibles sont celles de sa fermeture sur les accords. Un id inconnu du catalogue est ignoré. Une alternative de disque dur reste à cocher dans `alternateRecipeIds` ; absent = progression donnée par `tier` et `mamResearchIds`",
+            "items" : {
+              "type" : "string"
             },
             "type" : "array"
           },
@@ -532,6 +1015,104 @@
         "required" : [ "itemId", "ratePerMinute" ],
         "type" : "object"
       },
+      "SnapshotMachineDto" : {
+        "description" : "Une machine du relevé d'usine",
+        "properties" : {
+          "capacityMW" : {
+            "description" : "GENERATION : capacité dynamique, horloge comprise, en MW (≥ 0)",
+            "format" : "double",
+            "type" : "number"
+          },
+          "clock" : {
+            "description" : "Horloge, 1 = 100 % ; dans ]0 ; 2,5]",
+            "format" : "double",
+            "type" : "number"
+          },
+          "inputs" : {
+            "description" : "Contenu des emplacements d'entrée",
+            "items" : {
+              "$ref" : "#/components/schemas/SnapshotStackDto"
+            },
+            "type" : "array"
+          },
+          "instantMW" : {
+            "description" : "CONSUMER : consommation à l'instant de la sauvegarde, en MW (≥ 0)",
+            "format" : "double",
+            "type" : "number"
+          },
+          "kind" : {
+            "description" : "Famille : PRODUCTION (machine à recette), EXTRACTION (foreuse, pompe à eau, puits), GENERATION (générateur) ou CONSUMER (consommateur sans recette, comme la pompe de pipeline)",
+            "enum" : [ "PRODUCTION", "EXTRACTION", "GENERATION", "CONSUMER" ],
+            "type" : "string"
+          },
+          "machineId" : {
+            "description" : "Classe de la machine, par exemple Build_ConstructorMk1_C ; un id inconnu du catalogue est ignoré et compté",
+            "example" : "Build_ConstructorMk1_C",
+            "type" : "string"
+          },
+          "outputs" : {
+            "description" : "Contenu des emplacements de sortie",
+            "items" : {
+              "$ref" : "#/components/schemas/SnapshotStackDto"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "$ref" : "#/components/schemas/SnapshotPositionDto",
+            "description" : "Position dans la carte, pour retrouver la machine dans le jeu"
+          },
+          "productivity" : {
+            "description" : "Productivité mesurée par le jeu sur 300 s, dans [0 ; 1,05] (au-delà de 1, ramenée à 1) ; absent = non mesurée, la machine reste hors bilan",
+            "format" : "double",
+            "type" : "number"
+          },
+          "recipeId" : {
+            "description" : "Recette, pour PRODUCTION seulement ; absent = machine construite sans recette",
+            "type" : "string"
+          },
+          "resourceItemId" : {
+            "description" : "Item extrait, pour EXTRACTION seulement ; peut être absent",
+            "type" : "string"
+          }
+        },
+        "required" : [ "clock", "inputs", "kind", "machineId", "outputs", "position" ],
+        "type" : "object"
+      },
+      "SnapshotPositionDto" : {
+        "description" : "Position d'une machine, en centimètres comme dans la sauvegarde",
+        "properties" : {
+          "x" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "y" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "z" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "x", "y", "z" ],
+        "type" : "object"
+      },
+      "SnapshotStackDto" : {
+        "description" : "Contenu d'un emplacement d'inventaire de machine",
+        "properties" : {
+          "count" : {
+            "description" : "Nombre d'items dans l'emplacement, ≥ 0",
+            "format" : "double",
+            "type" : "number"
+          },
+          "itemId" : {
+            "description" : "Id de l'item, par exemple Desc_IronPlate_C",
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "itemId" ],
+        "type" : "object"
+      },
       "StepDto" : {
         "properties" : {
           "id" : {
@@ -673,6 +1254,94 @@
         },
         "summary" : "Liste les recettes alternatives, triées par nom",
         "tags" : [ "alternate-recipe-controller" ]
+      }
+    },
+    "/api/factory-reports" : {
+      "post" : {
+        "description" : "Reçoit le relevé d'une sauvegarde (machines, inventaires, schematics achetés) et rend le bilan par item, les machines sous-utilisées avec leur cause, l'électricité et la progression. Les machines, recettes et schematics inconnus du catalogue sont ignorés et comptés. Le corps est limité à 16 Mo.",
+        "operationId" : "report",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FactorySnapshotDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FactoryReportDto"
+                }
+              }
+            },
+            "description" : "Tableau de bord calculé"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "examples" : {
+                  "horloge nulle" : {
+                    "description" : "horloge nulle",
+                    "value" : {
+                      "detail" : "La requête enfreint une ou plusieurs règles.",
+                      "errors" : [ {
+                        "field" : "machines[0].clock",
+                        "message" : "doit être dans ]0 ; 2,5], reçu 0.0"
+                      } ],
+                      "instance" : "/api/factory-reports",
+                      "status" : 400,
+                      "title" : "Requête invalide",
+                      "type" : "/problems/invalid-request"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvalidRequestProblem"
+                }
+              }
+            },
+            "description" : "Relevé invalide (`/problems/invalid-request`), champ par champ"
+          },
+          "413" : {
+            "content" : {
+              "application/problem+json" : {
+                "examples" : {
+                  "relevé trop gros" : {
+                    "description" : "relevé trop gros",
+                    "value" : {
+                      "detail" : "Le relevé d'usine dépasse 16 Mo.",
+                      "instance" : "/api/factory-reports",
+                      "status" : 413,
+                      "title" : "Corps trop volumineux",
+                      "type" : "/problems/payload-too-large"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayloadTooLargeProblem"
+                }
+              }
+            },
+            "description" : "Corps de plus de 16 Mo (`/problems/payload-too-large`)"
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InternalErrorProblem"
+                }
+              }
+            },
+            "description" : "Erreur interne (`/problems/internal-error`), sans détail"
+          }
+        },
+        "summary" : "Calcule le tableau de bord d'une usine",
+        "tags" : [ "factory-report-controller" ]
       }
     },
     "/api/items" : {

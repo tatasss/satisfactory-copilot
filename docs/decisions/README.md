@@ -50,3 +50,9 @@ Texte repris de l'index de `CONTEXT.md` (2026-11-29), où il était seul. Specs 
 Point ouvert « Recherches du MAM inaccessibles par l'API ». Sur les vraies données : 120 recherches du MAM, dont 13 de FICSMAS (événement) ; `mSchematicDependencies` et `mSubCategories` sont vides pour toutes, aucun lien parent : la forme des arbres n'est pas dans les fichiers du jeu.
 
 [D-94](D-94.md), [D-95](D-95.md), [D-96](D-96.md), [D-97](D-97.md), [D-98](D-98.md), [D-99](D-99.md), [D-100](D-100.md), [D-101](D-101.md), [D-102](D-102.md), [D-103](D-103.md), [D-104](D-104.md), [D-105](D-105.md), [D-106](D-106.md), [D-107](D-107.md), [D-108](D-108.md), [D-109](D-109.md), [D-110](D-110.md), [D-112](D-112.md).
+
+### Tableau de bord des usines (roundtable du 2026-11-30, D-114 et suivantes)
+
+Tableau de bord alimenté par la sauvegarde, sans saisie manuelle. Faisabilité vérifiée le 2026-11-30 sur une vraie partie (`docs/extension.md`) : 11 982 objets lus en 0,3 s, 136 machines et extracteurs avec recette, horloge et productivité mesurée ; la ressource des foreuses n'est qu'une référence au nœud de la carte.
+
+[D-114](D-114.md), [D-115](D-115.md), [D-116](D-116.md), [D-117](D-117.md), [D-118](D-118.md), [D-119](D-119.md), [D-120](D-120.md), [D-121](D-121.md), [D-122](D-122.md), [D-123](D-123.md), [D-124](D-124.md), [D-125](D-125.md).

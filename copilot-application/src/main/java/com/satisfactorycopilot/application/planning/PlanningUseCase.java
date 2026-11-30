@@ -10,19 +10,23 @@ import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
 import com.satisfactorycopilot.domain.Schematic;
 import com.satisfactorycopilot.domain.SchematicId;
+import com.satisfactorycopilot.domain.SchematicType;
 import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.PlanMode;
 import com.satisfactorycopilot.solver.PlanRequest;
 import com.satisfactorycopilot.solver.PlanResult;
 import com.satisfactorycopilot.solver.ProductionPlanner;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -74,7 +78,9 @@ public class PlanningUseCase {
      * actuelle ne les remplace. Chaque essai n'est que le diagnostic d'atteignabilité du solveur, sans LP.
      */
     List<Schematic> missingResearch(PlanQuery query) {
-        Set<String> checked = new HashSet<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
+        // Recherches déjà cochées : en mode schematicIds, ce sont celles de la progression de la sauvegarde.
+        Set<String> checked = new HashSet<>(Objects.requireNonNullElse(
+                query.schematicIds() != null ? query.schematicIds() : query.mamResearchIds(), List.<String>of()));
         List<Schematic> displayed = new CatalogQueries(catalogSource).mamResearch().stream()
                 .flatMap(tree -> tree.researches().stream())
                 .map(CatalogQueries.MamResearch::schematic)
@@ -106,11 +112,25 @@ public class PlanningUseCase {
         return research.name().startsWith("Discontinued");
     }
 
+    /**
+     * Les cibles sont-elles atteignables avec {@code extra} en plus ? La recherche s'ajoute là où la demande lit sa
+     * progression : à {@code schematicIds} quand elle est exacte (D-122, {@code mamResearchIds} y est ignoré), sinon à
+     * {@code mamResearchIds}.
+     */
     private boolean reachable(PlanQuery query, List<Schematic> extra) {
-        List<String> research = new ArrayList<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
-        extra.forEach(schematic -> research.add(schematic.id().value()));
-        PlanQuery trial = new PlanQuery(query.targets(), query.alternateRecipeIds(), query.tier(), query.mode(),
-                query.resourceLimits(), research);
+        List<String> added = extra.stream().map(schematic -> schematic.id().value()).toList();
+        PlanQuery trial;
+        if (query.schematicIds() != null) {
+            List<String> schematics = new ArrayList<>(query.schematicIds());
+            schematics.addAll(added);
+            trial = new PlanQuery(query.targets(), query.alternateRecipeIds(), query.tier(), query.mode(),
+                    query.resourceLimits(), query.mamResearchIds(), schematics);
+        } else {
+            List<String> research = new ArrayList<>(Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of()));
+            research.addAll(added);
+            trial = new PlanQuery(query.targets(), query.alternateRecipeIds(), query.tier(), query.mode(),
+                    query.resourceLimits(), research, null);
+        }
         return planner.unreachable(catalogSource.catalog(), toPlanRequest(trial)).isEmpty();
     }
 
@@ -132,11 +152,29 @@ public class PlanningUseCase {
         for (PlanQuery.Target target : query.targets()) {
             targets.put(ItemId.of(target.itemId()), Rate.perMinute(target.ratePerMinute()));
         }
-        int tier = Objects.requireNonNullElse(query.tier(), PlanQuery.DEFAULT_TIER);
-        Set<SchematicId> base = new HashSet<>(Progression.upToTier(catalog, tier).unlocked());
-        // Les recherches du MAM cochées s'ajoutent au palier, toutes leurs recettes comprises (D-94, D-97).
-        for (String research : Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of())) {
-            base.add(SchematicId.of(research));
+        Set<SchematicId> base;
+        if (query.schematicIds() != null) {
+            // Progression exacte de la sauvegarde (D-122) : ni palier ni recherches saisies. Les ids inconnus sont
+            // ignorés. Les schematics d'alternative (disque dur) sont écartés : leur recette ne s'active que cochée
+            // dans alternateRecipeIds (D-34) ; celles qu'une recherche du MAM accorde restent automatiques (D-97).
+            // La sauvegarde liste aussi ce qu'une alternative accorde (réel : « Quartz purifié » accorde « Silice
+            // distillée », un schematic CUSTOM dont la recette n'est pas marquée alternative) : écarté de même, pour que
+            // le mode importé se comporte comme le mode manuel.
+            Set<SchematicId> known = query.schematicIds().stream().map(SchematicId::of)
+                    .filter(id -> catalog.schematic(id).isPresent())
+                    .collect(Collectors.toCollection(HashSet::new));
+            Set<SchematicId> grantedByAlternates = grantedByAlternates(catalog, known);
+            base = known.stream()
+                    .filter(id -> catalog.schematic(id).orElseThrow().type() != SchematicType.ALTERNATE)
+                    .filter(id -> !grantedByAlternates.contains(id))
+                    .collect(Collectors.toCollection(HashSet::new));
+        } else {
+            int tier = Objects.requireNonNullElse(query.tier(), PlanQuery.DEFAULT_TIER);
+            base = new HashSet<>(Progression.upToTier(catalog, tier).unlocked());
+            // Les recherches du MAM cochées s'ajoutent au palier, toutes leurs recettes comprises (D-94, D-97).
+            for (String research : Objects.requireNonNullElse(query.mamResearchIds(), List.<String>of())) {
+                base.add(SchematicId.of(research));
+            }
         }
         Progression byTier = new Progression(base);
         // Recettes autorisées : celles du palier et des recherches, plus exactement les alternatives cochées (D-17,
@@ -163,5 +201,29 @@ public class PlanningUseCase {
             request = request.withCap(ItemId.of(limit.itemId()), Rate.perMinute(limit.ratePerMinute()));
         }
         return request;
+    }
+
+    /**
+     * Schematics accordés, de proche en proche, par les schematics ALTERNATE de {@code known} (parcours gardé contre les
+     * cycles), sauf ceux de démarrage, acquis d'office. Sur les données réelles, un seul cas, et aucun de ces schematics
+     * n'est aussi accordé par un schematic d'un autre type : le cas d'un schematic accordé par une alternative et par
+     * une recherche n'est donc pas traité, il resterait écarté.
+     */
+    private static Set<SchematicId> grantedByAlternates(GameCatalog catalog, Set<SchematicId> known) {
+        Set<SchematicId> granted = new HashSet<>();
+        Deque<SchematicId> toVisit = new ArrayDeque<>();
+        for (SchematicId id : known) {
+            Schematic schematic = catalog.schematic(id).orElseThrow();
+            if (schematic.type() == SchematicType.ALTERNATE) {
+                toVisit.addAll(schematic.grantedSchematics());
+            }
+        }
+        while (!toVisit.isEmpty()) {
+            Optional<Schematic> next = catalog.schematic(toVisit.pop());
+            if (next.isPresent() && !next.get().starting() && granted.add(next.get().id())) {
+                toVisit.addAll(next.get().grantedSchematics());
+            }
+        }
+        return granted;
     }
 }

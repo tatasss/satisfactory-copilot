@@ -144,4 +144,42 @@ class PlanQueryValidatorTest {
                 new FieldError("mamResearchIds[2]",
                         "Research_Caterium_XenoZapper_C n'est pas une recherche du MAM proposée"));
     }
+
+    private static PlanQuery exact(Integer tier, List<String> research, String... schematics) {
+        return new PlanQuery(List.of(new PlanQuery.Target("Desc_Plastic_C", 10.0)), null, tier, null, null, research,
+                java.util.Arrays.asList(schematics));
+    }
+
+    @Test
+    void exact_progression_alone_is_accepted_and_unknown_schematics_are_ignored() {
+        assertThatCode(() -> PlanQueryValidator.validate(exact(null, null, "Schematic_5-1_C", "Schematic_Inconnu_C"),
+                catalog)).doesNotThrowAnyException();
+        assertThatCode(() -> PlanQueryValidator.validate(exact(null, List.of(), "Schematic_5-1_C"), catalog))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void exact_progression_with_a_tier_is_an_invalid_request() {
+        InvalidPlanQueryException e = rejected(exact(5, null, "Schematic_5-1_C"));
+
+        assertThat(e.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(e.errors()).containsExactly(new FieldError("schematicIds",
+                "La progression vient soit de la sauvegarde (schematicIds), soit du palier et des recherches du MAM, pas des deux."));
+    }
+
+    @Test
+    void exact_progression_with_mam_research_is_an_invalid_request() {
+        InvalidPlanQueryException e = rejected(exact(null, List.of("Research_Sulfur_LiquidFuel_C"), "Schematic_5-1_C"));
+
+        assertThat(e.errors()).extracting(FieldError::field).containsExactly("schematicIds");
+    }
+
+    @Test
+    void a_null_or_blank_schematic_id_is_an_invalid_request() {
+        InvalidPlanQueryException e = rejected(exact(null, null, null, " "));
+
+        assertThat(e.errors()).containsExactly(
+                new FieldError("schematicIds[0]", "ne doit pas être nul"),
+                new FieldError("schematicIds[1]", "est obligatoire, reçu une chaîne vide"));
+    }
 }

@@ -79,6 +79,13 @@ class RealGameDataTest {
         });
         assertThat(variable).allSatisfy(id -> assertThat(catalog.machine(MachineId.of(id)).orElseThrow().powerMW()).isZero());
 
+        // Tableau de bord des usines (D-124) : bâtiments sans recette, chargés pour leur nom et leur puissance.
+        assertThat(catalog.machine(MachineId.of("Build_MinerMk1_C"))).map(m -> m.powerMW()).hasValue(5.0);
+        assertThat(catalog.machine(MachineId.of("Build_MinerMk2_C"))).map(m -> m.powerMW()).hasValue(15.0);
+        assertThat(catalog.machine(MachineId.of("Build_MinerMk3_C"))).map(m -> m.powerMW()).hasValue(45.0);
+        assertThat(catalog.machine(MachineId.of("Build_GeneratorCoal_C"))).map(m -> m.powerMW()).hasValue(0.0);
+        assertThat(catalog.machine(MachineId.of("Build_PipelinePump_C"))).map(m -> m.powerMW()).hasValue(4.0);
+
         // Étape 2, T5 : recette synthétique de l'eau (D-09, E-17 à E-20).
         assertThat(catalog.machine(MachineId.of("Build_WaterPump_C"))).map(m -> m.powerMW()).hasValue(20.0);
         assertThat(catalog.recipe(RecipeId.of("Synthetic_WaterExtraction_C"))).hasValueSatisfying(water -> {

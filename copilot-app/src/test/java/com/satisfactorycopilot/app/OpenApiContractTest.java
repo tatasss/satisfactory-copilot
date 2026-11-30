@@ -112,6 +112,45 @@ class OpenApiContractTest {
                         .map(Enum::name).toArray(String[]::new));
     }
 
+    @Test
+    void the_factory_report_power_block_keeps_its_own_thirteen_fields() throws Exception {
+        JsonNode schemas = MAPPER.readTree(HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
+                HttpResponse.BodyHandlers.ofString()).body()).get("components").get("schemas");
+
+        String ref = schemas.get("FactoryReportDto").get("properties").get("power").get("$ref").asString();
+        assertThat(ref).isEqualTo("#/components/schemas/FactoryPowerDto");
+        assertThat(schemas.get("FactoryPowerDto").get("properties")).hasSize(13);
+        // Le bloc de puissance d'un plan garde le sien, distinct.
+        assertThat(schemas.get("PowerDto").get("properties")).hasSize(2);
+    }
+
+    @Test
+    void no_two_dto_records_publish_the_same_schema_name() throws Exception {
+        java.util.Map<String, String> owners = new java.util.TreeMap<>();
+        java.util.List<String> collisions = new java.util.ArrayList<>();
+        Path dtoDir = Path.of(com.satisfactorycopilot.app.api.dto.PlanResponse.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI()).resolve("com/satisfactorycopilot/app/api/dto");
+        try (var files = Files.list(dtoDir)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                String className = "com.satisfactorycopilot.app.api.dto."
+                        + file.getFileName().toString().replace(".class", "");
+                Class<?> type = Class.forName(className);
+                if (!type.isRecord()) {
+                    continue;
+                }
+                var schema = type.getAnnotation(io.swagger.v3.oas.annotations.media.Schema.class);
+                String name = schema == null || schema.name().isEmpty() ? type.getSimpleName() : schema.name();
+                String previous = owners.put(name, type.getName());
+                if (previous != null) {
+                    collisions.add(name + " : " + previous + " et " + type.getName());
+                }
+            }
+        }
+        assertThat(collisions).as("Deux records publiés sous le même nom de schéma OpenAPI").isEmpty();
+        assertThat(owners).containsKeys("FactoryPowerDto", "PowerDto", "SnapshotPositionDto");
+    }
+
     private static java.util.List<String> names(JsonNode array) {
         assertThat(array).isNotNull();
         java.util.List<String> names = new java.util.ArrayList<>();
