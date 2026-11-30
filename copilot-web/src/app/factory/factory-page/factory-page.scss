@@ -1,5 +1,6 @@
 // L'écran tient dans la hauteur que l'application lui laisse sous la barre du haut (voir app.scss) : la barre de dépôt
-// reste en haut, et seule la zone `.sections` défile, une section par écran.
+// reste en haut, et l'accordéon remplit le reste, la section ouverte prenant toute la place que les en-têtes repliés
+// ne prennent pas.
 :host {
   display: flex;
   flex: 1;
@@ -26,87 +27,269 @@
   padding: 12px 24px;
 }
 
-// Zone de défilement : positionnée dans la place restante, sa hauteur est définie, donc le `min-height: 100%` des
-// sections vaut exactement un écran. `proximity` : une section plus haute que l'écran défile librement. `.viewport` est
-// le conteneur de taille dont la requête `@container` plus bas lit la hauteur : celle de la zone, pas de la fenêtre.
+// La place restante sous la barre de dépôt, de hauteur définie. C'est le conteneur de taille dont la requête
+// `@container` plus bas lit la hauteur : celle de la zone, pas de la fenêtre.
 .viewport {
-  position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   container-type: size;
 }
 
-// Région focalisable : Page suiv., Espace et les flèches la font défiler. Le contour n'apparaît qu'au clavier, et à
-// l'intérieur de la zone (elle est rognée par son propre `overflow`).
-.sections {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  scroll-snap-type: y proximity;
-
-  &:focus {
-    outline: none;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: -2px;
-  }
-}
-
-.block {
+.accordion {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 8px;
   box-sizing: border-box;
   width: 100%;
+  min-height: 0;
   max-width: 1200px;
-  min-height: 100%;
   margin: 0 auto;
-  // À droite, la place du sommaire.
-  padding: 16px 56px 16px 24px;
-  scroll-snap-align: start;
+  padding: 0 24px 8px;
 }
 
-// Le bilan occupe la place restante de sa section, pour que son nombre de lignes suive la hauteur de la zone : sa
-// hauteur est donc définie (exactement la zone) et non fixée par son contenu. Le nombre de lignes par page et le
-// défilement du tableau absorbent le reste.
-.balance {
-  height: 100%;
+// Un panneau replié ne prend que son en-tête ; le panneau ouvert prend tout le reste (`flex: 1 1 0`) et son contenu
+// défile dedans s'il est plus haut. Les en-têtes font 48 px, ouverts comme repliés, pour que la page ne saute pas.
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  --mat-expansion-container-background-color: var(--mat-sys-surface-container);
+
+  &.mat-expanded {
+    flex: 1 1 0;
+  }
 }
 
-.balance app-balance-table {
+// Les jetons de hauteur sont posés sur l'en-tête lui-même : posés sur `.panel`, les panneaux de machines imbriqués de
+// `underused-list` les hériteraient.
+mat-expansion-panel-header {
+  flex: none;
+  --mat-expansion-header-collapsed-state-height: 48px;
+  --mat-expansion-header-expanded-state-height: 48px;
+}
+
+// Titre sur une ligne, résumé dans la place qui reste : son premier élément ne se tronque pas, le second oui (avec des
+// points de suspension, et son texte complet en infobulle).
+mat-panel-title {
+  flex: none;
+  white-space: nowrap;
+}
+
+.summary {
+  flex: 1 1 0;
+  gap: 4px 24px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.part {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--mat-sys-body-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &:first-child {
+    flex: none;
+  }
+
+  &.negative {
+    color: var(--mat-sys-error);
+  }
+}
+
+// Seuls les nombres sont à chasse fixe ; le signe moins porte le sens, la couleur ne fait que l'appuyer.
+.mono {
+  font-family: var(--app-font-mono);
+}
+
+.balance-table {
   flex: 1;
   min-height: 0;
 }
 
-// Focalisé par programme quand on saute à la section : le contour n'apparaît qu'au clavier.
-.block-title {
-  margin: 0;
-  font: var(--mat-sys-title-large);
-
-  &:focus {
-    outline: none;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
-}
-
-.heading {
-  flex: 1 1 16rem;
-}
-
+// Projetée dans la colonne `.intro` du bilan : pas de base flex, qui y deviendrait une hauteur.
 .block-hint {
   margin: 0;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
 }
 
+// Les éléments internes du panneau (enveloppe, contenu, corps) sont à Material : seuls des enfants directs, pour ne pas
+// toucher aux panneaux de machines imbriqués dans « Machines arrêtées ou sous-utilisées ».
+:host ::ng-deep {
+  .panel > .mat-expansion-panel-content-wrapper {
+    flex: none;
+  }
+
+  .panel.mat-expanded > .mat-expansion-panel-content-wrapper {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  // Le corps remplit le panneau ouvert et défile quand son contenu est trop haut ; le bilan, lui, se règle sur sa
+  // hauteur (lignes par page) et la remplit.
+  .panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 16px 8px;
+  }
+
+  .balance-panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 959px) {
+  .top {
+    padding: 8px 16px;
+  }
+
+  .accordion {
+    padding: 0 16px 12px;
+  }
+}
+
+// Écran étroit : le titre passe à la ligne et le résumé tombe dessous, au lieu d'être coupé ; l'en-tête prend la hauteur
+// de son contenu (au moins 48 px). Au-dessus de cette largeur, rien ne change.
+@media (max-width: 599px) {
+  mat-expansion-panel-header {
+    --mat-expansion-header-collapsed-state-height: auto;
+    --mat-expansion-header-expanded-state-height: auto;
+    min-height: 48px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  mat-panel-title {
+    white-space: normal;
+  }
+
+  .summary {
+    flex: none;
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-right: 0;
+  }
+
+  // Chaque partie passe elle-même à la ligne plutôt que d'être coupée par des points de suspension.
+  .part {
+    min-width: 0;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  :host ::ng-deep .panel > .mat-expansion-panel-header .mat-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep .panel > .mat-expansion-panel-content-wrapper {
+    transition: none;
+  }
+}
+
+// Zone très basse (moins de 482 px) : plus de hauteur imposée, les panneaux s'empilent à leur hauteur naturelle,
+// l'accordéon défile (pas la page) et le tableau garde une hauteur fixe (sa place ne dépend plus de celle de la zone). Seuil =
+// 3 en-têtes de 48 + bord du corps (4 + 8) + barre de recherche 40 + espace 8 + en-tête du tableau 56 + bordure 2 +
+// paginateur 56 + marge basse de l'accordéon 8 = 326 px ; 3 lignes de 52 px = 156 px ; soit 482 px. Mesuré dans Chrome :
+// à 1366×768, la zone fait 489 px et garde l'accordéon avec 3 lignes sans défilement.
+@container (max-height: 482px) {
+  .accordion {
+    overflow-y: auto;
+  }
+
+  .panel.mat-expanded {
+    flex: none;
+  }
+
+  .balance-table {
+    flex: none;
+    height: 32rem;
+  }
+
+  :host ::ng-deep {
+    .panel.mat-expanded > .mat-expansion-panel-content-wrapper {
+      flex: none;
+    }
+
+    .panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
+      flex: none;
+      overflow: visible;
+    }
+  }
+}
+
+// Impression : la page reprend sa hauteur naturelle (app.scss) et tous les panneaux s'impriment ouverts, le contenu
+// replié forcé visible (Material le met à hauteur nulle). Les résumés et les flèches n'ont pas de sens sur papier.
+@media print {
+  .viewport {
+    container-type: normal;
+  }
+
+  .accordion {
+    flex: none;
+    padding: 0;
+  }
+
+  .panel,
+  .panel.mat-expanded,
+  .balance-table {
+    flex: none;
+    overflow: visible;
+  }
+
+  .balance-table {
+    height: auto;
+  }
+
+  .summary {
+    display: none;
+  }
+
+  :host ::ng-deep {
+    .panel > .mat-expansion-panel-content-wrapper {
+      flex: none;
+      height: auto;
+      grid-template-rows: 1fr;
+    }
+
+    .panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content {
+      visibility: visible;
+    }
+
+    .panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
+      flex: none;
+      overflow: visible;
+    }
+
+    .panel > .mat-expansion-panel-header .mat-expansion-indicator {
+      display: none;
+    }
+  }
+}
+
 .hint {
   margin: 0;
+  font: var(--mat-sys-body-small);
+}
+
+.all-closed {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 8px;
+  color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-small);
 }
 
@@ -118,111 +301,4 @@
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-large);
   text-align: center;
-}
-
-// Sommaire : trois points à droite, au milieu de la hauteur, au-dessus de la zone de défilement (qui le suit dans le
-// DOM, d'où le `z-index`).
-.outline {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  right: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  transform: translateY(-50%);
-}
-
-// Cible tactile de 24 px autour d'un point de 12 px.
-.dot {
-  display: block;
-  box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  border-radius: var(--mat-sys-corner-full);
-  background: radial-gradient(circle, var(--mat-sys-outline) 0 6px, transparent 6.5px);
-
-  &:hover {
-    background: radial-gradient(circle, var(--mat-sys-on-surface) 0 6px, transparent 6.5px);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 0;
-  }
-
-  // Section courante : aria-current porte le sens, la couleur et la taille le montrent.
-  &[aria-current] {
-    background: radial-gradient(circle, var(--mat-sys-primary) 0 8px, transparent 8.5px);
-  }
-}
-
-@media (max-width: 959px) {
-  .top {
-    padding: 8px 16px;
-  }
-
-  .block {
-    padding: 12px 40px 12px 16px;
-  }
-
-  .outline {
-    right: 8px;
-  }
-}
-
-// Zone très basse (moins de 24 rem, soit 384 px) : plus d'aimantation ni de hauteur d'écran, les sections s'empilent et
-// le tableau garde une hauteur fixe (sa place ne dépend plus de celle de la zone). Seuil = surcoût fixe + 3 lignes :
-// marges de la section 32 + ligne d'en-tête (titre 28 + aide 16, recherche compacte de 40) 44 + espace 8 + en-tête du
-// tableau 56 + paginateur 56 + bordure 2 + espace 8 + note « inconnue » 20 = 226 px ; 3 lignes de 52 px = 156 px ;
-// 382 px, arrondis à 24 rem (384 px).
-@container (max-height: 24rem) {
-  .sections {
-    scroll-snap-type: none;
-  }
-
-  .block,
-  .balance {
-    height: auto;
-    min-height: 0;
-    scroll-snap-align: none;
-  }
-
-  .balance app-balance-table {
-    flex: none;
-    height: 32rem;
-  }
-}
-
-// Impression : la page reprend sa hauteur naturelle (app.scss), tout le contenu s'étale sur les feuilles, sans zone de
-// défilement, sans aimantation et sans sommaire.
-@media print {
-  .viewport {
-    container-type: normal;
-  }
-
-  .sections {
-    position: static;
-    overflow: visible;
-    scroll-snap-type: none;
-  }
-
-  .block,
-  .balance {
-    height: auto;
-    min-height: 0;
-    scroll-snap-align: none;
-  }
-
-  .balance app-balance-table {
-    flex: none;
-    height: auto;
-  }
-
-  .outline {
-    display: none;
-  }
 }

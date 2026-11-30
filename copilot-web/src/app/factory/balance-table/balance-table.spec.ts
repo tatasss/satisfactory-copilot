@@ -72,7 +72,7 @@ describe('BalanceTable', () => {
     expect(element.querySelector('td.negative')).toBeNull();
   });
 
-  it('affiche « inconnue » pour la production d’un extracteur, sans valeur fausse, avec sa note (D-117)', async () => {
+  it('affiche « inconnue » pour la production d’un extracteur, sans valeur fausse, avec sa note dans la barre (D-117)', async () => {
     const { table, element } = await render();
     const row = (await table.getRows())[1];
 
@@ -83,6 +83,7 @@ describe('BalanceTable', () => {
       net: '≥ −120 /min',
     });
     expect(visibleText(element.querySelector('.note'))).toContain('pureté des nœuds n’est pas lue');
+    expect(element.querySelector('.toolbar .intro .note')).not.toBeNull();
   });
 
   it('n’affiche pas la note quand toutes les productions sont connues', async () => {
@@ -122,7 +123,10 @@ describe('BalanceTable', () => {
     it('propose un champ « Rechercher un item »', () => {
       const element: HTMLElement = mount(FACTORY_REPORT.balance).nativeElement;
 
-      expect(visibleText(element.querySelector('mat-label'))).toBe('Rechercher un item');
+      expect(element.querySelector('mat-label')).toBeNull();
+      const input = element.querySelector('input');
+      expect(input?.getAttribute('placeholder')).toBe('Rechercher un item');
+      expect(input?.getAttribute('aria-label')).toBe('Rechercher un item');
     });
 
     it('filtre sur le nom sans tenir compte des accents ni de la casse', async () => {
@@ -374,6 +378,40 @@ describe('BalanceTable', () => {
         expect(await bar.getRangeLabel()).toBe('10 – 18 sur 40');
       });
 
+      it('retrouve la même première ligne à la réouverture, quelles que soient les hauteurs traversées entre-temps', async () => {
+        const fixture = mount(lines(40));
+        const bar = await paginator(fixture);
+        await bar.goToNextPage();
+        await bar.goToNextPage();
+        resize(fixture, 600);
+        const before = await bar.getRangeLabel();
+
+        // Fermeture, puis les hauteurs intermédiaires de l'animation d'ouverture.
+        resize(fixture, 0);
+        resize(fixture, 150);
+        resize(fixture, 400);
+        resize(fixture, 250);
+        resize(fixture, 600);
+
+        expect(before).toBe('28 – 36 sur 40');
+        expect(await bar.getRangeLabel()).toBe(before);
+      });
+
+      it('reprend l’ancrage au dernier changement de page demandé, et le remet à zéro avec une recherche', async () => {
+        const fixture = mount(lines(40));
+        const bar = await paginator(fixture);
+        resize(fixture, 600);
+        await bar.goToNextPage();
+        expect(await bar.getRangeLabel()).toBe('10 – 18 sur 40');
+
+        resize(fixture, 400);
+        expect(await bar.getRangeLabel()).toBe('6 – 10 sur 40');
+
+        await (await TestbedHarnessEnvironment.loader(fixture).getHarness(MatInputHarness)).setValue('item');
+        resize(fixture, 600);
+        expect(await bar.getRangeLabel()).toBe('1 – 9 sur 40');
+      });
+
       it('ne touche pas à la taille de page pendant l’impression', async () => {
         const fixture = mount(lines(40));
         resize(fixture, 600);
@@ -388,6 +426,26 @@ describe('BalanceTable', () => {
         window.dispatchEvent(new Event('afterprint'));
         fixture.detectChanges();
         expect(await (await paginator(fixture)).getRangeLabel()).toBe('1 – 9 sur 40');
+      });
+
+      it('garde la taille de page d’avant quand le panneau se replie (hauteur nulle), au lieu de retomber à 15', async () => {
+        const fixture = mount(lines(40));
+        resize(fixture, 600);
+
+        resize(fixture, 0);
+
+        expect(await (await paginator(fixture)).getRangeLabel()).toBe('1 – 9 sur 40');
+      });
+
+      it('recalcule à la réouverture du panneau, avec la nouvelle hauteur', async () => {
+        const fixture = mount(lines(40));
+        resize(fixture, 600);
+        resize(fixture, 0);
+
+        resize(fixture, 400);
+
+        expect(rowsPerPage(400, 56, 56, 52)).toBe(5);
+        expect(await (await paginator(fixture)).getRangeLabel()).toBe('1 – 5 sur 40');
       });
 
       it('retombe sur 15 lignes si ResizeObserver n’existe pas', async () => {

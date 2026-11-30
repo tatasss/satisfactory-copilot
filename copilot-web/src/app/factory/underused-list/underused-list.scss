@@ -2,6 +2,12 @@
   display: block;
 }
 
+// Les panneaux de groupe n'héritent pas des jetons que `factory-page` pose sur les sections de l'accordéon (fond du
+// conteneur) : ils gardent ceux de Material.
+mat-expansion-panel {
+  --mat-expansion-container-background-color: var(--mat-sys-surface);
+}
+
 .subtitle {
   margin: 16px 0 8px;
   font: var(--mat-sys-title-small);
@@ -65,4 +71,23 @@
   margin: 8px 0 0;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
+}
+
+// Impression : les machines de chaque groupe s'impriment, le contenu replié de Material (enveloppe à hauteur nulle,
+// contenu `visibility: hidden`) est forcé visible, comme pour les sections de `factory-page`. Les flèches n'ont pas de sens.
+@media print {
+  :host ::ng-deep {
+    .mat-expansion-panel-content-wrapper {
+      height: auto;
+      grid-template-rows: 1fr;
+    }
+
+    .mat-expansion-panel-content {
+      visibility: visible;
+    }
+
+    .mat-expansion-indicator {
+      display: none;
+    }
+  }
 }

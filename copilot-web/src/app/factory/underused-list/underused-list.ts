@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { ApplicationRef, Component, DestroyRef, computed, inject, input, viewChildren } from '@angular/core';
 import {
   MatAccordion,
   MatExpansionPanel,
@@ -15,7 +15,7 @@ import type {
   FactoryUnderusedMachineDto,
   FactoryUnmeasuredDto,
 } from '../../api/generated';
-import { formatPosition, formatRatio } from '../../shared/format/factory-format';
+import { formatLoss, formatPosition, formatRatio } from '../../shared/format/factory-format';
 import { type ItemInfos, itemName, itemRate } from '../item-infos';
 
 interface MachineRow {
@@ -103,13 +103,48 @@ export class UnderusedList {
           loss:
             group.lostPerMinute === null || group.lostItemId === null
               ? LOSS_UNKNOWN
-              : `−${itemRate(items, group.lostItemId, group.lostPerMinute)} de ${itemName(items, group.lostItemId)}`,
+              : formatLoss(itemRate(items, group.lostItemId, group.lostPerMinute), itemName(items, group.lostItemId)),
           machines: group.machines.map(row => this.machineRow(row)),
         } satisfies GroupView,
       };
     });
     return [...views.filter(entry => entry.extractor), ...views.filter(entry => !entry.extractor)].map(entry => entry.view);
   });
+
+  private readonly panels = viewChildren(MatExpansionPanel);
+  private readonly application = inject(ApplicationRef);
+
+  /** Panneaux de groupe que l'impression a ouverts, à refermer ensuite ; vide hors impression. */
+  private openedForPrint: MatExpansionPanel[] = [];
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    window.addEventListener('beforeprint', this.beforePrint);
+    window.addEventListener('afterprint', this.afterPrint);
+    destroyRef.onDestroy(() => {
+      window.removeEventListener('beforeprint', this.beforePrint);
+      window.removeEventListener('afterprint', this.afterPrint);
+    });
+  }
+
+  /**
+   * Impression : les machines d'un groupe ne sont rendues qu'une fois son panneau déplié (`matExpansionPanelContent`) ;
+   * on déplie donc tous les groupes avant d'imprimer, rendu forcé tout de suite car l'impression n'attend pas.
+   */
+  private readonly beforePrint = (): void => {
+    this.openedForPrint = this.panels().filter(panel => !panel.expanded);
+    for (const panel of this.openedForPrint) {
+      panel.open();
+    }
+    this.application.tick();
+  };
+
+  private readonly afterPrint = (): void => {
+    for (const panel of this.openedForPrint) {
+      panel.close();
+    }
+    this.openedForPrint = [];
+  };
 
   protected readonly unmeasuredLine = computed(() => {
     const { recipes, machines } = this.unmeasured();

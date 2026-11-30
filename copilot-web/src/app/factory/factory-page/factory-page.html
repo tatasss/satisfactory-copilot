@@ -1,3 +1,13 @@
+<ng-template #summaryParts let-parts>
+  @for (part of parts; track $index) {
+    <span class="part" [class.negative]="part.negative">
+      @for (segment of part.segments; track $index) {
+        <span [class.mono]="segment.mono">{{ segment.text }}</span>
+      }
+    </span>
+  }
+</ng-template>
+
 <div class="page">
   <div class="top">
     <app-save-drop
@@ -18,41 +28,39 @@
   </div>
 
   <div class="viewport">
-    @if (report()) {
-      <nav class="outline" aria-label="Sections">
-        @for (target of targets; track target.id) {
-          <button
-            type="button"
-            class="dot"
-            [attr.aria-label]="target.label"
-            [attr.title]="target.label"
-            [attr.aria-current]="active() === target.id ? 'location' : null"
-            (click)="goTo(target.id)"
-          ></button>
-        }
-      </nav>
-    }
-
-    <div
-      #scroller
-      class="sections"
-      tabindex="0"
-      role="region"
-      aria-label="Sections de l’usine"
-      (scroll)="scrolled()"
-    >
-      @if (report(); as report) {
-        <section #section class="block balance" aria-labelledby="balance-title">
-          <app-balance-table [balance]="report.balance" [items]="items()">
-            <div class="heading">
-              <h2 id="balance-title" class="block-title" tabindex="-1">Bilan par item</h2>
-              <p class="block-hint">Débits réels mesurés par le jeu, par minute.</p>
-            </div>
+    @if (report(); as report) {
+      <mat-accordion class="accordion" displayMode="flat">
+        <mat-expansion-panel
+          class="section panel balance-panel"
+          [expanded]="open() === 'balance'"
+          (expandedChange)="toggled('balance', $event)"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>Bilan par item</mat-panel-title>
+            @if (open() !== 'balance') {
+              <mat-panel-description class="summary" [attr.title]="balanceSummary().title">
+                <ng-container *ngTemplateOutlet="summaryParts; context: { $implicit: balanceSummary().parts }" />
+              </mat-panel-description>
+            }
+          </mat-expansion-panel-header>
+          <app-balance-table class="balance-table" [balance]="report.balance" [items]="items()">
+            <p class="block-hint">Débits réels mesurés par le jeu, par minute.</p>
           </app-balance-table>
-        </section>
+        </mat-expansion-panel>
 
-        <section #section class="block underused" aria-labelledby="underused-title">
-          <h2 id="underused-title" class="block-title" tabindex="-1">Machines arrêtées ou sous-utilisées</h2>
+        <mat-expansion-panel
+          class="section panel underused-panel"
+          [expanded]="open() === 'underused'"
+          (expandedChange)="toggled('underused', $event)"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>Machines arrêtées ou sous-utilisées</mat-panel-title>
+            @if (open() !== 'underused') {
+              <mat-panel-description class="summary" [attr.title]="underusedSummary().title">
+                <ng-container *ngTemplateOutlet="summaryParts; context: { $implicit: underusedSummary().parts }" />
+              </mat-panel-description>
+            }
+          </mat-expansion-panel-header>
           <app-underused-list
             [groups]="report.underused"
             [extractors]="report.extractors"
@@ -60,16 +68,30 @@
             [noRecipe]="report.ignored.noRecipe"
             [items]="items()"
           />
-        </section>
+        </mat-expansion-panel>
 
-        <section #section class="block power" aria-labelledby="power-title">
-          <h2 id="power-title" class="block-title" tabindex="-1">Électricité</h2>
+        <mat-expansion-panel
+          class="section panel power-panel"
+          [expanded]="open() === 'power'"
+          (expandedChange)="toggled('power', $event)"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>Électricité</mat-panel-title>
+            @if (open() !== 'power') {
+              <mat-panel-description class="summary" [attr.title]="powerSummary().title">
+                <ng-container *ngTemplateOutlet="summaryParts; context: { $implicit: powerSummary().parts }" />
+              </mat-panel-description>
+            }
+          </mat-expansion-panel-header>
           <app-power-summary [power]="report.power" />
           <app-ignored-summary [ignored]="report.ignored" />
-        </section>
-      } @else if (!problemMessage() && save.phase() === 'idle') {
-        <p class="empty-state">Choisissez une sauvegarde pour voir l’état de votre usine.</p>
+        </mat-expansion-panel>
+      </mat-accordion>
+      @if (open() === null) {
+        <p class="all-closed">Ouvrez une section pour voir son détail.</p>
       }
-    </div>
+    } @else if (!problemMessage() && save.phase() === 'idle') {
+      <p class="empty-state">Choisissez une sauvegarde pour voir l’état de votre usine.</p>
+    }
   </div>
 </div>

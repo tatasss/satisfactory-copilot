@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
@@ -91,6 +92,32 @@ describe('UnderusedList', () => {
       ['50 %', '150 %', 'Sortie bloquée', 'x 0 m · y 50 m · z −3 m'],
       ['88,9 %', '100 %', 'Sortie bloquée', 'x 100 m · y 200 m · z 300 m'],
     ]);
+  });
+
+  describe('impression', () => {
+    it('déplie tous les groupes avant d’imprimer pour que leurs machines soient rendues, puis les remet comme avant', async () => {
+      const fixture = mount();
+      const [extractors, refineries, assembler] = await panels(fixture);
+      await refineries.expand();
+
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(await Promise.all([extractors, refineries, assembler].map(panel => panel.isExpanded()))).toEqual([true, true, true]);
+      expect(rowsOf(fixture, 0).length).toBeGreaterThan(0);
+      expect(rowsOf(fixture, 2).length).toBeGreaterThan(0);
+
+      window.dispatchEvent(new Event('afterprint'));
+      expect(await Promise.all([extractors, refineries, assembler].map(panel => panel.isExpanded()))).toEqual([false, true, false]);
+    });
+
+    it('ne réécoute plus l’impression une fois détruit', () => {
+      const fixture = mount();
+      const tick = vi.spyOn(TestBed.inject(ApplicationRef), 'tick');
+      fixture.destroy();
+
+      window.dispatchEvent(new Event('beforeprint'));
+
+      expect(tick).not.toHaveBeenCalled();
+    });
   });
 
   it('nomme la colonne de chaque valeur d’une machine', async () => {
