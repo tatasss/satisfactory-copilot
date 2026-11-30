@@ -168,7 +168,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-117](docs/decisions/D-117.md) | Extracteurs sans table des nœuds en v1 : ressource lue, pureté inconnue ; ressource brute en consommation seule, production « inconnue ». |
 | [D-118](docs/decisions/D-118.md) | Machines regroupées par recette en v1, position gardée ; zones déduites des positions en v2. |
 | [D-119](docs/decisions/D-119.md) | Un seul instantané en v1 ; comparaison de deux relevés (écart des bilans par item) en v2. |
-| [D-120](docs/decisions/D-120.md) | Écran « Mon usine » (`/usine`, lazy), bibliothèque chargée au premier dépôt, relevé dans `SaveState` en mémoire seule. |
+| [D-120](docs/decisions/D-120.md) | Écran « Mon usine » (`/usine`, lazy), lecture dans un Web Worker créé au premier dépôt, relevé dans `SaveState` en mémoire seule (révisée). |
 | [D-121](docs/decisions/D-121.md) | v1 : spike, PR back (relevé, calcul, progression), PR front (écran et import de la progression) ; inconnus ignorés et comptés. |
 | [D-122](docs/decisions/D-122.md) | Progression exacte : `schematicIds` remplace `tier` et le MAM ; alternatives possédées ajoutées aux cases, toujours décochables. |
 | [D-123](docs/decisions/D-123.md) | Cause d'un arrêt par élimination sur les inventaires : « En manque d'entrée » ou « Sortie bloquée » ; révise D-115. |

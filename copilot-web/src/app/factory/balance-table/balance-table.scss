@@ -1,0 +1,48 @@
+:host {
+  display: block;
+}
+
+// Le tableau défile dans son conteneur, jamais la page ; focalisable au clavier pour le faire défiler (WCAG 2.1.1).
+.scroller {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+table {
+  width: 100%;
+  min-width: 560px;
+  background: transparent;
+}
+
+.number {
+  text-align: right;
+  font-family: var(--app-font-mono);
+  white-space: nowrap;
+}
+
+th.number {
+  font-family: inherit;
+}
+
+.unknown {
+  color: var(--mat-sys-on-surface-variant);
+  font-style: italic;
+}
+
+// Le signe moins porte le sens ; la couleur ne fait que l'appuyer.
+.negative {
+  color: var(--mat-sys-error);
+}
+
+.note,
+.empty {
+  margin: 8px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

@@ -1,0 +1,44 @@
+<div class="page">
+  <app-save-drop
+    [phase]="save.phase()"
+    [fileName]="save.fileName()"
+    (chosen)="save.read($event)"
+    (cleared)="save.clear()"
+  />
+
+  @if (problemMessage(); as message) {
+    <app-problem-banner class="problem" [message]="message">
+      @if (serverDown()) {
+        <p class="hint">Déposez à nouveau la sauvegarde pour réessayer.</p>
+      }
+    </app-problem-banner>
+  }
+
+  @if (report(); as report) {
+    <section class="block balance" aria-labelledby="balance-title">
+      <h2 id="balance-title" class="block-title">Bilan par item</h2>
+      <p class="block-hint">Débits réels mesurés par le jeu, par minute.</p>
+      <app-balance-table [balance]="report.balance" [items]="items()" />
+    </section>
+
+    <section class="block underused" aria-labelledby="underused-title">
+      <h2 id="underused-title" class="block-title">Machines arrêtées ou sous-utilisées</h2>
+      <app-underused-list
+        [groups]="report.underused"
+        [extractors]="report.extractors"
+        [unmeasured]="report.unmeasured"
+        [noRecipe]="report.ignored.noRecipe"
+        [items]="items()"
+      />
+    </section>
+
+    <section class="block power" aria-labelledby="power-title">
+      <h2 id="power-title" class="block-title">Électricité</h2>
+      <app-power-summary [power]="report.power" />
+    </section>
+
+    <app-ignored-summary [ignored]="report.ignored" />
+  } @else if (!problemMessage() && save.phase() === 'idle') {
+    <p class="empty-state">Choisissez une sauvegarde pour voir l’état de votre usine.</p>
+  }
+</div>

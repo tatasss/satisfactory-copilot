@@ -7,7 +7,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { provideApi } from '../../api/api.config';
 import { CatalogState } from '../../shared/catalog/catalog-state';
+import { SaveState } from '../../shared/savegame/save-state';
 import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, MAXIMISED_PLAN, PARTIAL_PROBLEM, RESOURCES, UNBOUNDED } from '../../testing/samples';
+import { type FakeSaveState, PROGRESS, fakeSaveState, reportWith } from '../fake-save-state';
 import { PlannerState } from '../planner-state';
 import { PlannerPage } from './planner-page';
 
@@ -45,7 +47,7 @@ describe('PlannerPage', () => {
     );
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: fakeSaveState() }] });
     http = TestBed.inject(HttpTestingController);
     state = TestBed.inject(PlannerState);
     fixture = TestBed.createComponent(PlannerPage);
@@ -216,7 +218,7 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideApi(), provideHttpClientTesting()],
+      providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: fakeSaveState() }],
       deferBlockBehavior: DeferBlockBehavior.Manual,
     });
     http = TestBed.inject(HttpTestingController);
@@ -354,6 +356,7 @@ describe('PlannerPage, vue du plan chargée à part (D-92)', () => {
           { itemId: 'Desc_LiquidOil_C', rate: null },
         ],
         mamResearchIds: [],
+        schematicIds: null,
       },
     });
   });
@@ -398,7 +401,7 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
   };
 
   const create = () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: fakeSaveState() }] });
     http = TestBed.inject(HttpTestingController);
     state = TestBed.inject(PlannerState);
     fixture = TestBed.createComponent(PlannerPage);
@@ -654,5 +657,142 @@ describe('PlannerPage, formulaire restauré après un rechargement (D-103)', () 
 
     http.expectNone('/api/plans');
     expect(restoreBanner()).toBeNull();
+  });
+});
+
+describe('PlannerPage, formulaire gardé en mémoire d’un écran à l’autre', () => {
+  let http: HttpTestingController;
+  let state: PlannerState;
+  let save: FakeSaveState;
+  let element: HTMLElement;
+  let fixture: ComponentFixture<PlannerPage>;
+
+  const settle = async () => {
+    TestBed.tick();
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+  };
+
+  const open = () => {
+    fixture = TestBed.createComponent(PlannerPage);
+    element = fixture.nativeElement;
+    fixture.autoDetectChanges();
+  };
+
+  /** Quitte l'écran puis y revient : la page est détruite, `PlannerState` et le catalogue (services racine) restent. */
+  const leaveAndReturn = async () => {
+    fixture.destroy();
+    open();
+    await settle();
+  };
+
+  const fillForm = async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const item = await loader.getHarness(MatAutocompleteHarness.with({ selector: '.item-input' }));
+    await item.enterText('ordi');
+    await item.selectOption({ text: 'Ordinateur' });
+    await (await loader.getHarness(MatInputHarness.with({ selector: '.rate-input' }))).setValue('5');
+  };
+
+  const calculate = async () => {
+    element.querySelector<HTMLButtonElement>('button.calculate')!.click();
+    await settle();
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
+  };
+
+  beforeEach(async () => {
+    save = fakeSaveState();
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: save }] });
+    http = TestBed.inject(HttpTestingController);
+    state = TestBed.inject(PlannerState);
+    open();
+    await settle();
+    http.expectOne('/api/items').flush(ITEMS);
+    http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
+    http.expectOne('/api/resources').flush(RESOURCES);
+    http.expectOne('/api/mam-research').flush(MAM_RESEARCH);
+    await settle();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('retrouve le formulaire et le plan en revenant, sans nouvelle requête', async () => {
+    await fillForm();
+    await calculate();
+
+    await leaveAndReturn();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Ordinateur');
+    expect(element.querySelector<HTMLInputElement>('.rate-input')?.value).toBe('5');
+    expect(element.querySelector('app-summary-cards')).not.toBeNull();
+  });
+
+  it('retrouve un formulaire saisi mais jamais calculé, et le mode Maximiser', async () => {
+    await fillForm();
+    element.querySelector<HTMLButtonElement>('.mode-toggle mat-button-toggle[value="MAXIMISE"] button')!.click();
+    await settle();
+    http.expectNone('/api/plans');
+
+    await leaveAndReturn();
+
+    http.expectNone('/api/plans');
+    expect(state.mode()).toBe('MAXIMISE');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Ordinateur');
+  });
+
+  it('retrouve la progression importée avec son résumé complet', async () => {
+    save.fileName.set('partie.sav');
+    save.phase.set('ready');
+    save.report.set(reportWith(PROGRESS));
+    await fillForm();
+    element.querySelector<HTMLButtonElement>('.import-button')!.click();
+    await settle();
+    await calculate();
+
+    await leaveAndReturn();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector('.summary-text')?.textContent?.trim()).toBe(
+      'Progression de « partie.sav » : palier 5 (2 jalons sur 4), 58 recherches du MAM',
+    );
+  });
+
+  it('repart d’un formulaire vide après Réinitialiser, puis un retour', async () => {
+    await fillForm();
+    await calculate();
+    [...element.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Réinitialiser'))!.click();
+    await settle();
+
+    await leaveAndReturn();
+
+    http.expectNone('/api/plans');
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('');
+    expect(element.querySelector('.empty-state')).not.toBeNull();
+  });
+
+  it('laisse « Réessayer » prioritaire sur le brouillon', async () => {
+    await fillForm();
+    await calculate();
+    fixture.destroy();
+    sessionStorage.setItem(
+      'copilot.pending-plan',
+      JSON.stringify({
+        mode: 'FIXED',
+        form: { item: 'Desc_OreCopper_C', rate: 7, alternatesEnabled: false, alternateIds: [], limits: [], mamResearchIds: [] },
+      }),
+    );
+
+    open();
+    await settle();
+
+    expect(element.querySelector<HTMLInputElement>('.item-input')?.value).toBe('Minerai de cuivre');
+    expect(element.querySelector<HTMLInputElement>('.rate-input')?.value).toBe('7');
+    http.expectOne('/api/plans').flush(COMPUTER_PLAN);
+    await settle();
   });
 });

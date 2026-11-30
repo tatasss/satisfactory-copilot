@@ -75,3 +75,17 @@ jobs:
           echo "::error::dagre n'est plus dans le chunk de la vue du plan (dagre : '$layout', graphe : '$graph', D-92)."
           exit 1
         fi
+    # Lecture des sauvegardes dans un Web Worker (D-114) : la bibliothèque (repérée par `ParseSave`) ne doit être que
+    # dans le chunk du worker (`worker-*.js`), ni dans le bundle initial ni dans le chunk du planificateur (repéré par
+    # `app-objective-panel`). Un import direct de la bibliothèque hors du worker annulerait le gain sans faire échouer
+    # aucun test.
+    - name: Save reader worker chunk
+      run: |
+        test -d dist/copilot-web/browser
+        cd dist/copilot-web/browser
+        parser=$(grep -lF 'ParseSave' *.js || true)
+        form=$(grep -lF 'app-objective-panel' *.js || true)
+        if [ "$(echo "$parser" | grep -c .)" -ne 1 ] || [[ "$parser" != worker-* ]] || [ -z "$form" ] || [ "$parser" = "$form" ]; then
+          echo "::error::La bibliothèque de lecture des sauvegardes n'est plus seulement dans le chunk du worker (bibliothèque : '$parser', formulaire : '$form', D-114)."
+          exit 1
+        fi

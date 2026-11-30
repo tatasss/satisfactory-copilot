@@ -269,6 +269,16 @@ describe('PlanProblem', () => {
     expect(text(unmapped.nativeElement)).toContain('tier : doit être entre 0 et 9');
   });
 
+  it('montre dans le bandeau l’erreur sur les schematics importés, qu’aucun champ ne porte', () => {
+    const element: HTMLElement = render({
+      kind: 'invalid-request',
+      detail: 'Requête invalide.',
+      fieldErrors: [{ field: 'schematicIds', message: 'ne peut pas accompagner tier' }],
+    }).nativeElement;
+
+    expect(text(element)).toContain('schematicIds : ne peut pas accompagner tier');
+  });
+
   it('explique une production illimitée et propose de passer en débit fixe', () => {
     const fixture = render({ kind: 'unbounded', detail: UNBOUNDED.detail!, unboundedTargets: UNBOUNDED.unboundedTargets! });
     let switched = false;

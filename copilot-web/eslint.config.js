@@ -5,7 +5,7 @@ const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 
 module.exports = defineConfig([
-  // Client gÈnÈrÈ (D-29) : jamais ÈditÈ, donc jamais lintÈ.
+  // Client g√©n√©r√© (D-29) : jamais √©dit√©, donc jamais lint√©.
   { ignores: ['src/app/api/generated/**'] },
   {
     files: ['**/*.ts'],
@@ -36,7 +36,7 @@ module.exports = defineConfig([
     },
   },
   {
-    // D-31, D-85 : planner/ est chargÈ en lazy, il doit rester hors du bundle initial.
+    // D-31, D-85 : planner/ est charg√© en lazy, il doit rester hors du bundle initial.
     files: ['src/app/shell/**/*.ts', 'src/app/shared/**/*.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
@@ -45,7 +45,11 @@ module.exports = defineConfig([
           patterns: [
             {
               group: ['**/planner', '**/planner/**'],
-              message: "shell/ et shared/ n'importent jamais planner/, chargÈ en lazy (D-31, D-85).",
+              message: "shell/ et shared/ n'importent jamais planner/, charg√© en lazy (D-31, D-85).",
+            },
+            {
+              group: ['**/factory', '**/factory/**'],
+              message: "shell/ et shared/ n'importent jamais factory/, charg√© en lazy (D-120).",
             },
           ],
         },

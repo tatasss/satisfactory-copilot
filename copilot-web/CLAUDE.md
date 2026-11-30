@@ -53,6 +53,8 @@ Règles détaillées dans [docs/web/maximise.md](../docs/web/maximise.md) : à l
 
 Ce que contient le `.sav` (classes de machines, recette, productivité, inventaires, ressource des extracteurs, puissance) : [docs/web/sauvegarde.md](../docs/web/sauvegarde.md), à lire avant de toucher à l'extracteur du relevé (`shared/savegame/`).
 
+L'écran « Mon usine » (`factory/`, route `/usine`, D-115 à D-125) : [docs/web/tableau-de-bord.md](../docs/web/tableau-de-bord.md), à lire avant de toucher à `factory-page`, `save-drop`, `balance-table`, `underused-list`, `power-summary`, `ignored-summary` ou aux liens de la barre du haut.
+
 ## Recherches du MAM (D-99 à D-101)
 
 Règles détaillées dans [docs/web/mam.md](../docs/web/mam.md) : à lire avant de toucher aux recherches du MAM.

@@ -50,7 +50,14 @@
   }
 
   @if (mamTrees().length > 0) {
-    <app-mam-research [trees]="mamTrees()" [selected]="objective.mamResearchIds" [(open)]="mamResearchOpen" />
+    <app-mam-research
+      [trees]="mamTrees()"
+      [selected]="objective.mamResearchIds"
+      [imported]="imported()"
+      [(open)]="mamResearchOpen"
+      (importReport)="importProgress($event)"
+      (enterManually)="enterProgressManually()"
+    />
   }
 
   <hr class="divider" />

@@ -12,7 +12,9 @@ import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
 import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 
 import { provideApi } from '../../../api/api.config';
+import { SaveState } from '../../../shared/savegame/save-state';
 import { ALTERNATES, COMPUTER_PLAN, ITEMS, MAM_RESEARCH, RESOURCES, TWIN_A, TWIN_B } from '../../../testing/samples';
+import { type FakeSaveState, PROGRESS, fakeSaveState, reportWith } from '../../fake-save-state';
 import { PlannerState } from '../../planner-state';
 import { ObjectivePanel } from './objective-panel';
 
@@ -22,6 +24,7 @@ describe('ObjectivePanel', () => {
   let element: HTMLElement;
   let state: PlannerState;
   let panel: ObjectivePanel;
+  let save: FakeSaveState;
 
   const stable = async () => {
     TestBed.tick();
@@ -49,13 +52,16 @@ describe('ObjectivePanel', () => {
   };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    save = fakeSaveState();
+    TestBed.configureTestingModule({
+      providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: save }],
+    });
     http = TestBed.inject(HttpTestingController);
     state = TestBed.inject(PlannerState);
     const fixture = TestBed.createComponent(ObjectivePanel);
     loader = TestbedHarnessEnvironment.loader(fixture);
     element = fixture.nativeElement;
-    panel = fixture.componentInstance;
+    panel =fixture.componentInstance;
     fixture.detectChanges();
     http.expectOne('/api/items').flush(ITEMS);
     http.expectOne('/api/alternate-recipes').flush(ALTERNATES);
@@ -286,6 +292,86 @@ describe('ObjectivePanel', () => {
       const [request] = plans();
       expect(request.request.body.targets).toEqual([{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }]);
       request.flush(COMPUTER_PLAN);
+    });
+
+    it('reprend la progression importée d’un instantané, sans les recherches du MAM, et recalcule avec', async () => {
+      const importedForm = { ...SAVED, schematicIds: ['Schematic_1-1_C', 'Research_Sulfur_1_C'] };
+
+      expect(panel.restore(importedForm, 'FIXED')).toBe('restored');
+      await stable();
+
+      const [request] = plans();
+      expect(request.request.body.schematicIds).toEqual(['Schematic_1-1_C', 'Research_Sulfur_1_C']);
+      expect(request.request.body.mamResearchIds).toBeUndefined();
+      expect(element.querySelector('.summary-text')?.textContent?.trim()).toBe('Progression importée d’une sauvegarde.');
+      expect(panel.snapshot().schematicIds).toEqual(['Schematic_1-1_C', 'Research_Sulfur_1_C']);
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('reconstruit le résumé complet quand le relevé de la sauvegarde correspond aux schematics de l’instantané (O2)', async () => {
+      save.fileName.set('partie.sav');
+      save.report.set(reportWith(PROGRESS));
+      const importedForm = { ...SAVED, schematicIds: PROGRESS.schematicIds };
+
+      expect(panel.restore(importedForm, 'FIXED')).toBe('restored');
+      await stable();
+
+      expect(element.querySelector('.summary-text')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Progression de « partie.sav » : palier 5 (2 jalons sur 4), 58 recherches du MAM',
+      );
+      plans()[0].flush(COMPUTER_PLAN);
+    });
+
+    it('garde le résumé réduit quand le relevé de la sauvegarde est celui d’une autre progression (O2)', async () => {
+      save.report.set(reportWith(PROGRESS));
+
+      expect(panel.restore({ ...SAVED, schematicIds: ['Schematic_1-1_C'] }, 'FIXED')).toBe('restored');
+      await stable();
+
+      expect(element.querySelector('.summary-text')?.textContent?.trim()).toBe('Progression importée d’une sauvegarde.');
+      plans()[0].flush(COMPUTER_PLAN);
+    });
+
+    it('remplit le formulaire d’un brouillon sans calculer, avec le résumé de la progression importée', async () => {
+      const importedFrom = { fileName: 'partie.sav', progress: PROGRESS };
+      const draft = { ...SAVED, rate: NaN, schematicIds: PROGRESS.schematicIds };
+
+      expect(panel.restoreDraft(draft, 'MAXIMISE', importedFrom)).toBe('restored');
+      await stable();
+
+      expect(plans()).toEqual([]);
+      expect(state.mode()).toBe('MAXIMISE');
+      expect(panel.draft().importedFrom).toEqual(importedFrom);
+      expect(panel.draft().form.schematicIds).toEqual(PROGRESS.schematicIds);
+      expect(element.querySelector('.summary-text')?.textContent?.replace(/\s+/g, ' ').trim()).toContain('« partie.sav »');
+    });
+
+    it('reprend un instantané d’avant l’import, sans le champ schematicIds, comme une saisie à la main', async () => {
+      expect(panel.restore({ ...SAVED, mamResearchIds: ['Research_Sulfur_1_C'] }, 'FIXED')).toBe('restored');
+      await stable();
+
+      const [request] = plans();
+      expect(request.request.body.schematicIds).toBeUndefined();
+      expect(request.request.body.mamResearchIds).toEqual(['Research_Sulfur_1_C']);
+      expect(panel.snapshot().schematicIds).toBeNull();
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('reprend un instantané dont schematicIds vaut null comme une saisie à la main', async () => {
+      expect(panel.restore({ ...SAVED, schematicIds: null }, 'FIXED')).toBe('restored');
+      await stable();
+
+      const [request] = plans();
+      expect(request.request.body.schematicIds).toBeUndefined();
+      request.flush(COMPUTER_PLAN);
+    });
+
+    it('refuse un instantané dont schematicIds n’est ni null ni une liste de textes', async () => {
+      expect(panel.restore({ ...SAVED, schematicIds: 'Schematic_1-1_C' }, 'FIXED')).toBe('invalid');
+      expect(panel.restore({ ...SAVED, schematicIds: [1, 2] }, 'FIXED')).toBe('invalid');
+      await stable();
+
+      expect(plans()).toEqual([]);
     });
 
     it('ne restaure rien après un changement de mode, qui compte comme une saisie', async () => {
@@ -637,6 +723,404 @@ describe('ObjectivePanel', () => {
       request.flush(COMPUTER_PLAN);
     });
   });
+
+  describe('import de la progression d’une sauvegarde (D-122)', () => {
+    const research = () => loader.getHarness(MatExpansionPanelHarness.with({ selector: '.mam-research' }));
+    const importButton = () => element.querySelector<HTMLButtonElement>('.import-button')!;
+    const picker = () => element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const text = (selector: string) => element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+    const summary = () => text('.summary-text');
+    const manualButton = () => element.querySelector<HTMLButtonElement>('.manual-button');
+    /** Texte d'un bouton sans son icône, cachée aux lecteurs d'écran. */
+    const label = (button: HTMLElement) => {
+      const copy = button.cloneNode(true) as HTMLElement;
+      copy.querySelector('mat-icon')?.remove();
+      return copy.textContent?.replace(/\s+/g, ' ').trim();
+    };
+    const otherButton = () => element.querySelector<HTMLButtonElement>('.other-button');
+    const box = (label: string) => loader.getHarness(MatCheckboxHarness.with({ label }));
+    const openMam = async () => {
+      await (await research()).expand();
+      await stable();
+    };
+    const openTree = async (name: string) => {
+      [...element.querySelectorAll<HTMLButtonElement>('.mam-tree-toggle')]
+        .find(button => button.textContent?.includes(name))
+        ?.click();
+      await stable();
+    };
+    const clickImport = async () => {
+      importButton().click();
+      await stable();
+    };
+    /** Le joueur choisit ce fichier dans le sélecteur ouvert par le bouton. */
+    const chooseFile = async (files: File[]) => {
+      Object.defineProperty(picker(), 'files', { configurable: true, value: files });
+      picker().dispatchEvent(new Event('change'));
+      await stable();
+    };
+    const SAVE_FILE = new File(['sav'], 'partie.sav');
+    const SUMMARY = 'Progression de « partie.sav » : palier 5 (2 jalons sur 4), 58 recherches du MAM';
+    const sentPlan = async () => {
+      await fill('ordi', 'Ordinateur', '5');
+      await clickCalculate();
+      return plans()[0];
+    };
+    const slideToggle = () => loader.getHarness(MatSlideToggleHarness);
+    const chip = async (name: string) =>
+      (await (await loader.getHarness(MatChipListboxHarness)).getChips({ text: name }))[0];
+    const trees = () => element.querySelectorAll('.mam-tree').length;
+
+    beforeEach(async () => {
+      save.fileName.set('partie.sav');
+      await openMam();
+    });
+
+    describe('avec un relevé déjà lu', () => {
+      beforeEach(async () => {
+        save.phase.set('ready');
+        save.report.set(reportWith(PROGRESS));
+        await stable();
+      });
+
+      it('importe tout de suite, sans ouvrir le sélecteur ni relire le fichier', async () => {
+        const open = vi.spyOn(picker(), 'click');
+
+        await clickImport();
+
+        expect(open).not.toHaveBeenCalled();
+        expect(save.read).not.toHaveBeenCalled();
+        expect(summary()).toBe(SUMMARY);
+      });
+
+      it('nomme le fichier du relevé sur le bouton d’import et propose une autre sauvegarde (M4)', () => {
+        expect(label(importButton())).toBe('Importer « partie.sav »');
+        expect(label(otherButton()!)).toBe('Autre sauvegarde…');
+      });
+
+      it('ouvre le sélecteur avec « Autre sauvegarde… » même quand un relevé existe (M4)', async () => {
+        const open = vi.spyOn(picker(), 'click');
+
+        otherButton()!.click();
+        await stable();
+
+        expect(open).toHaveBeenCalledOnce();
+        expect(summary()).toBeUndefined();
+      });
+
+      it('lit l’autre fichier choisi sans que les boutons disparaissent pendant la lecture', async () => {
+        otherButton()!.focus();
+        otherButton()!.click();
+        await chooseFile([SAVE_FILE]);
+
+        expect(save.read).toHaveBeenCalledOnce();
+        expect(otherButton()).not.toBeNull();
+        expect(otherButton()!.getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(otherButton());
+      });
+
+      it('rend le focus au bouton d’import après « Saisir à la main » (M1)', async () => {
+        await clickImport();
+
+        manualButton()!.click();
+        await stable();
+
+        expect(document.activeElement).toBe(importButton());
+      });
+
+      it('envoie les schematics importés, sans les recherches du MAM cochées avant', async () => {
+        await openTree('Mycélium');
+        await (await box('Tissu')).check();
+
+        await clickImport();
+        const request = await sentPlan();
+
+        expect(request.request.body).toEqual({
+          targets: [{ itemId: 'Desc_Computer_C', ratePerMinute: 5 }],
+          mode: 'FIXED',
+          schematicIds: PROGRESS.schematicIds,
+          alternateRecipeIds: ['Recipe_Alternate_Computer_1_C'],
+        });
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('active le switch et ajoute les alternatives du disque dur sans décocher celles déjà cochées', async () => {
+        await fill('plast', 'Plastique', '10');
+        await (await slideToggle()).toggle();
+        await (await chip('Plastique recyclé')).select();
+        await (await slideToggle()).toggle();
+        expect(await (await slideToggle()).isChecked()).toBe(false);
+
+        await clickImport();
+
+        expect(await (await slideToggle()).isChecked()).toBe(true);
+        await clickCalculate();
+        const [request] = plans();
+        expect(request.request.body.alternateRecipeIds).toEqual([
+          'Recipe_Alternate_RecycledPlastic_C',
+          'Recipe_Alternate_Computer_1_C',
+        ]);
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('n’ajoute pas deux fois une alternative déjà cochée', async () => {
+        await fill('ordi', 'Ordinateur', '5');
+        await (await slideToggle()).toggle();
+        await (await chip('Ordinateur en caterium')).select();
+
+        await clickImport();
+        await clickCalculate();
+
+        const [request] = plans();
+        expect(request.request.body.alternateRecipeIds).toEqual(['Recipe_Alternate_Computer_1_C']);
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('laisse décocher une alternative importée', async () => {
+        await clickImport();
+        await fill('ordi', 'Ordinateur', '5');
+        const caterium = await chip('Ordinateur en caterium');
+        expect(await caterium.isSelected()).toBe(true);
+
+        await caterium.deselect();
+        await clickCalculate();
+
+        const [request] = plans();
+        expect(request.request.body.alternateRecipeIds).toEqual([]);
+        expect(request.request.body.schematicIds).toEqual(PROGRESS.schematicIds);
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('remplace les cases par le résumé, et titre la section en conséquence', async () => {
+        expect(trees()).toBe(2);
+
+        await clickImport();
+
+        expect(trees()).toBe(0);
+        expect(manualButton()?.textContent?.trim()).toBe('Saisir à la main');
+        expect((await (await research()).getTitle())?.replace(/\s+/g, ' ').trim()).toBe('Recherches du MAM · importées');
+      });
+
+      it('résume la progression sans palier quand aucun jalon n’est acheté', async () => {
+        save.report.set(
+          reportWith({ ...PROGRESS, highestTier: null, milestonesBought: 0, mamResearchCount: 1, alternateRecipeIds: [] }),
+        );
+
+        await clickImport();
+
+        expect(summary()).toBe('Progression de « partie.sav » : 1 recherche du MAM');
+      });
+
+      it('garde le résumé de la progression importée quand un autre fichier est lu ailleurs', async () => {
+        await clickImport();
+
+        save.fileName.set('autre.sav');
+        save.report.set(reportWith({ ...PROGRESS, highestTier: 1 }));
+        await stable();
+
+        expect(summary()).toBe(SUMMARY);
+      });
+
+      it('rend les cases vides avec « Saisir à la main », et n’envoie plus de schematics', async () => {
+        await clickImport();
+
+        manualButton()!.click();
+        await stable();
+
+        expect(summary()).toBeUndefined();
+        expect(trees()).toBe(2);
+        const request = await sentPlan();
+        expect(request.request.body.schematicIds).toBeUndefined();
+        expect(request.request.body.mamResearchIds).toBeUndefined();
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('revient à la saisie à la main à la réinitialisation', async () => {
+        await clickImport();
+
+        await (await loader.getHarness(MatButtonHarness.with({ text: 'Réinitialiser' }))).click();
+        await openMam();
+
+        expect(summary()).toBeUndefined();
+        expect(trees()).toBe(2);
+        const request = await sentPlan();
+        expect(request.request.body.schematicIds).toBeUndefined();
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('garde l’erreur du serveur sur schematicIds pour le bandeau du plan, sans champ à son nom', async () => {
+        await clickImport();
+        const request = await sentPlan();
+
+        request.flush(
+          {
+            type: '/problems/invalid-request',
+            title: 'Requête invalide',
+            status: 400,
+            detail: 'Requête invalide.',
+            errors: [{ field: 'schematicIds', message: 'ne peut pas accompagner tier' }],
+          },
+          { status: 400, statusText: 'Bad Request' },
+        );
+        await stable();
+
+        expect(state.fieldErrors()['schematicIds']).toBe('ne peut pas accompagner tier');
+        expect(element.querySelector('.mat-form-field-invalid')).toBeNull();
+      });
+    });
+
+    describe('sans relevé', () => {
+      it('ouvre le sélecteur de fichier, lit le fichier choisi, et n’importe pas encore', async () => {
+        const open = vi.spyOn(picker(), 'click');
+
+        await clickImport();
+        expect(open).toHaveBeenCalledOnce();
+        expect(picker().accept).toBe('.sav');
+        expect(save.read).not.toHaveBeenCalled();
+
+        await chooseFile([SAVE_FILE]);
+
+        expect(save.read).toHaveBeenCalledExactlyOnceWith(SAVE_FILE);
+        expect(summary()).toBeUndefined();
+      });
+
+      it('annonce la lecture, puis importe quand le relevé arrive', async () => {
+        await chooseFile([SAVE_FILE]);
+
+        expect(text('.import-status')).toBe('Lecture de la sauvegarde…');
+        expect(element.querySelector('.import-status')?.getAttribute('role')).toBe('status');
+        expect(importButton().getAttribute('aria-disabled')).toBe('true');
+        expect(importButton().disabled).toBe(false);
+
+        save.phase.set('computing');
+        await stable();
+        expect(text('.import-status')).toBe('Lecture de la sauvegarde…');
+
+        save.report.set(reportWith(PROGRESS));
+        save.phase.set('ready');
+        await stable();
+
+        expect(text('.import-status')).toBe('');
+        expect(summary()).toBe(SUMMARY);
+        const request = await sentPlan();
+        expect(request.request.body.schematicIds).toEqual(PROGRESS.schematicIds);
+        expect(request.request.body.mamResearchIds).toBeUndefined();
+        request.flush(COMPUTER_PLAN);
+      });
+
+      it('n’importe qu’une fois pour cette demande : un relevé plus tard ne remet pas la progression importée', async () => {
+        await chooseFile([SAVE_FILE]);
+        save.report.set(reportWith(PROGRESS));
+        save.phase.set('ready');
+        await stable();
+        manualButton()!.click();
+        await stable();
+
+        save.report.set(reportWith({ ...PROGRESS, highestTier: 2 }));
+        await stable();
+
+        expect(summary()).toBeUndefined();
+        expect(trees()).toBe(2);
+      });
+
+      it('n’importe pas un relevé lu ailleurs, sans demande d’import ici', async () => {
+        save.phase.set('ready');
+        save.report.set(reportWith(PROGRESS));
+        await stable();
+
+        expect(summary()).toBeUndefined();
+      });
+
+      it('affiche l’erreur de lecture sous le bouton, sans importer', async () => {
+        await chooseFile([SAVE_FILE]);
+        save.phase.set('error');
+        save.problem.set({ kind: 'read', message: 'Ce fichier n’est pas une sauvegarde de Satisfactory.' });
+        await stable();
+
+        const error = element.querySelector('.import-error');
+        expect(error?.textContent?.trim()).toBe('Ce fichier n’est pas une sauvegarde de Satisfactory.');
+        expect(error?.getAttribute('role')).toBe('alert');
+        expect(summary()).toBeUndefined();
+        expect(importButton().getAttribute('aria-disabled')).not.toBe('true');
+      });
+
+      it('affiche le détail d’une erreur du serveur sur le relevé', async () => {
+        await chooseFile([SAVE_FILE]);
+        save.phase.set('error');
+        save.problem.set({
+          kind: 'api',
+          problem: { kind: 'invalid-request', detail: 'Sauvegarde trop grosse.', fieldErrors: [] },
+        });
+        await stable();
+
+        expect(text('.import-error')).toBe('Sauvegarde trop grosse.');
+      });
+
+      it('n’affiche pas l’erreur d’un fichier déposé ailleurs, et n’importe pas son relevé après coup', async () => {
+        save.phase.set('error');
+        save.problem.set({ kind: 'read', message: 'Illisible.' });
+        await stable();
+        expect(element.querySelector('.import-error')).toBeNull();
+
+        save.problem.set(undefined);
+        save.report.set(reportWith(PROGRESS));
+        save.phase.set('ready');
+        await stable();
+        expect(summary()).toBeUndefined();
+      });
+
+      it('importe au second fichier choisi après une première lecture en erreur', async () => {
+        await chooseFile([SAVE_FILE]);
+        save.phase.set('error');
+        save.problem.set({ kind: 'read', message: 'Illisible.' });
+        await stable();
+
+        await chooseFile([SAVE_FILE]);
+        expect(element.querySelector('.import-error')).toBeNull();
+        save.report.set(reportWith(PROGRESS));
+        save.phase.set('ready');
+        await stable();
+
+        expect(summary()).toBe(SUMMARY);
+      });
+
+      it('n’a qu’un bouton « Importer depuis une sauvegarde » tant qu’aucun relevé n’est là', () => {
+        expect(label(importButton())).toBe('Importer depuis une sauvegarde');
+        expect(otherButton()).toBeNull();
+      });
+
+      it('ignore le clic sur le bouton pendant la lecture, qui garde le focus (aria-disabled)', async () => {
+        await chooseFile([SAVE_FILE]);
+        const open = vi.spyOn(picker(), 'click');
+        importButton().focus();
+
+        await clickImport();
+
+        expect(open).not.toHaveBeenCalled();
+        expect(save.read).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(importButton());
+      });
+
+      it('n’importe plus rien quand Réinitialiser passe pendant la lecture (I1)', async () => {
+        await chooseFile([SAVE_FILE]);
+
+        await (await loader.getHarness(MatButtonHarness.with({ text: 'Réinitialiser' }))).click();
+        save.report.set(reportWith(PROGRESS));
+        save.phase.set('ready');
+        await stable();
+
+        expect(summary()).toBeUndefined();
+        expect(panel.snapshot().schematicIds).toBeNull();
+        expect(trees()).toBe(2);
+      });
+
+      it('ne lit rien quand le sélecteur se ferme sans fichier', async () => {
+        await chooseFile([]);
+
+        expect(save.read).not.toHaveBeenCalled();
+      });
+    });
+  });
 });
 
 describe('ObjectivePanel, deux items de même nom (D-105)', () => {
@@ -665,7 +1149,9 @@ describe('ObjectivePanel, deux items de même nom (D-105)', () => {
   };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: fakeSaveState() }],
+    });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ObjectivePanel);
     loader = TestbedHarnessEnvironment.loader(fixture);
@@ -744,7 +1230,9 @@ describe('ObjectivePanel, deux items de même nom (D-105)', () => {
 
 describe('ObjectivePanel sans recherches du MAM', () => {
   it('n’affiche pas la section quand la liste reçue est vide', async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: fakeSaveState() }],
+    });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ObjectivePanel);
     fixture.detectChanges();
