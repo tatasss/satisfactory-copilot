@@ -3,7 +3,13 @@ package com.satisfactorycopilot.application.planning;
 import com.satisfactorycopilot.application.FixtureCatalog;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.domain.GameCatalog;
+import com.satisfactorycopilot.domain.Item;
+import com.satisfactorycopilot.domain.ItemAmount;
+import com.satisfactorycopilot.domain.ItemForm;
 import com.satisfactorycopilot.domain.ItemId;
+import com.satisfactorycopilot.domain.Machine;
+import com.satisfactorycopilot.domain.MachineId;
+import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
@@ -21,6 +27,7 @@ import com.satisfactorycopilot.solver.ProductionPlanner;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -245,5 +252,182 @@ class PlanningUseCaseTest {
     void an_invalid_query_never_reaches_the_solver() {
         assertThatThrownBy(() -> service.plan(new PlanQuery(TARGET, null, null, "MAXIMUM", null)))
                 .isInstanceOf(InvalidPlanQueryException.class);
+    }
+
+    private static PlanQuery exact(List<String> alternates, String... schematics) {
+        return new PlanQuery(FUEL_TARGET, alternates, null, null, null, null, java.util.Arrays.asList(schematics));
+    }
+
+    @Test
+    void a_bought_milestone_makes_its_recipes_available_and_the_default_tier_is_not_used() {
+        // D-122 : sans le palier 9 par défaut, seul le jalon 5-1 acheté rend le plastique disponible.
+        PlanRequest request = service.toPlanRequest(exact(null, "Schematic_5-1_C"));
+
+        assertThat(available(request)).contains(PLASTIC).doesNotContain(FUEL);
+    }
+
+    @Test
+    void an_unbought_milestone_keeps_its_recipes_locked_even_when_a_later_one_is_bought() {
+        PlanRequest request = service.toPlanRequest(exact(null, "Schematic_3-1_C"));
+
+        assertThat(available(request)).doesNotContain(PLASTIC);
+    }
+
+    @Test
+    void a_schematic_id_unknown_to_the_catalog_is_ignored() {
+        PlanRequest request = service.toPlanRequest(exact(null, "Schematic_Inconnu_C", "Schematic_5-1_C"));
+
+        assertThat(available(request)).contains(PLASTIC);
+    }
+
+    @Test
+    void a_mam_research_of_the_list_makes_its_recipes_available() {
+        PlanRequest request = service.toPlanRequest(exact(null, "Research_Sulfur_LiquidFuel_C"));
+
+        assertThat(available(request)).contains(FUEL).doesNotContain(RESIDUAL_FUEL);
+    }
+
+    @Test
+    void a_mam_research_of_the_list_makes_the_alternates_it_grants_available_without_checking_them() {
+        PlanRequest request = service.toPlanRequest(exact(null, "Research_Mycelia_ResidualFuel_C"));
+
+        assertThat(available(request)).contains(RESIDUAL_FUEL, ALTERNATE_PLASTIC);
+    }
+
+    @Test
+    void a_bought_alternate_schematic_does_not_activate_its_recipe_by_itself() {
+        PlanRequest request = service.toPlanRequest(exact(null, "Schematic_Alternate_Plastic1_C", "Schematic_5-1_C"));
+
+        assertThat(available(request)).contains(PLASTIC).doesNotContain(ALTERNATE_PLASTIC);
+    }
+
+    @Test
+    void a_bought_alternate_schematic_activates_its_recipe_once_the_recipe_is_checked() {
+        PlanRequest request = service.toPlanRequest(exact(List.of(ALTERNATE_PLASTIC.value()),
+                "Schematic_Alternate_Plastic1_C", "Schematic_5-1_C"));
+
+        assertThat(available(request)).contains(PLASTIC, ALTERNATE_PLASTIC);
+    }
+
+    // --- Alternative qui accorde un schematic (D-34, D-122) : le mode importé se comporte comme le mode manuel
+
+    private static final RecipeId QUARTZ = RecipeId.of("Recipe_Alternate_Quartz_Purified_C");
+    private static final RecipeId SILICA = RecipeId.of("Recipe_Alternate_Silica_Distilled_C");
+    private static final RecipeId STANDARD = RecipeId.of("Recipe_Standard_C");
+    private static final String QUARTZ_SCHEMATIC = "Schematic_Alternate_Quartz_Purified_C";
+    private static final String SILICA_SCHEMATIC = "Schematic_Alternate_Silica_Distilled_C";
+
+    /**
+     * Catalogue écrit à la main du cas réel : une alternative de disque dur (ALTERNATE) accorde un schematic CUSTOM, qui
+     * porte une recette dont {@code alternate} vaut faux.
+     */
+    private static CatalogSource grantingAlternate() {
+        Item ore = new Item(ItemId.of("Desc_Ore_C"), "Minerai", ItemForm.SOLID, 1, false, true);
+        Item plate = new Item(ItemId.of("Desc_Plate_C"), "Plaque", ItemForm.SOLID, 2, false, true);
+        Machine machine = new Machine(MachineId.of("Build_Machine_C"), "Machine", 4);
+        List<ItemAmount> in = List.of(ItemAmount.of("Desc_Ore_C", 1));
+        List<ItemAmount> out = List.of(ItemAmount.of("Desc_Plate_C", 1));
+        PowerRange power = new PowerRange(4, 4);
+        Recipe standard = new Recipe(STANDARD, "Standard", machine.id(), 6, in, out, false,
+                Set.of(SchematicId.of("Jalon_C")), power, false);
+        Recipe quartz = new Recipe(QUARTZ, "Quartz purifié", machine.id(), 6, in, out, true,
+                Set.of(SchematicId.of(QUARTZ_SCHEMATIC)), power, false);
+        Recipe silica = new Recipe(SILICA, "Silice distillée", machine.id(), 6, in, out, false,
+                Set.of(SchematicId.of(SILICA_SCHEMATIC)), power, false);
+        List<Schematic> schematics = List.of(
+                new Schematic(SchematicId.of("Jalon_C"), "Jalon", SchematicType.MILESTONE, 1, Set.of(STANDARD), Set.of(),
+                        false, false),
+                new Schematic(SchematicId.of(QUARTZ_SCHEMATIC), "Quartz", SchematicType.ALTERNATE, 0, Set.of(QUARTZ),
+                        Set.of(SchematicId.of(SILICA_SCHEMATIC)), false, false),
+                new Schematic(SchematicId.of(SILICA_SCHEMATIC), "Silice", SchematicType.CUSTOM, 0, Set.of(SILICA),
+                        Set.of(), false, false));
+        GameCatalog catalog = new GameCatalog(List.of(ore, plate), List.of(machine), List.of(standard, quartz, silica),
+                schematics);
+        return new CatalogSource() {
+            @Override
+            public GameCatalog catalog() {
+                return catalog;
+            }
+
+            @Override
+            public Map<ItemId, Rate> mapMaxima() {
+                return Map.of();
+            }
+
+            @Override
+            public Locale locale() {
+                return Locale.FRENCH;
+            }
+        };
+    }
+
+    private static List<RecipeId> availableFor(CatalogSource granting, List<String> alternates, String... schematics) {
+        PlanQuery query = new PlanQuery(List.of(new PlanQuery.Target("Desc_Plate_C", 10.0)), alternates, null, null, null,
+                null, java.util.Arrays.asList(schematics));
+        return new PlanningUseCase(granting, new ProductionPlanner()).toPlanRequest(query)
+                .availableRecipes(granting.catalog()).stream().map(Recipe::id).toList();
+    }
+
+    @Test
+    void a_schematic_granted_by_a_bought_alternate_does_not_activate_its_recipe_by_itself() {
+        // Le jeu liste aussi le schematic accordé : sans l'écarter, sa recette (alternate = false) serait active.
+        List<RecipeId> available = availableFor(grantingAlternate(), null, "Jalon_C", QUARTZ_SCHEMATIC, SILICA_SCHEMATIC);
+
+        assertThat(available).containsExactly(STANDARD);
+    }
+
+    @Test
+    void a_schematic_granted_by_a_bought_alternate_gives_what_the_manual_mode_gives_once_the_alternate_is_checked() {
+        List<RecipeId> available = availableFor(grantingAlternate(), List.of(QUARTZ.value()), "Jalon_C",
+                QUARTZ_SCHEMATIC, SILICA_SCHEMATIC);
+
+        // Comme à la main (D-34) : l'alternative cochée est active, la recette du schematic qu'elle accorde ne l'est pas.
+        assertThat(available).containsExactlyInAnyOrder(STANDARD, QUARTZ);
+    }
+
+    @Test
+    void a_schematic_granted_by_a_bought_alternate_is_dropped_even_when_it_comes_first_in_the_list() {
+        assertThat(availableFor(grantingAlternate(), null, SILICA_SCHEMATIC, "Jalon_C", QUARTZ_SCHEMATIC))
+                .containsExactly(STANDARD);
+    }
+
+    @Test
+    void a_schematic_with_no_alternate_in_the_list_is_kept() {
+        // Ce n'est pas une alternative qui l'accorde ici : la progression de la sauvegarde fait foi.
+        assertThat(availableFor(grantingAlternate(), null, "Jalon_C", SILICA_SCHEMATIC))
+                .containsExactlyInAnyOrder(STANDARD, SILICA);
+    }
+
+    // --- Recherches manquantes en mode schematicIds (D-112)
+
+    private static PlanQuery fuelImported(String... schematics) {
+        return new PlanQuery(FUEL_TARGET, null, null, null, null, null, java.util.Arrays.asList(schematics));
+    }
+
+    @Test
+    void names_the_missing_mam_research_when_the_progression_is_given_as_schematic_ids() {
+        PlanQuery query = fuelImported("Schematic_3-1_C");
+        Infeasible infeasible = (Infeasible) service.plan(query);
+
+        assertThat(service.explain(query, infeasible).missingResearch()).extracting(s -> s.id().value())
+                .containsExactly("Research_Sulfur_LiquidFuel_C");
+    }
+
+    @Test
+    void does_not_propose_a_research_already_in_the_schematic_ids() {
+        // La progression a déjà « Carburant liquide » : rien ne manque, et le diagnostic ne la repropose pas.
+        PlanQuery query = fuelImported("Research_Sulfur_LiquidFuel_C");
+
+        assertThat(service.plan(query)).isInstanceOf(Plan.class);
+        assertThat(service.missingResearch(query)).isEmpty();
+    }
+
+    @Test
+    void proposes_only_the_research_missing_from_the_schematic_ids() {
+        // « Mycélium » est déjà dans la progression sans suffire : seule « Carburant liquide » est nommée.
+        PlanQuery query = fuelImported("Schematic_3-1_C", "Research_Mycelia_ResidualFuel_C");
+
+        assertThat(service.missingResearch(query)).extracting(s -> s.id().value())
+                .containsExactly("Research_Sulfur_LiquidFuel_C");
     }
 }

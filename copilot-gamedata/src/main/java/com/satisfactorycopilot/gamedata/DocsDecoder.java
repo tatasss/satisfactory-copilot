@@ -38,6 +38,13 @@ final class DocsDecoder {
     static final String RAW_RESOURCES = "FGResourceDescriptor";
     static final String CUSTOMIZATION_RECIPES = "FGCustomizationRecipe";
     static final String WATER_PUMPS = "FGBuildableWaterPump";
+    /** Bâtiments sans recette dont on lit {@code mPowerConsumption} : extracteurs, puits, pompes de pipeline (D-124). */
+    static final List<String> CONSUMER_BUILDINGS = List.of(
+            "FGBuildableResourceExtractor", "FGBuildableFrackingExtractor", "FGBuildableFrackingActivator",
+            "FGBuildablePipelinePump");
+    /** Générateurs : chargés avec une puissance consommée nulle, sans lire leur production (D-124). */
+    static final List<String> GENERATOR_BUILDINGS = List.of(
+            "FGBuildableGeneratorFuel", "FGBuildableGeneratorNuclear", "FGBuildableGeneratorGeoThermal");
     /** Seule ressource que l'extracteur d'eau peut extraire (E-19). */
     static final String WATER = "Desc_Water_C";
 
@@ -123,7 +130,23 @@ final class DocsDecoder {
                     .filter(e -> e.getValue().contains(descriptor)).map(Map.Entry::getKey).sorted().toList());
         }
         return new DecodedDocs(items, rawResourceNames, fixed, variable, automated, schematics(docs, knownRecipes),
-                pumps, buildRecipes);
+                pumps, otherMachines(docs), buildRecipes);
+    }
+
+    /**
+     * Bâtiments sans recette (extracteurs, générateurs, pompes de pipeline). Ces native classes ne sont pas requises :
+     * absentes, elles ne chargent simplement rien ({@code bindAll} rend alors une liste vide).
+     */
+    private static List<DocsMachine> otherMachines(DocsFile docs) {
+        List<DocsMachine> machines = new ArrayList<>();
+        for (String nativeClass : CONSUMER_BUILDINGS) {
+            machines.addAll(bindAll(docs, nativeClass, DocsMachine.class));
+        }
+        for (String nativeClass : GENERATOR_BUILDINGS) {
+            bindAll(docs, nativeClass, DocsGenerator.class)
+                    .forEach(g -> machines.add(new DocsMachine(g.className(), g.displayName(), "0.000000")));
+        }
+        return machines;
     }
 
     /** Noms affichés d'un fichier localisé (ex. fr.json), par {@code ClassName}. */

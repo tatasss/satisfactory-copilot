@@ -95,7 +95,7 @@ class DocsDecoderTest {
                 List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),
                         List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_M_C"), "2.000000", null, null)),
                 List.of(new DecodedDocs.DecodedSchematic("Schematic_A_C", "A", SchematicType.MILESTONE, 1, "",
-                        List.of("Recipe_B_C"), List.of())), List.of(), Map.of());
+                        List.of("Recipe_B_C"), List.of())), List.of(), List.of(), Map.of());
 
         GameCatalog catalog = DocsCatalogLoader.map(decoded, Map.of());
 
@@ -111,7 +111,7 @@ class DocsDecoderTest {
                 List.of(new DecodedDocs.DecodedRecipe("Recipe_B_C", "B", List.of(new RawItemAmount("Desc_A_C", 1)),
                         List.of(new RawItemAmount("Desc_B_C", 1)), List.of("Build_Converter_C"), "2.000000", null, "300.000000")),
                 List.of(new DecodedDocs.DecodedSchematic("Schematic_A_C", "A", SchematicType.MILESTONE, 1, "",
-                        List.of("Recipe_B_C"), List.of())), List.of(), Map.of());
+                        List.of("Recipe_B_C"), List.of())), List.of(), List.of(), Map.of());
 
         assertThatThrownBy(() -> DocsCatalogLoader.map(decoded, Map.of()))
                 .isInstanceOf(GameDataFormatException.class)

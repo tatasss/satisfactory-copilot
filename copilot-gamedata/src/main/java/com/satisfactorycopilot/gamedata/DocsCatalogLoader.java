@@ -77,7 +77,8 @@ public final class DocsCatalogLoader {
         requireSinkPointsWhenSolidsExist(items.values());
         List<Machine> machines = Stream.concat(
                         Stream.concat(docs.fixedMachines().stream(), docs.variableMachines().stream()).map(m -> machine(m, localizedNames)),
-                        docs.waterPumps().stream().map(p -> waterPump(p, localizedNames)))
+                        Stream.concat(docs.waterPumps().stream().map(p -> waterPump(p, localizedNames)),
+                                docs.otherMachines().stream().map(m -> machine(m, localizedNames))))
                 .toList();
         Map<MachineId, Machine> machinesById = machines.stream().collect(Collectors.toMap(Machine::id, m -> m,
                 (first, second) -> { throw new GameDataFormatException("Machine declared twice: " + first.id()); }));

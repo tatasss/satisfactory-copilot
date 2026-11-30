@@ -4,6 +4,8 @@ import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
 import com.satisfactorycopilot.app.planning.InfeasiblePlanException;
 import com.satisfactorycopilot.app.planning.UnboundedPlanException;
+import com.satisfactorycopilot.application.factory.InvalidFactorySnapshotException;
+import com.satisfactorycopilot.application.planning.FieldError;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +42,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI UNKNOWN_REFERENCE = URI.create("/problems/unknown-reference");
     static final URI INFEASIBLE_PLAN = URI.create("/problems/infeasible-plan");
     static final URI UNBOUNDED_PLAN = URI.create("/problems/unbounded-plan");
+    static final URI PAYLOAD_TOO_LARGE = URI.create("/problems/payload-too-large");
     static final URI INTERNAL_ERROR = URI.create("/problems/internal-error");
 
     /** Longueur maximale d'un chemin de champ renvoyé au client. */
@@ -57,7 +60,25 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static List<FieldErrorDto> fieldErrors(InvalidPlanQueryException e) {
-        return e.errors().stream().map(error -> new FieldErrorDto(error.field(), error.message())).toList();
+        return fieldErrors(e.errors());
+    }
+
+    private static List<FieldErrorDto> fieldErrors(List<FieldError> errors) {
+        return errors.stream().map(error -> new FieldErrorDto(error.field(), error.message())).toList();
+    }
+
+    /** Relevé d'usine à la forme fausse (D-121) : même forme de 400 qu'une demande de plan invalide. */
+    @ExceptionHandler(InvalidFactorySnapshotException.class)
+    ProblemDetail invalidSnapshot(InvalidFactorySnapshotException e) {
+        return withErrors(problem(HttpStatus.BAD_REQUEST, INVALID_REQUEST, "Requête invalide",
+                "La requête enfreint une ou plusieurs règles."), fieldErrors(e.errors()));
+    }
+
+    /** Corps au-delà de la limite de son endpoint (D-121) : 413, sans avoir lu le surplus. */
+    @ExceptionHandler(PayloadTooLargeException.class)
+    ProblemDetail payloadTooLarge(PayloadTooLargeException e) {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, PAYLOAD_TOO_LARGE, "Corps trop volumineux",
+                "Le relevé d'usine dépasse " + e.maxBytes() / (1024 * 1024) + " Mo.");
     }
 
     @ExceptionHandler(InfeasiblePlanException.class)

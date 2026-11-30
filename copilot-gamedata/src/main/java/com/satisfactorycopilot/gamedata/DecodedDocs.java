@@ -18,6 +18,8 @@ import java.util.Set;
  * @param automatedRecipes recettes produites dans une machine (les recettes manuelles sont écartées)
  * @param schematics       tous les schematics
  * @param waterPumps       extracteurs d'eau ({@code FGBuildableWaterPump}) : machine fixe + recette synthétique (T5)
+ * @param otherMachines    bâtiments sans recette chargés comme machines (extracteurs, générateurs, pompes de pipeline),
+ *                         pour le tableau de bord des usines ; la puissance des générateurs vaut 0
  * @param buildRecipes     par extracteur, ses recettes de construction (produit = {@code Desc_X_C} pour {@code Build_X_C})
  */
 record DecodedDocs(
@@ -28,6 +30,7 @@ record DecodedDocs(
         List<DecodedRecipe> automatedRecipes,
         List<DecodedSchematic> schematics,
         List<DocsWaterPump> waterPumps,
+        List<DocsMachine> otherMachines,
         Map<String, List<String>> buildRecipes) {
 
     DecodedDocs {
@@ -38,6 +41,7 @@ record DecodedDocs(
         automatedRecipes = List.copyOf(automatedRecipes);
         schematics = List.copyOf(schematics);
         waterPumps = List.copyOf(waterPumps);
+        otherMachines = List.copyOf(otherMachines);
         buildRecipes = Map.copyOf(buildRecipes);
     }
 

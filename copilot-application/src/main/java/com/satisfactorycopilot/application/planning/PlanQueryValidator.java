@@ -55,6 +55,7 @@ final class PlanQueryValidator {
         checkTargets(request.targets(), invalid);
         checkAlternates(request.alternateRecipeIds(), invalid);
         checkMamResearch(request.mamResearchIds(), invalid);
+        checkSchematics(request, invalid);
         checkMode(request.mode(), invalid);
         checkLimits(request.resourceLimits(), invalid);
         if (request.tier() != null && (request.tier() < MIN_TIER || request.tier() > MAX_TIER)) {
@@ -215,6 +216,30 @@ final class PlanQueryValidator {
                 errors.add(new FieldError(path, "est obligatoire, reçu une chaîne vide"));
             } else if (!seen.add(id)) {
                 errors.add(new FieldError(path, "recherche en double : " + id));
+            }
+        }
+    }
+
+    /** Progression exacte (D-122) : une seule source de progression, et des ids bien formés ; les inconnus sont ignorés. */
+    private static void checkSchematics(PlanQuery request, List<FieldError> errors) {
+        List<String> schematics = request.schematicIds();
+        if (schematics == null) {
+            return;
+        }
+        boolean otherSource = request.tier() != null
+                || (request.mamResearchIds() != null && !request.mamResearchIds().isEmpty());
+        if (otherSource) {
+            errors.add(new FieldError("schematicIds", "La progression vient soit de la sauvegarde (schematicIds), "
+                    + "soit du palier et des recherches du MAM, pas des deux."));
+        }
+        for (int i = 0; i < schematics.size(); i++) {
+            String path = "schematicIds[" + i + "]";
+            String id = schematics.get(i);
+            if (id == null) {
+                errors.add(new FieldError(path, "ne doit pas être nul"));
+            } else if (id.isBlank()) {
+                // SchematicId refuse un id blanc : sans cette règle, l'IllegalArgumentException finirait en 500.
+                errors.add(new FieldError(path, "est obligatoire, reçu une chaîne vide"));
             }
         }
     }

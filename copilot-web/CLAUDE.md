@@ -49,6 +49,10 @@ Le back-end à lancer pour le dev : voir [copilot-app](../copilot-app/CLAUDE.md)
 
 Règles détaillées dans [docs/web/maximise.md](../docs/web/maximise.md) : à lire avant de toucher à MAXIMISE ou aux plafonds.
 
+## Sauvegarde (D-114 à D-122)
+
+Ce que contient le `.sav` (classes de machines, recette, productivité, inventaires, ressource des extracteurs, puissance) : [docs/web/sauvegarde.md](../docs/web/sauvegarde.md), à lire avant de toucher à l'extracteur du relevé (`shared/savegame/`).
+
 ## Recherches du MAM (D-99 à D-101)
 
 Règles détaillées dans [docs/web/mam.md](../docs/web/mam.md) : à lire avant de toucher aux recherches du MAM.

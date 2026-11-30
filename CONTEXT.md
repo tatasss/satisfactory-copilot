@@ -3,7 +3,7 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-113, révision de D-04 dans son fichier) ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-125, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111 et D-113, diagnostic du MAM D-112, T6, T8, étape 3) ;
@@ -41,6 +41,9 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - **Plafond saisi** (`resourceLimits`) : débit maximal d'une source libre fourni par l'appelant, à la place du maximum de la carte (D-08b, D-59).
 - **Outil MCP** : opération que l'IA appelle (`search_items`, `list_alternate_recipes`, `plan_production`, D-59), via le transport stdio (D-61).
 
+### Tableau de bord des usines (en conception)
+- **Relevé d'usine** : document neutre extrait de la sauvegarde dans le navigateur, indépendant de la bibliothèque de lecture : les machines (classe, recette, horloge, productivité mesurée, position, référence du nœud de ressource) et les schematics achetés. Seule donnée de la sauvegarde envoyée au back (D-114).
+
 ## Décisions (index)
 
 | ID | Résumé |
@@ -50,7 +53,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-03](docs/decisions/D-03.md) | Combinaison lexicographique, un LP par critère, optimum figé avec tolérance ε. |
 | [D-04](docs/decisions/D-04.md) | Politique de surplus par item (AUTORISÉ / INTERDIT / PÉNALISÉ), défaut selon `Item.sinkable` (révisée). |
 | [D-05](docs/decisions/D-05.md) | Recettes disponibles déduites de la progression (schematics) dès la v1. |
-| [D-06](docs/decisions/D-06.md) | Progression lisible plus tard depuis la sauvegarde (`copilot-savegame`). |
+| [D-06](docs/decisions/D-06.md) | Progression lisible plus tard depuis la sauvegarde. Révisée par D-114 (pas de `copilot-savegame`). |
 | [D-07](docs/decisions/D-07.md) | v1 : progression saisie, preset « jusqu'au palier N ». |
 | [D-08](docs/decisions/D-08.md) | Plafonds = débit d'extraction réel de la sauvegarde (hors v1). |
 | [D-08b](docs/decisions/D-08b.md) | v1 : plafonds saisis, repli sur la table des maxima de la carte (`map-maxima.json`). |
@@ -159,6 +162,18 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-111](docs/decisions/D-111.md) | MCP : erreur inattendue au démarrage expliquée en français, erreurs graves d'un outil traduites, recherche repliée et comptée en lettres ou chiffres. |
 | [D-112](docs/decisions/D-112.md) | Diagnostic : les recherches du MAM qui débloqueraient une cible inatteignable sont nommées. |
 | [D-113](docs/decisions/D-113.md) | Fichiers de langue et de structure trouvés sans tenir compte de la casse, dossier vide signalé ; refus d'un plafond qui nomme l'item. |
+| [D-114](docs/decisions/D-114.md) | Sauvegarde lue dans le navigateur ; seul un relevé d'usine neutre part au back, qui calcule le tableau ; révise D-06. |
+| [D-115](docs/decisions/D-115.md) | Tableau v1 : bilan par item, machines arrêtées ou sous-utilisées, électricité ; écart à un objectif hors v1. Révisée par D-123 (cause) et D-124 (production électrique). |
+| [D-116](docs/decisions/D-116.md) | Débit nominal (recette × horloge) et réel (× productivité mesurée) ; machine non mesurée comptée à part. |
+| [D-117](docs/decisions/D-117.md) | Extracteurs sans table des nœuds en v1 : ressource lue, pureté inconnue ; ressource brute en consommation seule, production « inconnue ». |
+| [D-118](docs/decisions/D-118.md) | Machines regroupées par recette en v1, position gardée ; zones déduites des positions en v2. |
+| [D-119](docs/decisions/D-119.md) | Un seul instantané en v1 ; comparaison de deux relevés (écart des bilans par item) en v2. |
+| [D-120](docs/decisions/D-120.md) | Écran « Mon usine » (`/usine`, lazy), bibliothèque chargée au premier dépôt, relevé dans `SaveState` en mémoire seule. |
+| [D-121](docs/decisions/D-121.md) | v1 : spike, PR back (relevé, calcul, progression), PR front (écran et import de la progression) ; inconnus ignorés et comptés. |
+| [D-122](docs/decisions/D-122.md) | Progression exacte : `schematicIds` remplace `tier` et le MAM ; alternatives possédées ajoutées aux cases, toujours décochables. |
+| [D-123](docs/decisions/D-123.md) | Cause d'un arrêt par élimination sur les inventaires : « En manque d'entrée » ou « Sortie bloquée » ; révise D-115. |
+| [D-124](docs/decisions/D-124.md) | Production électrique des générateurs (capacité × productivité) et écart à la consommation ; carburant des générateurs hors v1. |
+| [D-125](docs/decisions/D-125.md) | Rapport d'usine avec les noms des machines et des recettes ; corps borné à 16 Mo, nginx à 17 Mo. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

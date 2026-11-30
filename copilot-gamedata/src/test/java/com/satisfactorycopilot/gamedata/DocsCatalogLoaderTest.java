@@ -37,6 +37,31 @@ class DocsCatalogLoaderTest {
     }
 
     @Test
+    void loads_extractor_generator_and_pump_buildings_as_machines_without_recipe() {
+        assertThat(catalog.machine(MachineId.of("Build_MinerMk1_C"))).hasValueSatisfying(m -> {
+            assertThat(m.name()).isEqualTo("Miner Mk.1");
+            assertThat(m.powerMW()).isEqualTo(5.0);
+        });
+        assertThat(catalog.machine(MachineId.of("Build_GeneratorCoal_C"))).hasValueSatisfying(m -> {
+            assertThat(m.name()).isEqualTo("Coal-Powered Generator");
+            assertThat(m.powerMW()).isZero();
+        });
+        assertThat(catalog.machine(MachineId.of("Build_PipelinePump_C"))).hasValueSatisfying(m -> {
+            assertThat(m.name()).isEqualTo("Pipeline Pump Mk.1");
+            assertThat(m.powerMW()).isEqualTo(4.0);
+        });
+        assertThat(catalog.recipes()).noneMatch(r -> r.machine().value().equals("Build_MinerMk1_C")
+                || r.machine().value().equals("Build_GeneratorCoal_C") || r.machine().value().equals("Build_PipelinePump_C"));
+    }
+
+    @Test
+    void localizes_the_names_of_extractor_generator_and_pump_buildings() {
+        assertThat(frenchCatalog.machine(MachineId.of("Build_MinerMk1_C")).orElseThrow().name()).isEqualTo("Foreuse Mk.1");
+        assertThat(frenchCatalog.machine(MachineId.of("Build_GeneratorCoal_C")).orElseThrow().name()).isEqualTo("Générateur à charbon");
+        assertThat(frenchCatalog.machine(MachineId.of("Build_PipelinePump_C")).orElseThrow().name()).isEqualTo("Pompe de pipeline Mk.1");
+    }
+
+    @Test
     void keeps_only_recipes_produced_by_a_machine() {
         assertThat(catalog.recipes()).filteredOn(r -> !r.synthetic()).extracting(Recipe::id).containsExactlyInAnyOrder(
                 RecipeId.of("Recipe_Plastic_C"), RecipeId.of("Recipe_Alternate_Plastic_1_C"),

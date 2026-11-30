@@ -14,12 +14,22 @@ import java.util.List;
  *                           garde le maximum de la carte
  * @param mamResearchIds     recherches du MAM faites, cochées une à une (D-94), {@code null} pour aucune : elles
  *                           s'ajoutent au palier
+ * @param schematicIds       progression exacte lue dans la sauvegarde (D-122), {@code null} si absente : elle remplace
+ *                           {@code tier} et {@code mamResearchIds}, les envoyer avec elle est refusé. Les ids inconnus
+ *                           du catalogue sont ignorés ; un schematic d'alternative n'active pas sa recette seul
+ *                           ({@code alternateRecipeIds} garde ce rôle, D-34)
  */
 public record PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier, String mode,
-                        List<Limit> resourceLimits, List<String> mamResearchIds) {
+                        List<Limit> resourceLimits, List<String> mamResearchIds, List<String> schematicIds) {
 
     /** Palier par défaut : tout le jeu hors MAM (D-17) ; les recherches du MAM s'ajoutent une à une (D-94). */
     public static final int DEFAULT_TIER = 9;
+
+    /** Demande sans progression exacte : palier et recherches du MAM, comme avant D-122. */
+    public PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier, String mode,
+                     List<Limit> resourceLimits, List<String> mamResearchIds) {
+        this(targets, alternateRecipeIds, tier, mode, resourceLimits, mamResearchIds, null);
+    }
 
     /** Demande sans recherche du MAM. */
     public PlanQuery(List<Target> targets, List<String> alternateRecipeIds, Integer tier, String mode,

@@ -67,6 +67,7 @@ public class PlanningService {
         List<PlanQuery.Limit> limits = dto.resourceLimits() == null ? null : dto.resourceLimits().stream()
                 .map(l -> l == null ? null : new PlanQuery.Limit(l.itemId(), l.ratePerMinute()))
                 .toList();
-        return new PlanQuery(targets, dto.alternateRecipeIds(), dto.tier(), dto.mode(), limits, dto.mamResearchIds());
+        return new PlanQuery(targets, dto.alternateRecipeIds(), dto.tier(), dto.mode(), limits, dto.mamResearchIds(),
+                dto.schematicIds());
     }
 }
