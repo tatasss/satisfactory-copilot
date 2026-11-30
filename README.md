@@ -1,6 +1,8 @@
 # Satisfactory Copilot
 
-Planificateur d'usine pour le jeu **Satisfactory**. On choisit un item et un débit (« 10 ordinateurs par minute ») et l'application calcule la chaîne de production : quelles recettes utiliser, combien de machines, à quelle horloge, quelle puissance consommer, quelles ressources extraire et que faire des sous-produits.
+Copilote d'usine pour le jeu **Satisfactory**, en deux écrans :
+- **Planificateur** : on choisit un item et un débit (« 10 ordinateurs par minute ») et l'application calcule la chaîne de production : quelles recettes utiliser, combien de machines, à quelle horloge, quelle puissance consommer, quelles ressources extraire et que faire des sous-produits.
+- **Mon usine** : on dépose sa sauvegarde (`.sav`) et l'application montre l'état réel de son usine, **sans aucune saisie** : ce qui est produit et consommé, les machines arrêtées et pourquoi, l'électricité. La même sauvegarde remplit la progression du planificateur.
 
 Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/*.json`), en français. Le calcul est fait par un solveur de **programmation linéaire**, et non par une expansion en arbre recette par recette : il gère les sous-produits, les boucles et le choix entre plusieurs recettes.
 
@@ -14,14 +16,29 @@ Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/
 
 ## Fonctionnalités
 
+### Planificateur
+
 - **Objectif** : un item et un débit par minute ; les recettes disponibles sont celles du palier atteint (9 par défaut).
+- **Progression** : les recherches du MAM se cochent une à une, ou toute la progression (jalons, MAM, alternatives possédées) s'importe d'une sauvegarde en un clic.
 - **Recettes alternatives** : activées une à une ; l'application propose celles qui concernent l'objectif et les items du dernier plan.
 - **Plan optimal** : le solveur minimise d'abord les ressources brutes pondérées par leur rareté, puis d'autres critères dans l'ordre (puissance, nombre de machines).
 - **Machines et horloge** : nombre exact de machines, proposition « ⌈n⌉ machines à x % », puissance à l'horloge proposée.
 - **Sous-produits** : réutilisés dans la chaîne quand c'est possible, sinon envoyés à l'AWESOME Sink avec les points gagnés.
 - **Objectif inatteignable** : le solveur calcule la fraction atteignable (λ), rend le plan partiel et nomme les goulots (plafond d'une ressource, surplus interdit).
 - **Deux vues** : un graphe de flux (zoom, mini-carte, orientation horizontale ou verticale) et un tableau, son équivalent accessible.
-- **API REST** documentée par Swagger : `GET /api/items`, `GET /api/alternate-recipes`, `GET /api/resources`, `GET /api/mam-research`, `POST /api/plans`.
+### Mon usine
+
+- **Lecture de la sauvegarde dans le navigateur** : le `.sav` ne quitte jamais la machine. Il est lu dans un Web Worker, et seul un **relevé d'usine** de quelques dizaines de Ko (machines, recettes, horloges, productivité mesurée par le jeu, inventaires, positions) part au serveur, qui calcule le tableau (D-114). Une partie de 165 machines se lit en moins d'une seconde.
+- **Un accordéon de trois sections**, chacune avec un **résumé chiffré** visible même refermée : l'état de toute l'usine se lit d'un coup d'œil.
+  - **Bilan par item** : produit, consommé et net par minute, les items en déficit en tête ; recherche par nom et pagination à la hauteur de l'écran.
+  - **Machines arrêtées ou sous-utilisées** : regroupées par recette, avec la production perdue, la **cause** (« En manque d'entrée : Lingot de fer », « Sortie bloquée ») et la position de chaque machine pour la retrouver dans le jeu ; les foreuses et extracteurs avec leur ressource.
+  - **Électricité** : production des générateurs, consommation des machines selon la loi de l'horloge, et l'écart entre les deux.
+- **Honnête sur ce qu'il ne sait pas** : la pureté des nœuds n'est pas dans la sauvegarde, donc la production des foreuses est affichée « inconnue » plutôt que fausse ; les machines non mesurées ou inconnues du catalogue sont comptées à part, jamais cachées.
+- **Impression** en noir sur blanc, bilan complet.
+
+### Pour les développeurs et les IA
+
+- **API REST** documentée par Swagger : `GET /api/items`, `GET /api/alternate-recipes`, `GET /api/resources`, `GET /api/mam-research`, `POST /api/plans` (progression exacte par `schematicIds`), `POST /api/factory-reports` (relevé d'usine → tableau).
 - **Serveur MCP** : une IA (Claude Code, Claude Desktop) cherche les items, consulte les alternatives et calcule des plans, y compris « combien au maximum avec mes ressources ? » (mode MAXIMISE et plafonds saisis, pour l'instant réservés au MCP).
 
 ## Démarrage rapide
@@ -33,7 +50,7 @@ Copy-Item .env.example .env   # puis renseigner SATISFACTORY_DOCS_DIR
 docker compose up -d --build
 ```
 
-- client : http://localhost:8090
+- client : http://localhost:8090 (planificateur) et http://localhost:8090/usine (Mon usine) ; les sauvegardes du jeu sont dans `%LOCALAPPDATA%\FactoryGame\Saved\SaveGames`
 - API et Swagger : http://localhost:8091/swagger-ui.html
 
 Pour développer sans Docker, voir les `CLAUDE.md` de [copilot-app](copilot-app/CLAUDE.md) (API sur `:8080`) et de [copilot-web](copilot-web/CLAUDE.md) (`npm start` sur `:4200`). Le build Java utilise le wrapper Maven et Java 25 :
@@ -66,6 +83,7 @@ Le cœur métier ne connaît ni le format des fichiers du jeu, ni le solveur, ni
 
 ```mermaid
 flowchart LR
+    sav[(".sav<br/>sauvegarde")] -. lu dans un Web Worker .-> web
     web["copilot-web<br/>Angular 22"] -- "HTTP / JSON<br/>(contrat OpenAPI)" --> app
     ai["IA<br/>Claude Code, Desktop"] -- "MCP<br/>(stdio)" --> mcp
     subgraph backend [Back-end Java 25]
@@ -90,10 +108,10 @@ flowchart LR
 | [`copilot-domain`](copilot-domain/CLAUDE.md) | items, machines, recettes, schematics, progression | le langage du jeu, ses invariants |
 | [`copilot-gamedata`](copilot-gamedata/CLAUDE.md) | lit les `Docs/*.json` et construit un `GameCatalog` | le format des fichiers du jeu (UTF-16, chaînes Unreal, litres) |
 | [`copilot-solver`](copilot-solver/CLAUDE.md) | calcule les plans de production | ojAlgo et le modèle linéaire |
-| [`copilot-application`](copilot-application/CLAUDE.md) | cas d'usage partagés par les adaptateurs entrants : chargement du catalogue, validation et calcul d'un plan, recherche | les règles d'une demande de plan (palier, alternatives une à une, plafonds) |
+| [`copilot-application`](copilot-application/CLAUDE.md) | cas d'usage partagés par les adaptateurs entrants : chargement du catalogue, validation et calcul d'un plan, recherche, calcul du tableau d'une usine à partir d'un relevé | les règles d'une demande de plan (palier, alternatives une à une, plafonds) et du tableau d'usine (débit réel, cause d'un arrêt) |
 | [`copilot-app`](copilot-app/CLAUDE.md) | expose l'API REST | Spring, HTTP, les DTO, les erreurs `ProblemDetail` |
 | [`copilot-mcp`](copilot-mcp/CLAUDE.md) | expose le solveur à une IA en MCP (stdio) | le SDK MCP, les schémas et les réponses des outils |
-| [`copilot-web`](copilot-web/CLAUDE.md) | client Angular | l'affichage, sans aucun calcul métier |
+| [`copilot-web`](copilot-web/CLAUDE.md) | client Angular | l'affichage, sans aucun calcul métier, et la lecture de la sauvegarde (bibliothèque `@etothepii/satisfactory-file-parser`, isolée dans le chunk de son Web Worker) |
 
 ### Comment l'isolation est garantie
 
@@ -105,6 +123,7 @@ L'isolation repose d'abord sur le build, pas sur la discipline.
 - **ojAlgo n'apparaît que dans `copilot-solver`** (D-12). Changer de moteur LP ne toucherait aucun autre module.
 - **Tout le savoir sur le format du jeu reste dans `copilot-gamedata`**, en deux étapes : un décodeur qui valide la forme de chaque classe du jeu et échoue bruyamment (« fail loud ») en nommant le fichier, la classe et le champ fautifs, puis une correspondance vers le domaine qui ne revalide rien. Un patch du jeu qui change le format casse donc au chargement, pas en silence dans un plan faux.
 - **Les types du domaine ne sont jamais sérialisés** : `copilot-app` ne renvoie que des DTO, et accède au catalogue par un port (`CatalogSource`).
+- **Le format de la sauvegarde reste dans le navigateur** : le serveur ne reçoit qu'un relevé neutre, indépendant de la bibliothèque de lecture. Le jour où une mise à jour du jeu change le format, seul l'extracteur TypeScript change (D-114).
 - **Le contrat HTTP est un fichier versionné** : `copilot-app/openapi.json` est écrit et vérifié par un test (D-28), et le client Angular est **généré** depuis ce fichier (D-29). Un champ renommé côté serveur casse la compilation du front.
 
 ### Un domaine qui se protège lui-même
@@ -192,10 +211,12 @@ Les leçons générales tirées des revues sont gardées dans `.sixth-sense/lear
 
 | Fichier | Contenu |
 |---------|---------|
-| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-107 |
+| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-125 |
 | [docs/points-ouverts.md](docs/points-ouverts.md) | questions de conception à trancher et limites connues |
 | [docs/decisions/](docs/decisions/README.md) | texte complet des décisions, un fichier par décision |
 | [docs/adr/](docs/adr/) | ADR |
 | [docs/premortem-solveur.md](docs/premortem-solveur.md) | risques du solveur et mitigations |
+| [docs/web/sauvegarde.md](docs/web/sauvegarde.md) et [docs/web/tableau-de-bord.md](docs/web/tableau-de-bord.md) | ce que contient une sauvegarde, et l'écran « Mon usine » |
+| [docs/extension.md](docs/extension.md) | ce qu'il faudra faire à la sortie de l'extension du jeu |
 | [CLAUDE.md](CLAUDE.md) et `*/CLAUDE.md` | règles générales, puis règles de chaque module |
 | `.sixth-sense/specs/` | les specs de chaque étape |
