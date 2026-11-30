@@ -1,78 +1,42 @@
-# Spec — Tableau de bord des usines, PR front (feat/factory-dashboard-web)
+# Spec — « Mon usine » : une section par écran, recherche et pagination du bilan (feat/factory-sections)
 
 - Statut : **validée le 2026-11-30**
-- Depuis `master` @ `75a35d1` (PR back #47 mergée : `POST /api/factory-reports`, `schematicIds` dans `POST /api/plans`).
-- **Fonctionnalité** : `copilot-web` seulement, plus `web.yml` et la doc. Revues Dylan Dog puis Opus à la fin.
-- Décisions : D-114 à D-125. Forme de la sauvegarde : `docs/web/sauvegarde.md`.
+- Depuis `master` @ `27fd456` (PR #47 et #48 mergées).
+- **Fonctionnalité** (plus de 3 fichiers, aucune logique métier) : `copilot-web/src/app/factory/` seulement, plus la doc. Revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Déposer un `.sav` et voir, sans saisie, l'écran « Mon usine » (trois blocs, D-115) ; importer la progression de la même sauvegarde dans le planificateur (D-122). Le fichier ne quitte pas le navigateur : seul le relevé d'usine part au back (D-114).
+Sur « Mon usine », chaque bloc (bilan par item, machines arrêtées ou sous-utilisées, électricité) occupe tout l'écran, et la molette fait passer d'un bloc à l'autre. Le bilan se lit sans barre de défilement : une recherche par item et une pagination dont le nombre de lignes suit la hauteur de l'écran.
 
-## Constat dans le client
+## 1. Sections plein écran (`factory-page`)
 
-Le planificateur **n'a pas de choix du palier** : il n'envoie jamais `tier`, donc le serveur prend le palier 9 (tout le jeu hors MAM). La progression saisie, ce sont les cases du MAM (`mamResearchIds`) et les alternatives (switch + chips, D-34). L'import (D-122) remplace donc **la section « Recherches du MAM »** par un résumé, pas un palier.
+- **Barre de dépôt fixe** : la zone de dépôt (`save-drop`), compactée sur une ligne une fois la sauvegarde lue (nom du fichier, état, « Changer de sauvegarde », « Retirer »), reste en haut, hors du défilement : on peut toujours changer de fichier.
+- **Zone de défilement** sous la barre : hauteur = écran moins barre du haut et barre de dépôt (`100dvh` moins leurs hauteurs, en flex), `overflow-y: auto`, `scroll-snap-type: y proximity`. Chaque section a `min-height: 100%` et `scroll-snap-align: start`.
+  - **`proximity` et non `mandatory`** : une section plus haute que l'écran (beaucoup de machines sous-utilisées dépliées) se fait défiler librement, sans être piégée ; on sent tout de même l'aimantation au passage d'une section à l'autre.
+  - Les éléments ignorés restent en bas de la section Électricité.
+- **Repère** : un petit sommaire de trois points à droite (`nav` « Sections », liens vers les `h2`, point actif suivi par `IntersectionObserver`), pour savoir où l'on est et sauter d'un bloc à l'autre au clavier.
+- **Petits écrans** : sous 560 px de haut, pas d'aimantation ni de hauteur minimale (les sections s'empilent normalement), pour ne pas rendre l'écran inutilisable.
+- `prefers-reduced-motion` : le saut par le sommaire est instantané (pas de `behavior: 'smooth'`).
+- Le focus après navigation (D-120, `main`) et les régions `role="status"` ne changent pas.
 
-## 1. Lecture de la sauvegarde (`shared/savegame/`)
+## 2. Recherche dans le bilan (`balance-table`)
 
-- **Dépendance** : `@etothepii/satisfactory-file-parser` **4.1.2 épinglée exacte** (MIT, dépendance `pako`).
-- **Dans un Web Worker** (`save-reader.worker.ts`, créé avec `new Worker(new URL(…), { type: 'module' })`) : le worker lit le fichier (`ArrayBuffer` transféré), lance `Parser.ParseSave`, extrait le relevé et ne renvoie que lui. La page ne gèle pas pendant la lecture d'une grosse sauvegarde (0,3 s pour 11 982 objets sous Node, plusieurs secondes en fin de partie), et la bibliothèque ne sort jamais du chunk du worker.
-- **Extracteur** (`extract-snapshot.ts`, fonction pure, testée sans la bibliothèque) : des objets lus → `FactorySnapshotDto`, d'après `docs/web/sauvegarde.md` :
-  - `schematicIds` : dernier segment des chemins de `BP_SchematicManager_C.mPurchasedSchematics` ;
-  - `kind` : `PRODUCTION` si l'objet a `mCurrentRecipe` ou `mInputInventory` (une machine sans recette a ses inventaires, pas de recette) ; `EXTRACTION` s'il a `mExtractableResource` ; `GENERATION` s'il a `mFuelInventory` ou `mDynamicProductionCapacity` dans son `mPowerInfo` ; `CONSUMER` sinon, s'il a un `mPowerInfo` qui porte `mTargetConsumption` ; un autre objet n'est pas une machine ;
-  - `machineId` : dernier segment de `typePath` ; `recipeId` : dernier segment de `mCurrentRecipe` ; `resourceItemId` : premier `mAllowedItemDescriptors` du composant `<instance>.OutputInventory` ;
-  - `clock` : `mCurrentPotential`, 1 s'il est absent ; `productivity` : `mLastProductivityMeasurementProduceDuration / mLastProductivityMeasurementDuration` (numérateur absent = 0), null si la durée est absente ou nulle ;
-  - `position` : `transform.translation` (cm) ; `inputs` / `outputs` : piles non vides de `mInputInventory` / `mOutputInventory` (item = dernier segment, `NumItems`) ;
-  - `capacityMW` : `mDynamicProductionCapacity` ; `instantMW` : `mTargetConsumption`.
-- **Erreurs** (messages en français, bandeau `role="alert"`) : fichier qui n'est pas une sauvegarde ou que la bibliothèque ne lit pas (« Ce fichier n'est pas une sauvegarde lisible de Satisfactory. ») ; sauvegarde sans gestionnaire de schematics (« … ne contient pas de progression ») ; échec du worker. Un fichier de plus de 500 Mo est refusé avant lecture.
+- Champ Material « Rechercher un item » dans l'en-tête de la section, filtre sur le nom de l'item (via `CatalogState`, repli sur l'id), sans tenir compte des accents ni de la casse : `searchKey` / `filterByName` de `shared/format/search.ts`, comme l'autocomplétion du planificateur.
+- L'ordre du serveur est gardé (D-115). Le filtre remet la pagination à la page 1.
+- Aucun résultat : ligne « Aucun item ne correspond à « … ». ». Le nombre de résultats est annoncé dans une région `role="status"` (« 12 items »).
 
-## 2. État partagé `SaveState` (`shared/savegame/save-state.ts`, D-120)
+## 3. Pagination selon la hauteur (`balance-table`)
 
-Signals seuls : `fileName`, `phase` (`idle` | `reading` | `computing` | `ready` | `error`), `snapshot`, `report` (`reportResource` généré, corps = relevé), `problem` (erreur de lecture ou `Problem` du back, D-36 : 400, 413, 500/réseau). `read(file: File)` remplace la sauvegarde précédente ; `clear()`. Mémoire seule, rien dans `sessionStorage` (D-120). `shared/` n'importe ni `factory/` ni `planner/`.
+- `mat-paginator` sous le tableau, sans choix de taille de page.
+- Lignes par page = place disponible dans la section (hauteur du conteneur du tableau moins en-tête et paginateur) ÷ hauteur d'une ligne, mesurée par un `ResizeObserver` ; au moins 5. La page affichée est gardée au mieux quand la taille change (la première ligne visible reste sur la page).
+- La pagination n'apparaît que s'il y a plus d'une page.
+- Libellés du paginateur en français (`MatPaginatorIntl` fourni au niveau de la page : « Page suivante », « 1 – 15 sur 48 »…).
 
-## 3. Écran « Mon usine » (`factory/`, route `/usine`, lazy, D-120)
+## Tests (Vitest, harnesses Material)
 
-- **Barre du haut** : deux liens de navigation, « Planificateur » (`/`) et « Mon usine » (`/usine`), `routerLinkActive` et `aria-current="page"`. La route ne finit pas par un segment avec un point (nginx, D-57).
-- **Dépôt** (`save-drop`) : bouton « Choisir une sauvegarde » (`<input type="file" accept=".sav">`) et glisser-déposer sur la zone ; affiche le nom du fichier, l'état (« Lecture de la sauvegarde… », « Calcul du tableau… ») dans une région `role="status"`. Rappel sous le bouton : « Le fichier reste sur votre ordinateur ; seul le relevé des machines est envoyé. » et le dossier usuel des sauvegardes (`%LOCALAPPDATA%\FactoryGame\Saved\SaveGames`).
-- **Bloc 1, bilan par item** (`balance-table`) : tableau Material, colonnes Item (nom via `CatalogState`), Produit /min, Consommé /min, Net /min ; net négatif en `--mat-sys-error`, ordre du serveur ; production inconnue affichée « inconnue » avec une note (« pureté des nœuds non lue », D-117).
-- **Bloc 2, machines arrêtées ou sous-utilisées** (`underused-list`) : un panneau d'expansion par groupe (« 3 × Constructeur — Plaque de fer », production perdue « −12 /min de Plaque de fer ») ; déplié : une ligne par machine avec productivité %, horloge %, cause (« En manque d'entrée : Lingot de fer », « Sortie bloquée ») et position en mètres (« x 1 234 m · y −3 456 m · z 12 m »). Les machines non mesurées et sans recette en une ligne sous le bloc.
-- **Extracteurs** (dans le bloc 2, en tête) : « 8 × Foreuse Mk.2 — Minerai de fer, dont 3 sous-utilisées ».
-- **Bloc 3, électricité** (`power-summary`) : cartes « Produite », « Consommée », « Écart » (négatif en erreur), puis répartition par générateur et par machine ; plage min–max pour les machines variables (D-10) ; note « carburant des générateurs non compté dans le bilan » (D-124).
-- **Ignorés** : une ligne discrète en bas (« 2 recettes et 1 machine inconnues du catalogue ignorées »), dépliable avec les ids.
-- Nombres en `var(--app-font-mono)` via `shared/format/` ; jetons `--mat-sys-*` seuls ; AXE et WCAG AA.
-
-## 4. Import de la progression dans le planificateur (D-122)
-
-- Le modèle du panneau Objectif gagne `schematicIds: string[] | null` (null = saisie à la main).
-- Section « Recherches du MAM » : bouton « Importer depuis une sauvegarde ». Si `SaveState` a déjà un rapport, l'import est immédiat ; sinon le bouton ouvre le sélecteur de fichier, et l'import se fait quand le rapport arrive.
-- **Import** : `schematicIds` = `report.progress.schematicIds` ; `mamResearchIds` vidé ; switch des alternatives activé et `report.progress.alternateRecipeIds` **ajoutées** aux chips cochées, sans rien décocher.
-- **Résumé** à la place des cases : « Progression de « partie.sav » : palier 5 (2 jalons sur 4), 58 recherches du MAM » (`highestTier`, `milestonesBought`, `milestonesTotal`, `mamResearchCount`) et bouton « Saisir à la main » (`schematicIds` = null, cases vides).
-- **Requête** : `schematicIds` part quand il n'est pas null, et alors jamais `mamResearchIds`. Une erreur 400 sur `schematicIds` s'affiche dans le bandeau.
-- « Réinitialiser » revient à la saisie à la main. `pending-plan` (D-103) garde `schematicIds` ; la restauration vérifie sa forme (`isStrings` ou null), comme les autres champs.
-
-## 5. CI et bundle
-
-- `web.yml` : nouvelle vérification que la bibliothèque (repérée par une chaîne propre, par exemple `ParseSave`) n'est que dans le chunk du worker, ni dans le bundle initial ni dans celui du planificateur, comme pour Foblex (D-92).
-- Budgets d'`angular.json` inchangés (le worker n'est pas dans le bundle initial).
-
-## Tests (Vitest, TestBed, harnesses Material)
-
-- `extract-snapshot` : sur des objets écrits à la main dans la forme de `docs/web/sauvegarde.md` : chaque `kind`, horloge absente = 1, productivité non mesurée, numérateur absent = 0, ressource d'un extracteur, piles vides ignorées, schematics, objet qui n'est pas une machine.
-- `SaveState` : lecture réussie (worker doublé), erreurs de lecture, 400/413/500 du back, nouvelle lecture qui remplace.
-- `factory-page` et ses composants : états vide / lecture / prêt / erreur, chaque bloc sur un rapport d'exemple (`testing/samples.ts`), cause et position formatées, production inconnue, écart négatif.
-- `top-bar` : liens et lien actif.
-- Panneau Objectif : import avec rapport présent, import qui ouvre le sélecteur, alternatives ajoutées sans décocher, résumé, « Saisir à la main », requête avec `schematicIds` sans `mamResearchIds`, « Réinitialiser », `pending-plan` avec `schematicIds`.
-- Pas de `.sav` dans le dépôt ; vérification manuelle sur une vraie sauvegarde (`ng serve` + back), consignée dans la PR.
+- `balance-table` : filtre insensible aux accents et à la casse, ordre gardé, message sans résultat, retour à la page 1, nombre de lignes par page calculé à partir d'une hauteur donnée (calcul isolé dans une fonction pure testée), paginateur absent sur une seule page, libellés français.
+- `factory-page` : trois sections avec `scroll-snap-align`, sommaire avec trois liens, barre de dépôt hors de la zone de défilement. Le comportement réel de l'aimantation se vérifie à la main dans le navigateur (jsdom n'a pas de mise en page).
 
 ## Documentation
 
-- `docs/web/tableau-de-bord.md` : écran, `SaveState`, worker, import ; renvoi d'une ligne depuis `copilot-web/CLAUDE.md`.
-- `docs/web/sauvegarde.md` : les règles de l'extracteur (section 1).
-- `docs/web/mam.md` : la section remplacée par le résumé après import.
-
-## Choix à valider
-
-1. **Web Worker** pour la lecture (plutôt que le fil principal) : la page ne gèle pas, et la bibliothèque reste isolée.
-2. **Import sur demande** dans le planificateur (bouton), jamais automatique au dépôt d'une sauvegarde sur « Mon usine ».
-3. **Sélecteur de fichier aussi dans le planificateur**, pour importer la progression sans passer par « Mon usine ».
-4. Règle de déduction du `kind` (section 1).
+`docs/web/tableau-de-bord.md` : sections plein écran, sommaire, recherche et pagination.

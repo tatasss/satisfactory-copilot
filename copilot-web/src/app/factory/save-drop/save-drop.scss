@@ -23,6 +23,28 @@
   }
 }
 
+// Barre d'une ligne une fois la sauvegarde lue : boutons à gauche, état à côté, sans consigne ni rappel.
+.zone.compact {
+  align-items: center;
+  padding: 8px 16px;
+  border-width: 1px;
+
+  .content {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 4px 16px;
+  }
+
+  .status {
+    flex: 1 1 12rem;
+    font: var(--mat-sys-body-medium);
+  }
+
+  mat-progress-bar {
+    flex: 1 0 100%;
+  }
+}
+
 .icon {
   flex: none;
   width: 40px;
@@ -65,5 +87,20 @@
   code {
     font-family: var(--app-font-mono);
     overflow-wrap: anywhere;
+  }
+}
+
+// Impression : seul le nom de la sauvegarde reste, sans bouton, barre de progression ni consigne.
+@media print {
+  .zone {
+    padding: 0;
+    border: none;
+  }
+
+  .icon,
+  .actions,
+  mat-progress-bar,
+  .privacy {
+    display: none;
   }
 }

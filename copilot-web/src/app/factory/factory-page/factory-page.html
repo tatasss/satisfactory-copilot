@@ -1,44 +1,75 @@
 <div class="page">
-  <app-save-drop
-    [phase]="save.phase()"
-    [fileName]="save.fileName()"
-    (chosen)="save.read($event)"
-    (cleared)="save.clear()"
-  />
+  <div class="top">
+    <app-save-drop
+      [phase]="save.phase()"
+      [fileName]="save.fileName()"
+      [compact]="compact()"
+      (chosen)="save.read($event)"
+      (cleared)="save.clear()"
+    />
 
-  @if (problemMessage(); as message) {
-    <app-problem-banner class="problem" [message]="message">
-      @if (serverDown()) {
-        <p class="hint">Déposez à nouveau la sauvegarde pour réessayer.</p>
+    @if (problemMessage(); as message) {
+      <app-problem-banner class="problem" [message]="message">
+        @if (serverDown()) {
+          <p class="hint">Déposez à nouveau la sauvegarde pour réessayer.</p>
+        }
+      </app-problem-banner>
+    }
+  </div>
+
+  <div class="viewport">
+    @if (report()) {
+      <nav class="outline" aria-label="Sections">
+        @for (target of targets; track target.id) {
+          <button
+            type="button"
+            class="dot"
+            [attr.aria-label]="target.label"
+            [attr.title]="target.label"
+            [attr.aria-current]="active() === target.id ? 'location' : null"
+            (click)="goTo(target.id)"
+          ></button>
+        }
+      </nav>
+    }
+
+    <div
+      #scroller
+      class="sections"
+      tabindex="0"
+      role="region"
+      aria-label="Sections de l’usine"
+      (scroll)="scrolled()"
+    >
+      @if (report(); as report) {
+        <section #section class="block balance" aria-labelledby="balance-title">
+          <app-balance-table [balance]="report.balance" [items]="items()">
+            <div class="heading">
+              <h2 id="balance-title" class="block-title" tabindex="-1">Bilan par item</h2>
+              <p class="block-hint">Débits réels mesurés par le jeu, par minute.</p>
+            </div>
+          </app-balance-table>
+        </section>
+
+        <section #section class="block underused" aria-labelledby="underused-title">
+          <h2 id="underused-title" class="block-title" tabindex="-1">Machines arrêtées ou sous-utilisées</h2>
+          <app-underused-list
+            [groups]="report.underused"
+            [extractors]="report.extractors"
+            [unmeasured]="report.unmeasured"
+            [noRecipe]="report.ignored.noRecipe"
+            [items]="items()"
+          />
+        </section>
+
+        <section #section class="block power" aria-labelledby="power-title">
+          <h2 id="power-title" class="block-title" tabindex="-1">Électricité</h2>
+          <app-power-summary [power]="report.power" />
+          <app-ignored-summary [ignored]="report.ignored" />
+        </section>
+      } @else if (!problemMessage() && save.phase() === 'idle') {
+        <p class="empty-state">Choisissez une sauvegarde pour voir l’état de votre usine.</p>
       }
-    </app-problem-banner>
-  }
-
-  @if (report(); as report) {
-    <section class="block balance" aria-labelledby="balance-title">
-      <h2 id="balance-title" class="block-title">Bilan par item</h2>
-      <p class="block-hint">Débits réels mesurés par le jeu, par minute.</p>
-      <app-balance-table [balance]="report.balance" [items]="items()" />
-    </section>
-
-    <section class="block underused" aria-labelledby="underused-title">
-      <h2 id="underused-title" class="block-title">Machines arrêtées ou sous-utilisées</h2>
-      <app-underused-list
-        [groups]="report.underused"
-        [extractors]="report.extractors"
-        [unmeasured]="report.unmeasured"
-        [noRecipe]="report.ignored.noRecipe"
-        [items]="items()"
-      />
-    </section>
-
-    <section class="block power" aria-labelledby="power-title">
-      <h2 id="power-title" class="block-title">Électricité</h2>
-      <app-power-summary [power]="report.power" />
-    </section>
-
-    <app-ignored-summary [ignored]="report.ignored" />
-  } @else if (!problemMessage() && save.phase() === 'idle') {
-    <p class="empty-state">Choisissez une sauvegarde pour voir l’état de votre usine.</p>
-  }
+    </div>
+  </div>
 </div>

@@ -1,10 +1,55 @@
+// L'hôte remplit la place que la section lui donne : la zone `.area` prend ce qui reste sous la recherche, et c'est sa
+// hauteur, mesurée, qui fixe le nombre de lignes par page.
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+// Titre et aide de la section (projetés) à gauche, recherche à droite : une seule ligne d'en-tête.
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.finder {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+// Champ compact (40 px au lieu de 56) : jetons Material, sans zone d'indice (`subscriptSizing="dynamic"`).
+.search {
+  flex: 0 1 280px;
+  --mat-form-field-container-height: 40px;
+  --mat-form-field-filled-with-label-container-padding-top: 16px;
+  --mat-form-field-filled-with-label-container-padding-bottom: 4px;
+}
+
+.count {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  font-family: var(--app-font-mono);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.area {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
 // Le tableau défile dans son conteneur, jamais la page ; focalisable au clavier pour le faire défiler (WCAG 2.1.1).
+// Il ne défile que si la page minimale de trois lignes ne tient pas dans la place laissée.
 .scroller {
-  overflow-x: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: var(--mat-sys-corner-medium);
 
@@ -17,6 +62,11 @@
 table {
   width: 100%;
   min-width: 560px;
+  background: transparent;
+}
+
+mat-paginator {
+  flex: none;
   background: transparent;
 }
 
@@ -42,7 +92,25 @@ th.number {
 
 .note,
 .empty {
-  margin: 8px 0 0;
+  margin: 0;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
+}
+
+// Impression : tout le contenu de la page courante s'étale, sans zone de défilement ni hauteur imposée.
+@media print {
+  :host,
+  .area {
+    flex: none;
+  }
+
+  .scroller {
+    overflow: visible;
+  }
+
+  // Ni recherche, ni compteur, ni paginateur sur papier.
+  .finder,
+  mat-paginator {
+    display: none;
+  }
 }

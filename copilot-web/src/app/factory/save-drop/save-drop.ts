@@ -17,7 +17,8 @@ const PHASE_TEXT: Record<SavePhase, string> = {
 /**
  * Dépôt de la sauvegarde (D-120) : un bouton qui ouvre le sélecteur de fichiers, ou un glisser-déposer sur la zone.
  * Le composant ne lit rien : il émet le fichier, `SaveState` le lit dans le navigateur. La région `role="status"` est
- * présente dès le départ pour que les lecteurs d'écran annoncent chaque changement d'état.
+ * présente dès le départ pour que les lecteurs d'écran annoncent chaque changement d'état. Une fois la sauvegarde lue,
+ * la zone se réduit à une barre d'une ligne (`compact`) qui garde le changement et le retrait de fichier.
  */
 @Component({
   selector: 'app-save-drop',
@@ -30,6 +31,8 @@ export class SaveDrop {
 
   readonly phase = input.required<SavePhase>();
   readonly fileName = input<string>();
+  /** Barre sur une ligne, une fois la sauvegarde lue : la page garde de la place pour le tableau. */
+  readonly compact = input(false);
 
   /** Le fichier choisi ou déposé. */
   readonly chosen = output<File>();
