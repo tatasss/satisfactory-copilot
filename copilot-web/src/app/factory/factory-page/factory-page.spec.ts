@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatExpansionPanelHarness } from '@angular/material/expansion/testing';
 
 import { provideApi } from '../../api/api.config';
 import { UNAVAILABLE_DETAIL } from '../../api/problem';
@@ -30,7 +32,8 @@ describe('FactoryPage', () => {
   });
 
   const status = () => visibleText(element.querySelector('[role="status"]'));
-  const titles = () => [...element.querySelectorAll('h2')].map(title => visibleText(title));
+  const titles = () =>
+    [...element.querySelectorAll('.section > mat-expansion-panel-header mat-panel-title')].map(title => visibleText(title));
 
   const ready = async () => {
     save.fileName.set('partie.sav');
@@ -131,30 +134,89 @@ describe('FactoryPage', () => {
     );
   });
 
-  describe('sections plein écran', () => {
+  describe('accordéon', () => {
     const sectionTitles = ['Bilan par item', 'Machines arrêtées ou sous-utilisées', 'Électricité'];
+    const [BALANCE, UNDERUSED, POWER] = [0, 1, 2];
 
-    it('range les trois blocs dans la zone de défilement, chacun aimanté à son début', async () => {
+    const panels = () =>
+      TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatExpansionPanelHarness.with({ selector: '.section' }));
+    const expanded = async () => Promise.all((await panels()).map(panel => panel.isExpanded()));
+    const toggle = async (index: number) => (await panels())[index].toggle();
+    /** Résumé de l'en-tête d'un panneau (jamais celui des panneaux de machines, imbriqués dans le contenu). */
+    const summary = (selector: string) =>
+      element.querySelector(`.section.${selector} > mat-expansion-panel-header mat-panel-description`);
+
+    it('range les trois blocs dans un accordéon non multiple de trois panneaux, dans l’ordre de l’écran', async () => {
       await ready();
-      const scroller = element.querySelector('.sections')!;
-      const sections = [...scroller.querySelectorAll(':scope > section')];
 
-      expect(sections.map(section => visibleText(section.querySelector('h2')))).toEqual(sectionTitles);
-      for (const section of sections) {
-        expect(getComputedStyle(section).scrollSnapAlign).toBe('start');
-      }
-      // jsdom ne garde que l'axe du raccourci « y proximity » ; la force de l'aimantation se vérifie dans le navigateur.
-      expect(getComputedStyle(scroller).scrollSnapType).toMatch(/^y/);
-      expect(getComputedStyle(scroller).overflowY).toBe('auto');
+      expect(titles()).toEqual(sectionTitles);
+      expect(element.querySelectorAll('mat-accordion.accordion > .section')).toHaveLength(3);
+      expect(element.querySelector('mat-accordion.accordion')!.classList).not.toContain('mat-accordion-multi');
     });
 
-    it('garde la barre de dépôt hors de la zone de défilement, compacte une fois la sauvegarde lue', async () => {
-      expect(element.querySelector('.sections app-save-drop')).toBeNull();
+    it('ouvre le bilan à l’arrivée d’un rapport', async () => {
+      await ready();
+
+      expect(await expanded()).toEqual([true, false, false]);
+    });
+
+    it('ferme la section ouverte quand on en ouvre une autre', async () => {
+      await ready();
+
+      await toggle(UNDERUSED);
+      expect(await expanded()).toEqual([false, true, false]);
+
+      await toggle(POWER);
+      expect(await expanded()).toEqual([false, false, true]);
+    });
+
+    it('referme une section en recliquant son en-tête, jusqu’à tout refermer', async () => {
+      await ready();
+
+      await toggle(BALANCE);
+
+      expect(await expanded()).toEqual([false, false, false]);
+      await toggle(POWER);
+      expect(await expanded()).toEqual([false, false, true]);
+    });
+
+    it('rouvre le bilan quand une autre sauvegarde est lue', async () => {
+      await ready();
+      await toggle(UNDERUSED);
+
+      save.phase.set('reading');
+      await fixture.whenStable();
+      await ready();
+
+      expect(await expanded()).toEqual([true, false, false]);
+    });
+
+    it('garde le focus sur l’en-tête de la section que l’on ouvre, un bouton pour le clavier', async () => {
+      await ready();
+      const header = element.querySelector<HTMLElement>('.section.underused-panel > mat-expansion-panel-header')!;
+
+      header.focus();
+      header.click();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(header);
+      expect(header.getAttribute('aria-expanded')).toBe('true');
+      expect(header.getAttribute('role')).toBe('button');
+    });
+
+    it('n’a ni sommaire, ni zone de défilement', async () => {
+      await ready();
+
+      expect(element.querySelector('nav')).toBeNull();
+      expect(element.querySelector('.sections')).toBeNull();
+    });
+
+    it('garde la barre de dépôt hors de l’accordéon, compacte une fois la sauvegarde lue', async () => {
       expect(element.querySelector('.zone.compact')).toBeNull();
 
       await ready();
 
-      expect(element.querySelector('.sections app-save-drop')).toBeNull();
+      expect(element.querySelector('.accordion app-save-drop')).toBeNull();
       expect(element.querySelector('.top app-save-drop')).not.toBeNull();
       expect(element.querySelector('app-save-drop .zone.compact')).not.toBeNull();
       expect(visibleText(element.querySelector('app-save-drop button'))).toContain('Changer de sauvegarde');
@@ -163,187 +225,120 @@ describe('FactoryPage', () => {
     it('range les éléments ignorés en bas de la section Électricité', async () => {
       await ready();
 
-      expect(element.querySelector('section.power app-ignored-summary')).not.toBeNull();
+      expect(element.querySelector('.section.power-panel app-ignored-summary')).not.toBeNull();
     });
 
-    it('propose un sommaire « Sections » de trois boutons, avant la zone de défilement, seulement une fois le rapport prêt', async () => {
-      expect(element.querySelector('nav')).toBeNull();
+    describe('résumés', () => {
+      it('n’affiche le résumé que sur un en-tête replié : le bilan ouvert n’a que son titre', async () => {
+        await ready();
 
-      await ready();
-      const nav = element.querySelector('nav[aria-label="Sections"]')!;
-      const buttons = [...nav.querySelectorAll('button')];
+        expect(summary('balance-panel')).toBeNull();
+        expect(summary('underused-panel')).not.toBeNull();
+        expect(summary('power-panel')).not.toBeNull();
+      });
 
-      expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(sectionTitles);
-      expect(buttons.map(button => button.type)).toEqual(['button', 'button', 'button']);
-      expect(nav.querySelector('a')).toBeNull();
-      expect(nav.compareDocumentPosition(element.querySelector('.sections')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      it('fait réapparaître le résumé d’une section refermée, et disparaître celui de la section ouverte', async () => {
+        await ready();
+
+        await toggle(UNDERUSED);
+        expect(summary('balance-panel')).not.toBeNull();
+        expect(summary('underused-panel')).toBeNull();
+
+        await toggle(UNDERUSED);
+        expect(summary('underused-panel')).not.toBeNull();
+        expect(await expanded()).toEqual([false, false, false]);
+      });
+
+      it('résume le bilan : items en déficit et production inconnue', async () => {
+        await ready();
+        await toggle(UNDERUSED);
+
+        expect(visibleText(summary('balance-panel'))).toBe('1 item en déficit 2 en production inconnue');
+      });
+
+      it('résume les machines : leur nombre et la plus grosse perte', async () => {
+        await ready();
+
+        expect(visibleText(summary('underused-panel'))).toBe('7 machines plus grosse perte : −40 /min de Plastique');
+      });
+
+      it('dit, comme le panneau, qu’aucune machine n’est arrêtée ou sous-utilisée quand il n’y a aucun groupe', async () => {
+        save.report.set({ ...FACTORY_REPORT, underused: [] });
+        save.phase.set('ready');
+        await fixture.whenStable();
+
+        expect(visibleText(summary('underused-panel'))).toBe('Aucune machine arrêtée ou sous-utilisée');
+      });
+
+      it('dit qu’aucun item n’est en déficit, sans parler de production inconnue quand il n’y en a pas', async () => {
+        save.report.set({ ...FACTORY_REPORT, balance: [FACTORY_REPORT.balance[3], FACTORY_REPORT.balance[4]] });
+        save.phase.set('ready');
+        await fixture.whenStable();
+        await toggle(UNDERUSED);
+
+        expect(visibleText(summary('balance-panel'))).toBe('Aucun item en déficit');
+      });
+
+      it('résume l’électricité : écart signé, puissance produite et consommée', async () => {
+        await ready();
+
+        expect(visibleText(summary('power-panel'))).toBe('+230 MW 840 MW produits / 610 MW consommés');
+        expect(summary('power-panel')!.querySelector('.negative')).toBeNull();
+      });
+
+      it('n’écrit en police à chasse fixe que les nombres', async () => {
+        await ready();
+
+        const mono = (selector: string) =>
+          [...summary(selector)!.querySelectorAll('.mono')].map(segment => visibleText(segment));
+        expect(mono('underused-panel')).toEqual(['7', '−40 /min']);
+        expect(mono('power-panel')).toEqual(['+230 MW', '840 MW', '610 MW']);
+        expect(visibleText(summary('underused-panel')!.querySelector('.part span:not(.mono)'))).toBe('machines');
+      });
+
+      it('porte le texte complet du résumé en infobulle, pour ce que l’en-tête tronque', async () => {
+        await ready();
+
+        expect(summary('underused-panel')!.getAttribute('title')).toBe('7 machines · plus grosse perte : −40 /min de Plastique');
+        expect(summary('power-panel')!.getAttribute('title')).toBe('+230 MW · 840 MW produits / 610 MW consommés');
+      });
+
+      it('écrit en erreur un écart d’électricité négatif', async () => {
+        save.report.set({ ...FACTORY_REPORT, power: { ...FACTORY_REPORT.power, producedMW: 500, balanceMW: -110 } });
+        save.phase.set('ready');
+        await fixture.whenStable();
+
+        expect(visibleText(summary('power-panel')!.querySelector('.negative'))).toBe('−110 MW');
+      });
     });
 
-    it('rend la zone de défilement atteignable au clavier, et les titres focalisables par programme', async () => {
-      await ready();
-      const region = element.querySelector('.sections')!;
+    describe('tout refermé', () => {
+      const hint = () => visibleText(element.querySelector('.all-closed'));
 
-      expect(region.getAttribute('tabindex')).toBe('0');
-      expect(region.getAttribute('role')).toBe('region');
-      expect(region.getAttribute('aria-label')).toBe('Sections de l’usine');
-      expect([...element.querySelectorAll('h2')].map(title => title.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1']);
+      it('invite à ouvrir une section quand aucune ne l’est, et seulement alors', async () => {
+        await ready();
+        expect(hint()).toBe('');
+
+        await toggle(BALANCE);
+        expect(hint()).toBe('Ouvrez une section pour voir son détail.');
+
+        await toggle(POWER);
+        expect(hint()).toBe('');
+      });
     });
 
-    it('marque la première section comme courante, sans IntersectionObserver', async () => {
-      await ready();
-      const current = [...element.querySelectorAll('nav [aria-current]')];
+    describe('tout refermé', () => {
+      const hint = () => visibleText(element.querySelector('.all-closed'));
 
-      expect(current.map(button => button.getAttribute('aria-label'))).toEqual(['Bilan par item']);
-    });
-
-    describe('navigation', () => {
-      let intersections: { callback: IntersectionObserverCallback; options?: IntersectionObserverInit }[];
-      let scrollIntoView: ReturnType<typeof vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>>;
-      let reducedMotion: boolean;
-
-      beforeEach(() => {
-        intersections = [];
-        reducedMotion = false;
-        vi.stubGlobal(
-          'IntersectionObserver',
-          class {
-            constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-              intersections.push({ callback, options });
-            }
-            observe() {
-              // Les entrées sont notifiées à la main.
-            }
-            unobserve() {
-              // Idem.
-            }
-            disconnect() {
-              // Idem.
-            }
-          },
-        );
-        scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView as Element['scrollIntoView'];
-        vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query.includes('reduced-motion') }));
-      });
-
-      afterEach(() => {
-        vi.unstubAllGlobals();
-        delete (Element.prototype as Partial<Element>).scrollIntoView;
-      });
-
-      const dots = () => [...element.querySelectorAll<HTMLButtonElement>('nav button')];
-      const current = () =>
-        dots().filter(dot => dot.hasAttribute('aria-current')).map(dot => sectionTitles[dots().indexOf(dot)]);
-      const [balanceTitle, underusedTitle, powerTitle] = sectionTitles;
-      /** jsdom ne mesure rien : on pose les dimensions que le navigateur donnerait à la zone de défilement. */
-      const scrollTo = (scrollTop: number, clientHeight = 500, scrollHeight = 1500) => {
-        const region = element.querySelector('.sections')!;
-        Object.defineProperties(region, {
-          scrollTop: { value: scrollTop, configurable: true },
-          clientHeight: { value: clientHeight, configurable: true },
-          scrollHeight: { value: scrollHeight, configurable: true },
-        });
-        region.dispatchEvent(new Event('scroll'));
-      };
-
-      it('suit la section qui traverse le milieu de la zone de défilement', async () => {
+      it('invite à ouvrir une section quand aucune ne l’est, et seulement alors', async () => {
         await ready();
-        const section = element.querySelector('section.underused')!;
-        const { callback, options } = intersections[intersections.length - 1];
+        expect(hint()).toBe('');
 
-        expect(options?.root).toBe(element.querySelector('.sections'));
-        callback([{ target: section, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-        await fixture.whenStable();
+        await toggle(BALANCE);
+        expect(hint()).toBe('Ouvrez une section pour voir son détail.');
 
-        expect(current()).toEqual([underusedTitle]);
-      });
-
-      it('ignore une section qui sort de la bande centrale', async () => {
-        await ready();
-        const { callback } = intersections[intersections.length - 1];
-        const [balance, underused] = [element.querySelector('section.balance')!, element.querySelector('section.underused')!];
-
-        callback([{ target: underused, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-        callback([{ target: balance, isIntersecting: false } as IntersectionObserverEntry], {} as IntersectionObserver);
-        await fixture.whenStable();
-
-        expect(current()).toEqual([underusedTitle]);
-      });
-
-      it('fait défiler en douceur jusqu’à la section choisie, sans changer d’adresse', async () => {
-        await ready();
-
-        dots()[2].click();
-        await fixture.whenStable();
-
-        expect(scrollIntoView.mock.contexts[0]).toBe(element.querySelector('section.power'));
-        expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-        expect(current()).toEqual([powerTitle]);
-      });
-
-      it('met le focus sur le titre de la section choisie, sans faire défiler', async () => {
-        await ready();
-        const title = element.querySelector<HTMLElement>('#underused-title')!;
-        const focus = vi.spyOn(title, 'focus');
-
-        dots()[1].click();
-
-        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-        expect(document.activeElement).toBe(title);
-      });
-
-      it('fait de la dernière section la courante tout en bas de la zone, même si le milieu n’y arrive pas', async () => {
-        await ready();
-
-        scrollTo(1000);
-        await fixture.whenStable();
-
-        expect(current()).toEqual([powerTitle]);
-      });
-
-      it('compte un pixel d’arrondi pour dire que l’on est en bas', async () => {
-        await ready();
-
-        scrollTo(998);
-        await fixture.whenStable();
-        expect(current()).toEqual([balanceTitle]);
-
-        scrollTo(999);
-        await fixture.whenStable();
-        expect(current()).toEqual([powerTitle]);
-      });
-
-      it('reprend la section qui croise le milieu de la zone en quittant le bas', async () => {
-        await ready();
-        const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
-        element.querySelector('.sections')!.getBoundingClientRect = () => rect(0, 500);
-        element.querySelector('section.balance')!.getBoundingClientRect = () => rect(-900, -400);
-        element.querySelector('section.underused')!.getBoundingClientRect = () => rect(-400, 300);
-        element.querySelector('section.power')!.getBoundingClientRect = () => rect(300, 800);
-        scrollTo(1000);
-
-        scrollTo(900);
-        await fixture.whenStable();
-
-        expect(current()).toEqual([underusedTitle]);
-      });
-
-      it('ne change pas de section au défilement quand on n’est pas en bas', async () => {
-        await ready();
-
-        scrollTo(400);
-        await fixture.whenStable();
-
-        expect(current()).toEqual([balanceTitle]);
-      });
-
-      it('saute sans animation quand l’utilisateur préfère moins de mouvement', async () => {
-        reducedMotion = true;
-        await ready();
-
-        dots()[1].click();
-
-        expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' });
+        await toggle(POWER);
+        expect(hint()).toBe('');
       });
     });
   });
@@ -361,8 +356,8 @@ describe('FactoryPage', () => {
       const over = dragEvent('dragover');
       const drop = dragEvent('drop');
 
-      element.querySelector('.sections')!.dispatchEvent(over);
-      element.querySelector('.sections')!.dispatchEvent(drop);
+      element.querySelector('.accordion')!.dispatchEvent(over);
+      element.querySelector('.accordion')!.dispatchEvent(drop);
 
       expect(over.defaultPrevented).toBe(true);
       expect(drop.defaultPrevented).toBe(true);
@@ -393,8 +388,8 @@ describe('FactoryPage', () => {
       await ready();
       const over = dragEvent('dragover', [], ['text/plain']);
 
-      element.querySelector('.sections')!.dispatchEvent(over);
-      element.querySelector('.sections')!.dispatchEvent(dragEvent('drop', []));
+      element.querySelector('.accordion')!.dispatchEvent(over);
+      element.querySelector('.accordion')!.dispatchEvent(dragEvent('drop', []));
 
       expect(over.defaultPrevented).toBe(false);
       expect(save.read).not.toHaveBeenCalled();

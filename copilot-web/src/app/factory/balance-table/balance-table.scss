@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 // L'hôte remplit la place que la section lui donne : la zone `.area` prend ce qui reste sous la recherche, et c'est sa
 // hauteur, mesurée, qui fixe le nombre de lignes par page.
 :host {
@@ -22,12 +24,24 @@
   margin-left: auto;
 }
 
-// Champ compact (40 px au lieu de 56) : jetons Material, sans zone d'indice (`subscriptSizing="dynamic"`).
+// Titre d'aide puis note « inconnue » (deux lignes de 16 px), à gauche de la recherche.
+.intro {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// Champ compact de 40 px au lieu de 56, sans libellé flottant (placeholder + aria-label) ni zone d'indice
+// (`subscriptSizing="dynamic"`) : hauteur du conteneur et marge verticale de la densité -4 de Material.
 .search {
   flex: 0 1 280px;
-  --mat-form-field-container-height: 40px;
-  --mat-form-field-filled-with-label-container-padding-top: 16px;
-  --mat-form-field-filled-with-label-container-padding-bottom: 4px;
+
+  @include mat.form-field-overrides(
+    (
+      container-height: 40px,
+      container-vertical-padding: 8px,
+    )
+  );
 }
 
 .count {

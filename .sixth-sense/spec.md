@@ -1,42 +1,50 @@
-# Spec — « Mon usine » : une section par écran, recherche et pagination du bilan (feat/factory-sections)
+# Spec — « Mon usine » en accordéon avec résumés (feat/factory-accordion)
 
-- Statut : **validée le 2026-11-30**
-- Depuis `master` @ `27fd456` (PR #47 et #48 mergées).
-- **Fonctionnalité** (plus de 3 fichiers, aucune logique métier) : `copilot-web/src/app/factory/` seulement, plus la doc. Revues Dylan Dog puis Opus à la fin.
+- Statut : **validée le 2026-11-30** (section refermable : choix de l'utilisateur)
+- Depuis `master` @ `872f577` (PR #49 mergée : sections plein écran, recherche et pagination du bilan).
+- **Fonctionnalité** (plus de 3 fichiers, aucune logique métier) : `copilot-web/src/app/factory/` et la doc. Revues Dylan Dog puis Opus à la fin.
 
 ## Objectif
 
-Sur « Mon usine », chaque bloc (bilan par item, machines arrêtées ou sous-utilisées, électricité) occupe tout l'écran, et la molette fait passer d'un bloc à l'autre. Le bilan se lit sans barre de défilement : une recherche par item et une pagination dont le nombre de lignes suit la hauteur de l'écran.
+Voir l'état de toute l'usine d'un coup d'œil, sans rien faire défiler : les trois sections deviennent un accordéon dont les en-têtes restent toujours visibles avec un résumé chiffré ; une seule section est ouverte à la fois et prend toute la hauteur restante. Remplace la section par écran avec aimantation de la PR #49.
 
-## 1. Sections plein écran (`factory-page`)
+## 1. Accordéon (`factory-page`)
 
-- **Barre de dépôt fixe** : la zone de dépôt (`save-drop`), compactée sur une ligne une fois la sauvegarde lue (nom du fichier, état, « Changer de sauvegarde », « Retirer »), reste en haut, hors du défilement : on peut toujours changer de fichier.
-- **Zone de défilement** sous la barre : hauteur = écran moins barre du haut et barre de dépôt (`100dvh` moins leurs hauteurs, en flex), `overflow-y: auto`, `scroll-snap-type: y proximity`. Chaque section a `min-height: 100%` et `scroll-snap-align: start`.
-  - **`proximity` et non `mandatory`** : une section plus haute que l'écran (beaucoup de machines sous-utilisées dépliées) se fait défiler librement, sans être piégée ; on sent tout de même l'aimantation au passage d'une section à l'autre.
-  - Les éléments ignorés restent en bas de la section Électricité.
-- **Repère** : un petit sommaire de trois points à droite (`nav` « Sections », liens vers les `h2`, point actif suivi par `IntersectionObserver`), pour savoir où l'on est et sauter d'un bloc à l'autre au clavier.
-- **Petits écrans** : sous 560 px de haut, pas d'aimantation ni de hauteur minimale (les sections s'empilent normalement), pour ne pas rendre l'écran inutilisable.
-- `prefers-reduced-motion` : le saut par le sommaire est instantané (pas de `behavior: 'smooth'`).
-- Le focus après navigation (D-120, `main`) et les régions `role="status"` ne changent pas.
+- `mat-accordion` (non `multi`) de trois `mat-expansion-panel` : « Bilan par item », « Machines arrêtées ou sous-utilisées », « Électricité ». Le bilan est ouvert à l'arrivée d'un rapport.
+- Ouvrir une section referme la précédente. Les en-têtes repliés restent empilés en haut et en bas de la section ouverte ; la section ouverte prend toute la hauteur restante (flex), sans défilement de la fenêtre.
+- **Une section se referme** en recliquant son en-tête. Toutes refermées, les trois en-têtes et leurs résumés forment la vue d'ensemble de l'usine.
+- **Le résumé n'apparaît que sur un en-tête replié** : ouvert, l'en-tête ne montre que le titre (le détail est dessous) ; refermé, le résumé réapparaît.
+- **Section ouverte plus haute que la place** (machines sous-utilisées dépliées) : elle défile à l'intérieur de son panneau, en-têtes toujours visibles.
+- **Retirés** : l'aimantation (`scroll-snap`), le sommaire de trois points et son `IntersectionObserver`, la région `.sections` défilante. Gardés : la barre de dépôt compacte fixe, le dépôt n'importe où sur la page, la requête de conteneur pour les fenêtres très basses (sous le seuil de 482 px de zone, les panneaux s'empilent et c'est l'accordéon qui défile, pas la page), l'impression.
+- Au clavier : les en-têtes sont les boutons de `mat-expansion-panel` (Entrée, Espace) ; le focus reste sur l'en-tête ouvert.
 
-## 2. Recherche dans le bilan (`balance-table`)
+## 2. Résumés dans les en-têtes
 
-- Champ Material « Rechercher un item » dans l'en-tête de la section, filtre sur le nom de l'item (via `CatalogState`, repli sur l'id), sans tenir compte des accents ni de la casse : `searchKey` / `filterByName` de `shared/format/search.ts`, comme l'autocomplétion du planificateur.
-- L'ordre du serveur est gardé (D-115). Le filtre remet la pagination à la page 1.
-- Aucun résultat : ligne « Aucun item ne correspond à « … ». ». Le nombre de résultats est annoncé dans une région `role="status"` (« 12 items »).
+Calculés dans le composant (`computed`, fonctions pures de `shared/format/` testées), à partir du rapport ; nombres en `var(--app-font-mono)`.
 
-## 3. Pagination selon la hauteur (`balance-table`)
+- **Bilan par item** : « N items en déficit » (net < 0 après arrondi affiché, production connue), sinon « Aucun item en déficit » ; et « M en production inconnue » s'il y en a.
+- **Machines arrêtées ou sous-utilisées** : « N machines » (somme des `count` des groupes) et la plus grosse perte (« −540 m³/min d'Eau », groupe en tête du tri du serveur), sinon « Toutes les machines tournent ».
+- **Électricité** : l'écart signé (« +405 MW », en `--mat-sys-error` s'il est négatif) et « 1 030 produits / 625 consommés ».
 
-- `mat-paginator` sous le tableau, sans choix de taille de page.
-- Lignes par page = place disponible dans la section (hauteur du conteneur du tableau moins en-tête et paginateur) ÷ hauteur d'une ligne, mesurée par un `ResizeObserver` ; au moins 5. La page affichée est gardée au mieux quand la taille change (la première ligne visible reste sur la page).
-- La pagination n'apparaît que s'il y a plus d'une page.
-- Libellés du paginateur en français (`MatPaginatorIntl` fourni au niveau de la page : « Page suivante », « 1 – 15 sur 48 »…).
+## 3. Bilan et pagination
+
+- Le bilan garde sa recherche et sa pagination ; la hauteur disponible est celle du panneau ouvert. Le `ResizeObserver` recalcule à l'ouverture du panneau ; un panneau replié (hauteur 0) ne recalcule pas (garde la taille d'avant au lieu du repli à 15).
+- Impression : tous les panneaux s'impriment ouverts (le contenu replié de `mat-expansion-panel` est forcé visible en `@media print`), bilan complet comme aujourd'hui.
 
 ## Tests (Vitest, harnesses Material)
 
-- `balance-table` : filtre insensible aux accents et à la casse, ordre gardé, message sans résultat, retour à la page 1, nombre de lignes par page calculé à partir d'une hauteur donnée (calcul isolé dans une fonction pure testée), paginateur absent sur une seule page, libellés français.
-- `factory-page` : trois sections avec `scroll-snap-align`, sommaire avec trois liens, barre de dépôt hors de la zone de défilement. Le comportement réel de l'aimantation se vérifie à la main dans le navigateur (jsdom n'a pas de mise en page).
+- Accordéon : bilan ouvert au départ, ouvrir une section ferme l'autre, une section ouverte se referme sur son en-tête, toutes refermées possible ; résumé visible seulement sur un en-tête replié.
+- Résumés : chaque cas (déficit / aucun, production inconnue, aucune machine sous-utilisée, écart négatif en erreur), fonctions de format testées à part.
+- Bilan : pas de recalcul quand le panneau est replié.
+- Les anciens tests de l'aimantation et du sommaire sont retirés.
+- Vérification à la main dans le navigateur à 1280×800 et 1366×768 : aucun défilement de la fenêtre, bilan sans défilement interne, résumés corrects.
 
 ## Documentation
 
-`docs/web/tableau-de-bord.md` : sections plein écran, sommaire, recherche et pagination.
+`docs/web/tableau-de-bord.md` (accordéon, résumés, ce qui est retiré) ; `docs/points-ouverts/web.md` : retirer les notes devenues sans objet (molette hors zone, point du sommaire de 24 px, point « Électricité » en bas de défilement).
+
+## Choix validés
+
+1. Une section se referme ; refermée, son résumé réapparaît.
+2. Bilan ouvert par défaut (santé principale de la production).
+3. Résumés de la section 2.

@@ -14,8 +14,8 @@ main {
 }
 
 // « Mon usine » (factory/) tient dans la fenêtre : la page fixe sa hauteur à celle de l'écran, `main` prend ce qui reste
-// sous la barre du haut, et seule la zone de sections défile (factory-page.scss). Les autres pages gardent le défilement
-// de la fenêtre.
+// sous la barre du haut, et l'accordéon de sections remplit le reste (factory-page.scss). Les autres pages gardent le
+// défilement de la fenêtre.
 :host:has(app-factory-page) {
   height: 100dvh;
 }

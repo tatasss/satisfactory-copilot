@@ -1,10 +1,25 @@
 <div class="toolbar">
-  <ng-content />
+  <div class="intro">
+    <ng-content />
+    @if (hasUnknown()) {
+      <p class="note">
+        « inconnue » : la pureté des nœuds n’est pas lue dans la sauvegarde. Le net de ces items est alors un minimum
+        (« ≥ »).
+      </p>
+    }
+  </div>
   @if (rows().length > 0) {
     <div class="finder">
       <mat-form-field class="search" subscriptSizing="dynamic">
-        <mat-label>Rechercher un item</mat-label>
-        <input matInput type="text" autocomplete="off" [value]="query()" (input)="search($event)" />
+        <input
+          matInput
+          type="text"
+          autocomplete="off"
+          placeholder="Rechercher un item"
+          aria-label="Rechercher un item"
+          [value]="query()"
+          (input)="search($event)"
+        />
       </mat-form-field>
       <p class="count" role="status">{{ resultCount() }}</p>
     </div>
@@ -57,11 +72,5 @@
         />
       }
     </div>
-  }
-  @if (hasUnknown()) {
-    <p class="note">
-      « inconnue » : la pureté des nœuds n’est pas lue dans la sauvegarde. Le net de ces items est alors un minimum
-      (« ≥ »).
-    </p>
   }
 }

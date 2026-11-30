@@ -10,20 +10,18 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, MatPaginatorIntl, type PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
 
 import type { FactoryItemBalanceDto } from '../../api/generated';
-import { formatSigned } from '../../shared/format/factory-format';
+import { formatSigned, isDeficit } from '../../shared/format/factory-format';
 import { rateUnit } from '../../shared/format/format';
 import { filterByName } from '../../shared/format/search';
 import { type ItemInfos, itemName, itemRate } from '../item-infos';
 import { frenchPaginatorIntl } from './french-paginator-intl';
 import { DEFAULT_ROWS_PER_PAGE, rowsPerPage } from './rows-per-page';
-
-const MINUS_SIGN = '−';
 
 interface BalanceRow {
   readonly id: string;
@@ -45,12 +43,12 @@ const PAGINATOR_HEIGHT = 56;
 /**
  * Bloc 1 de « Mon usine » : bilan par item au débit réel, dans l'ordre du serveur (les items qui se vident en tête,
  * D-115). Un extracteur hors eau n'a pas de production lue : « inconnue », et le net n'est qu'un minimum. Une recherche
- * filtre par nom d'item ; le tableau est paginé, et le nombre de lignes par page suit la hauteur que la section laisse
- * au tableau, pour que le bilan se lise sans barre de défilement.
+ * filtre par nom d'item ; le tableau est paginé, et le nombre de lignes par page suit la hauteur que le panneau ouvert
+ * laisse au tableau, pour que le bilan se lise sans barre de défilement.
  */
 @Component({
   selector: 'app-balance-table',
-  imports: [MatFormField, MatInput, MatLabel, MatPaginator, MatTableModule],
+  imports: [MatFormField, MatInput, MatPaginator, MatTableModule],
   providers: [{ provide: MatPaginatorIntl, useFactory: frenchPaginatorIntl }],
   templateUrl: './balance-table.html',
   styleUrl: './balance-table.scss',
@@ -72,7 +70,7 @@ export class BalanceTable {
         produced: line.productionUnknown ? UNKNOWN_PRODUCTION : itemRate(items, line.itemId, line.producedPerMinute),
         consumed: itemRate(items, line.itemId, line.consumedPerMinute),
         net: line.productionUnknown ? `≥ ${signedNet}` : signedNet,
-        negative: formatSigned(line.netPerMinute).startsWith(MINUS_SIGN) && !line.productionUnknown,
+        negative: isDeficit(line),
         unknown: line.productionUnknown,
       };
     });
@@ -83,6 +81,12 @@ export class BalanceTable {
   protected readonly query = signal('');
   protected readonly pageSize = signal(DEFAULT_ROWS_PER_PAGE);
   private readonly requestedPage = signal(0);
+
+  /**
+   * Première ligne visible que l'utilisateur a choisie (changement de page, recherche) : `fit` en déduit la page pour toute
+   * taille, au lieu de partir de la page courante, ce qui ferait dériver la page à chaque réouverture du panneau.
+   */
+  private anchor = 0;
 
   /** Items dont le nom (ou l'id, à défaut de nom) contient la recherche, dans l'ordre du serveur. */
   protected readonly matches = computed(() => filterByName(this.rows(), this.query()));
@@ -152,16 +156,22 @@ export class BalanceTable {
 
   protected search(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
+    this.anchor = 0;
     this.requestedPage.set(0);
   }
 
   protected changePage(event: PageEvent): void {
+    this.anchor = event.pageIndex * this.pageSize();
     this.requestedPage.set(event.pageIndex);
   }
 
-  /** Recalcule les lignes par page ; la première ligne visible reste sur la page affichée. */
+  /**
+   * Recalcule les lignes par page ; la page affichée est celle de la ligne d'ancrage (`anchor`), jamais déduite de la page
+   * courante, donc la même hauteur redonne la même page quel que soit le chemin par les hauteurs intermédiaires. Une zone de hauteur nulle (le
+   * panneau de l'accordéon est replié) ne change rien : on garde la taille d'avant jusqu'à la réouverture.
+   */
   private fit(area: HTMLElement): void {
-    if (this.beforePrinting) {
+    if (this.beforePrinting || !(area.clientHeight > 0)) {
       return;
     }
     const height = (selector: string) => area.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
@@ -174,8 +184,7 @@ export class BalanceTable {
       height('mat-paginator') || PAGINATOR_HEIGHT,
       height('tbody tr'),
     );
-    const firstRow = this.pageIndex() * this.pageSize();
     this.pageSize.set(size);
-    this.requestedPage.set(Math.floor(firstRow / size));
+    this.requestedPage.set(Math.floor(this.anchor / size));
   }
 }

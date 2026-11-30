@@ -1,53 +1,74 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
 import {
-  Component,
-  ElementRef,
-  computed,
-  effect,
-  inject,
-  linkedSignal,
-  signal,
-  viewChild,
-  viewChildren,
-} from '@angular/core';
+  MatAccordion,
+  MatExpansionPanel,
+  MatExpansionPanelDescription,
+  MatExpansionPanelHeader,
+  MatExpansionPanelTitle,
+} from '@angular/material/expansion';
 
+import type { FactoryReportDto } from '../../api/generated';
 import { CatalogState } from '../../shared/catalog/catalog-state';
+import {
+  formatBalanceSummary,
+  formatMachinesSummary,
+  formatPowerSummary,
+  type SummaryPart,
+  summaryTitle,
+} from '../../shared/format/factory-format';
 import { ProblemBanner } from '../../shared/problem-banner/problem-banner';
 import { type SavePhase, SaveState } from '../../shared/savegame/save-state';
 import { BalanceTable } from '../balance-table/balance-table';
 import { IgnoredSummary } from '../ignored-summary/ignored-summary';
-import { type ItemInfos, itemInfos } from '../item-infos';
+import { type ItemInfos, itemInfos, itemName, itemRate } from '../item-infos';
 import { PowerSummary } from '../power-summary/power-summary';
 import { SaveDrop } from '../save-drop/save-drop';
 import { UnderusedList } from '../underused-list/underused-list';
 
-/** Les trois sections, dans l'ordre de l'écran : l'id de leur titre et le nom du point du sommaire. */
-const SECTIONS = [
-  { id: 'balance-title', label: 'Bilan par item' },
-  { id: 'underused-title', label: 'Machines arrêtées ou sous-utilisées' },
-  { id: 'power-title', label: 'Électricité' },
-] as const;
+/** Les trois sections de l'accordéon. */
+type Section = 'balance' | 'underused' | 'power';
+
+/** Résumé d'un en-tête : ses éléments, et leur texte complet pour l'infobulle quand l'en-tête les tronque. */
+interface Summary {
+  readonly parts: readonly SummaryPart[];
+  readonly title: string;
+}
+
+const summary = (parts: readonly SummaryPart[]): Summary => ({ parts, title: summaryTitle(parts) });
 
 /**
  * Écran « Mon usine » (D-120) : dépôt d'une sauvegarde, puis les trois blocs du rapport d'usine (D-115) : bilan par
  * item, machines sous-utilisées, électricité. L'état (fichier, phase, relevé, rapport) est celui de `SaveState`, partagé
  * avec le planificateur ; le fichier ne quitte pas le navigateur, seul le relevé part au serveur (D-114).
  *
- * Chaque bloc occupe un écran de la zone de défilement, sous la barre de dépôt qui reste en haut ; un sommaire de trois
- * points dit où l'on est (`IntersectionObserver`, ou le bas de la zone pour la dernière section) et saute d'un bloc à
- * l'autre. Quand la barre de dépôt est compacte, une sauvegarde lâchée n'importe où sur la page est lue.
+ * Les blocs forment un accordéon : une seule section ouverte à la fois (le bilan à l'arrivée d'un rapport), qui prend
+ * toute la hauteur laissée sous la barre de dépôt ; les en-têtes repliés restent visibles et résument leur section.
+ * Quand la barre de dépôt est compacte, une sauvegarde lâchée n'importe où sur la page est lue.
  */
 @Component({
   selector: 'app-factory-page',
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
-  imports: [BalanceTable, IgnoredSummary, PowerSummary, ProblemBanner, SaveDrop, UnderusedList],
+  imports: [
+    BalanceTable,
+    IgnoredSummary,
+    MatAccordion,
+    MatExpansionPanel,
+    MatExpansionPanelDescription,
+    MatExpansionPanelHeader,
+    MatExpansionPanelTitle,
+    NgTemplateOutlet,
+    PowerSummary,
+    ProblemBanner,
+    SaveDrop,
+    UnderusedList,
+  ],
   templateUrl: './factory-page.html',
   styleUrl: './factory-page.scss',
 })
 export class FactoryPage {
   protected readonly save = inject(SaveState);
   private readonly catalog = inject(CatalogState);
-
-  protected readonly targets = SECTIONS;
 
   /**
    * Barre de dépôt sur une ligne : une fois la sauvegarde lue, et pendant la relecture d'une sauvegarde déjà affichée
@@ -59,82 +80,56 @@ export class FactoryPage {
       phase === 'ready' || ((phase === 'reading' || phase === 'computing') && previous?.value === true),
   });
 
-  /** Titre de la section que l'on lit ; la première tant que rien d'autre n'a été observé. */
-  protected readonly active = signal<string>(SECTIONS[0].id);
+  /** Noms et formes des items, tant que le catalogue est là ; sans lui, les ids s'affichent à la place des noms. */
+  protected readonly items = computed<ItemInfos>(() =>
+    itemInfos(this.catalog.items.hasValue() ? this.catalog.items.value() : []),
+  );
 
-  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
-  private readonly sections = viewChildren<ElementRef<HTMLElement>>('section');
+  /** Rapport affiché : seulement une fois prêt, jamais celui d'une sauvegarde que l'on est en train de remplacer. */
+  protected readonly report = computed(() => (this.save.phase() === 'ready' ? this.save.report() : undefined));
 
-  constructor() {
-    effect(onCleanup => {
-      const root = this.scroller()?.nativeElement;
-      const sections = this.sections();
-      // Sans IntersectionObserver (jsdom), le point actif ne change qu'au clic.
-      if (!root || sections.length === 0 || typeof IntersectionObserver === 'undefined') {
-        return;
-      }
-      // Bande d'un pour cent au milieu de la zone : la section qui la croise est celle que l'on lit, même quand elle
-      // est plus haute que l'écran.
-      const observer = new IntersectionObserver(
-        entries => {
-          for (const entry of entries) {
-            const id = entry.target.getAttribute('aria-labelledby');
-            if (entry.isIntersecting && id) {
-              this.active.set(id);
-            }
-          }
-        },
-        { root, rootMargin: '-49% 0px -50% 0px' },
-      );
-      for (const section of sections) {
-        observer.observe(section.nativeElement);
-      }
-      onCleanup(() => observer.disconnect());
-    });
-  }
+  /** Section ouverte (aucune si l'on a tout refermé) : le bilan à l'arrivée de chaque rapport. */
+  protected readonly open = linkedSignal<FactoryReportDto | undefined, Section | null>({
+    source: this.report,
+    computation: () => 'balance',
+  });
 
-  /**
-   * Fait défiler jusqu'à la section sans toucher à l'adresse de la page (sans animation si l'utilisateur la refuse),
-   * puis met le focus sur son titre pour que le clavier et les lecteurs d'écran la suivent.
-   */
-  protected goTo(id: string): void {
-    const section = this.sections().find(element => element.nativeElement.getAttribute('aria-labelledby') === id);
-    if (!section) {
-      return;
-    }
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    section.nativeElement.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
-    section.nativeElement.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-    this.active.set(id);
-  }
+  /** Résumé du bilan, montré sur son en-tête replié. */
+  protected readonly balanceSummary = computed(() => {
+    const report = this.report();
+    return summary(report ? formatBalanceSummary(report.balance) : []);
+  });
 
-  private atBottom = false;
+  /** Résumé des machines sous-utilisées, montré sur leur en-tête replié. */
+  protected readonly underusedSummary = computed(() => {
+    const report = this.report();
+    const items = this.items();
+    return summary(
+      report
+        ? formatMachinesSummary(report.underused, (itemId, perMinute) => ({
+            rate: itemRate(items, itemId, perMinute),
+            itemName: itemName(items, itemId),
+          }))
+        : [],
+    );
+  });
+
+  /** Résumé de l'électricité, montré sur son en-tête replié. */
+  protected readonly powerSummary = computed(() => {
+    const report = this.report();
+    return summary(report ? formatPowerSummary(report.power) : []);
+  });
 
   /**
-   * Tout en bas de la zone, la dernière section est la courante même si le milieu de la zone n'y arrive jamais (elle
-   * peut être plus courte qu'un écran). En quittant le bas, on reprend la section qui croise le milieu.
+   * Un panneau s'ouvre ou se referme. L'accordéon referme lui-même le précédent quand on en ouvre un autre : sa
+   * fermeture n'efface la section ouverte que si c'est encore la sienne, quel que soit l'ordre des deux événements.
    */
-  protected scrolled(): void {
-    const root = this.scroller()?.nativeElement;
-    if (!root) {
-      return;
+  protected toggled(section: Section, expanded: boolean): void {
+    if (expanded) {
+      this.open.set(section);
+    } else if (this.open() === section) {
+      this.open.set(null);
     }
-    const bottom = root.scrollTop + root.clientHeight >= root.scrollHeight - 1;
-    if (bottom) {
-      this.active.set(SECTIONS[SECTIONS.length - 1].id);
-    } else if (this.atBottom) {
-      const { top, height } = root.getBoundingClientRect();
-      const middle = top + height / 2;
-      const current = this.sections().find(section => {
-        const rect = section.nativeElement.getBoundingClientRect();
-        return rect.top <= middle && middle < rect.bottom;
-      });
-      const id = current?.nativeElement.getAttribute('aria-labelledby');
-      if (id) {
-        this.active.set(id);
-      }
-    }
-    this.atBottom = bottom;
   }
 
   /** Un fichier survole la page : accepté (au lieu d'être ouvert par le navigateur) seulement si la barre est compacte. */
@@ -152,14 +147,6 @@ export class FactoryPage {
       this.save.read(file);
     }
   }
-
-  /** Noms et formes des items, tant que le catalogue est là ; sans lui, les ids s'affichent à la place des noms. */
-  protected readonly items = computed<ItemInfos>(() =>
-    itemInfos(this.catalog.items.hasValue() ? this.catalog.items.value() : []),
-  );
-
-  /** Rapport affiché : seulement une fois prêt, jamais celui d'une sauvegarde que l'on est en train de remplacer. */
-  protected readonly report = computed(() => (this.save.phase() === 'ready' ? this.save.report() : undefined));
 
   /** Message du bandeau : celui de la lecture tel quel, ou le `detail` du serveur, déjà en français (D-36). */
   protected readonly problemMessage = computed(() => {
