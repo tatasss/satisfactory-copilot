@@ -155,7 +155,13 @@ public class AssistantUseCase {
 
     // --- Contrôles avant tout appel
 
-    private void validate(AssistantQuestion question) {
+    /**
+     * Les contrôles de {@link #answer}, seuls : l'adaptateur entrant les fait avant d'ouvrir son flux, pour répondre par
+     * une erreur HTTP plutôt que par un événement.
+     *
+     * @throws InvalidAssistantRequestException si la demande enfreint une règle
+     */
+    public void validate(AssistantQuestion question) {
         List<FieldError> errors = new ArrayList<>();
         if (question.model() != null && !settings.allowedModels().contains(question.model())) {
             errors.add(new FieldError("model", "modèle non permis : " + question.model() + " (permis : "

@@ -2,8 +2,10 @@ package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
+import com.satisfactorycopilot.app.assistant.AssistantUnavailableException;
 import com.satisfactorycopilot.app.planning.InfeasiblePlanException;
 import com.satisfactorycopilot.app.planning.UnboundedPlanException;
+import com.satisfactorycopilot.application.assistant.InvalidAssistantRequestException;
 import com.satisfactorycopilot.application.factory.InvalidFactorySnapshotException;
 import com.satisfactorycopilot.application.planning.FieldError;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
@@ -44,6 +46,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI UNBOUNDED_PLAN = URI.create("/problems/unbounded-plan");
     static final URI PAYLOAD_TOO_LARGE = URI.create("/problems/payload-too-large");
     static final URI INTERNAL_ERROR = URI.create("/problems/internal-error");
+    static final URI ASSISTANT_UNAVAILABLE = URI.create("/problems/assistant-unavailable");
+    static final URI CONVERSATION_TOO_LONG = URI.create("/problems/conversation-too-long");
 
     /** Longueur maximale d'un chemin de champ renvoyé au client. */
     static final int MAX_FIELD = 100;
@@ -74,11 +78,29 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 "La requête enfreint une ou plusieurs règles."), fieldErrors(e.errors()));
     }
 
+    /** Question à l'assistant refusée avant tout appel (D-133, D-138) : 400, ou 400 « conversation trop longue ». */
+    @ExceptionHandler(InvalidAssistantRequestException.class)
+    ProblemDetail invalidAssistantRequest(InvalidAssistantRequestException e) {
+        return switch (e.kind()) {
+            case INVALID_REQUEST -> withErrors(problem(HttpStatus.BAD_REQUEST, INVALID_REQUEST, "Requête invalide",
+                    "La requête enfreint une ou plusieurs règles."), fieldErrors(e.errors()));
+            case CONVERSATION_TOO_LONG -> withErrors(problem(HttpStatus.BAD_REQUEST, CONVERSATION_TOO_LONG,
+                    "Conversation trop longue", e.errors().getFirst().message()), fieldErrors(e.errors()));
+        };
+    }
+
+    /** Aucune clé API : l'assistant ne répond pas (D-134). */
+    @ExceptionHandler(AssistantUnavailableException.class)
+    ProblemDetail assistantUnavailable(AssistantUnavailableException e) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ASSISTANT_UNAVAILABLE, "Assistant indisponible",
+                "L'assistant n'est pas configuré : aucune clé API (variable ANTHROPIC_API_KEY).");
+    }
+
     /** Corps au-delà de la limite de son endpoint (D-121) : 413, sans avoir lu le surplus. */
     @ExceptionHandler(PayloadTooLargeException.class)
     ProblemDetail payloadTooLarge(PayloadTooLargeException e) {
         return problem(HttpStatus.CONTENT_TOO_LARGE, PAYLOAD_TOO_LARGE, "Corps trop volumineux",
-                "Le relevé d'usine dépasse " + e.maxBytes() / (1024 * 1024) + " Mo.");
+                e.subject() + " dépasse " + e.maxBytes() / (1024 * 1024) + " Mo.");
     }
 
     @ExceptionHandler(InfeasiblePlanException.class)

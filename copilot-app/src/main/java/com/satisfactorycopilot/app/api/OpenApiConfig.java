@@ -55,6 +55,8 @@ public class OpenApiConfig {
             }
             Map<String, Schema> schemas = openApi.getComponents().getSchemas();
             Set<String> requetes = schemasDeRequete(openApi, schemas);
+            // Un schéma de requête qu'une réponse renvoie aussi (le rapport d'usine) est toujours complet : tout y est obligatoire.
+            requetes.removeAll(schemasDeReponse(openApi, schemas));
             schemas.forEach((name, schema) -> {
                 if (requetes.contains(name) || name.endsWith("Problem") || schema.getProperties() == null) {
                     return;
@@ -79,6 +81,27 @@ public class OpenApiConfig {
                 for (MediaType media : corps.getContent().values()) {
                     parcourir(media.getSchema(), schemas, visites);
                 }
+            }
+        }
+        return visites;
+    }
+
+    /** Noms des schémas atteints depuis le corps d'une réponse 2xx, quelle que soit la méthode HTTP. */
+    private static Set<String> schemasDeReponse(OpenAPI openApi, Map<String, Schema> schemas) {
+        Set<String> visites = new HashSet<>();
+        if (openApi.getPaths() == null) {
+            return visites;
+        }
+        for (PathItem chemin : openApi.getPaths().values()) {
+            for (Operation operation : chemin.readOperations()) {
+                if (operation.getResponses() == null) {
+                    continue;
+                }
+                operation.getResponses().forEach((code, reponse) -> {
+                    if (code.startsWith("2") && reponse.getContent() != null) {
+                        reponse.getContent().values().forEach(media -> parcourir(media.getSchema(), schemas, visites));
+                    }
+                });
             }
         }
         return visites;

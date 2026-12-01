@@ -1,0 +1,76 @@
+package com.satisfactorycopilot.app.assistant;
+
+import com.satisfactorycopilot.app.FixtureDocs;
+import com.satisfactorycopilot.app.api.dto.AssistantRequestDto;
+import com.satisfactorycopilot.application.assistant.AssistantListener;
+import com.satisfactorycopilot.application.assistant.AssistantQuestion;
+import com.satisfactorycopilot.application.assistant.AssistantUseCase;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+/** Ce que le service garde du rapport d'un client avant de le donner au cas d'usage (D-133). */
+class AssistantServiceTest {
+
+    private final AssistantProperties properties = new AssistantProperties("cle-de-test", "", "",
+            List.of(new AssistantProperties.AllowedModel("claude-sonnet-5-5", "Sonnet 5.5")), 6, 8000, 20, 2000);
+    private final AssistantUseCase useCase = mock(AssistantUseCase.class);
+    private final AssistantService service = new AssistantService(properties, properties.settings(), useCase,
+            FixtureDocs.catalogSource());
+
+    private static AssistantRequestDto request(List<String> schematicIds, List<String> alternateIds) {
+        return JsonMapper.shared().readValue("{\"report\": " + AssistantFixtures.reportJson(schematicIds, alternateIds)
+                + ", \"question\": \"Pourquoi ?\"}", AssistantRequestDto.class);
+    }
+
+    private AssistantQuestion asked(AssistantRequestDto request) {
+        service.ask(request);
+        ArgumentCaptor<AssistantQuestion> captor = ArgumentCaptor.forClass(AssistantQuestion.class);
+        verify(useCase, timeout(5000)).answer(captor.capture(), any(AssistantListener.class));
+        return captor.getValue();
+    }
+
+    @Test
+    void unknown_or_non_alternate_recipes_of_the_client_progress_are_dropped() {
+        AssistantQuestion question = asked(request(List.of(),
+                List.of("Recipe_Alternate_Plastic_1_C", "Recipe_Plastic_C", "Recipe_Nope_C", "", "Recipe_Alternate_Plastic_1_C")));
+
+        assertThat(question.report().progress().alternateRecipeIds()).containsExactly("Recipe_Alternate_Plastic_1_C");
+    }
+
+    @Test
+    void empty_and_duplicate_schematics_are_dropped_and_unknown_ones_are_left_to_the_plan() {
+        AssistantQuestion question = asked(request(List.of("Schematic_Nope_C", "", "Schematic_Nope_C"), List.of()));
+
+        assertThat(question.report().progress().schematicIds()).containsExactly("Schematic_Nope_C");
+    }
+
+    @Test
+    void item_names_come_from_the_catalog_and_fall_back_to_the_id() {
+        AssistantQuestion question = asked(request(List.of(), List.of()));
+
+        assertThat(question.itemName().apply("Desc_Plastic_C")).isEqualTo("Plastique");
+        assertThat(question.itemName().apply("Desc_Nope_C")).isEqualTo("Desc_Nope_C");
+        assertThat(question.itemName().apply("")).isEmpty();
+    }
+
+    @Test
+    void without_a_key_nothing_is_started() {
+        AssistantProperties noKey = new AssistantProperties("  ", "", "", properties.allowedModels(), 6, 8000, 20,
+                2000);
+        AssistantService unavailable = new AssistantService(noKey, noKey.settings(), useCase,
+                FixtureDocs.catalogSource());
+
+        assertThatThrownBy(() -> unavailable.ask(request(List.of(), List.of())))
+                .isInstanceOf(AssistantUnavailableException.class);
+    }
+}
