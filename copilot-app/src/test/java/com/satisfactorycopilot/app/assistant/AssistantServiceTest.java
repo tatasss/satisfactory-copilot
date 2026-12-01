@@ -40,18 +40,24 @@ class AssistantServiceTest {
     }
 
     @Test
-    void unknown_or_non_alternate_recipes_of_the_client_progress_are_dropped() {
-        AssistantQuestion question = asked(request(List.of(),
-                List.of("Recipe_Alternate_Plastic_1_C", "Recipe_Plastic_C", "Recipe_Nope_C", "", "Recipe_Alternate_Plastic_1_C")));
+    void the_progress_of_the_client_reaches_the_use_case_untouched() {
+        AssistantQuestion question = asked(request(List.of("Schematic_Nope_C", "", "Schematic_Nope_C"),
+                List.of("Recipe_Alternate_Plastic_1_C", "Recipe_Nope_C")));
 
-        assertThat(question.report().progress().alternateRecipeIds()).containsExactly("Recipe_Alternate_Plastic_1_C");
+        assertThat(question.report().progress().schematicIds()).containsExactly("Schematic_Nope_C", "",
+                "Schematic_Nope_C");
+        assertThat(question.report().progress().alternateRecipeIds()).containsExactly("Recipe_Alternate_Plastic_1_C",
+                "Recipe_Nope_C");
     }
 
     @Test
-    void empty_and_duplicate_schematics_are_dropped_and_unknown_ones_are_left_to_the_plan() {
-        AssistantQuestion question = asked(request(List.of("Schematic_Nope_C", "", "Schematic_Nope_C"), List.of()));
+    void recipe_names_come_from_the_catalog_and_fall_back_to_the_id() {
+        AssistantQuestion question = asked(request(List.of(), List.of()));
 
-        assertThat(question.report().progress().schematicIds()).containsExactly("Schematic_Nope_C");
+        assertThat(question.recipeName().apply("Recipe_Alternate_Plastic_1_C")).isNotBlank()
+                .isNotEqualTo("Recipe_Alternate_Plastic_1_C");
+        assertThat(question.recipeName().apply("Recipe_Nope_C")).isEqualTo("Recipe_Nope_C");
+        assertThat(question.recipeName().apply("")).isEmpty();
     }
 
     @Test

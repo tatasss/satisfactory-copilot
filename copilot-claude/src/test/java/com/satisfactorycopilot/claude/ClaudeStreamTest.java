@@ -2,6 +2,7 @@ package com.satisfactorycopilot.claude;
 
 import com.satisfactorycopilot.application.assistant.ModelBlock;
 import com.satisfactorycopilot.application.assistant.ModelException;
+import com.satisfactorycopilot.application.assistant.ModelListener;
 import com.satisfactorycopilot.application.assistant.ModelMessage;
 import com.satisfactorycopilot.application.assistant.ModelReply;
 import com.satisfactorycopilot.application.assistant.ModelRequest;
@@ -107,6 +108,65 @@ class ClaudeStreamTest {
         server.streamText(": un commentaire\n\nevent: nouveaute\ndata: {\"type\":\"nouveaute\"}\n\n" + flux("end_turn"));
 
         assertThat(appeler().blocks()).containsExactly(new ModelBlock.Text("x"));
+    }
+
+    /** Garde dans l'ordre ce que l'écouteur reçoit : le texte, le début d'un bloc de texte (« bloc ») et « vivant ». */
+    private static final class Evenements implements ModelListener {
+        final List<String> recus = new ArrayList<>();
+
+        @Override
+        public void text(String delta) {
+            recus.add(delta);
+        }
+
+        @Override
+        public void textBlockStart() {
+            recus.add("bloc");
+        }
+
+        @Override
+        public void alive() {
+            recus.add("vivant");
+        }
+    }
+
+    @Test
+    void signale_que_le_flux_est_vivant_sur_reflexion_signature_et_arguments_d_outil_et_le_debut_de_chaque_bloc_de_texte() {
+        server.stream("reflexion.sse");
+        Evenements evenements = new Evenements();
+
+        model(server).stream(request(), evenements);
+
+        assertThat(evenements.recus).containsExactly("vivant", "vivant", "vivant", "bloc", "Je cherche le fer.",
+                "vivant");
+    }
+
+    @Test
+    void signale_que_le_flux_est_vivant_sur_un_ping() {
+        server.streamText("event: ping\ndata: {\"type\": \"ping\"}\n\n" + flux("end_turn"));
+        Evenements evenements = new Evenements();
+
+        model(server).stream(request(), evenements);
+
+        assertThat(evenements.recus).containsExactly("vivant", "bloc", "x");
+    }
+
+    @Test
+    void ferme_le_flux_quand_l_ecouteur_leve_une_exception_sur_vivant() {
+        server.stream("reflexion.sse");
+        ModelListener parti = new ModelListener() {
+            @Override
+            public void text(String delta) {
+            }
+
+            @Override
+            public void alive() {
+                throw new IllegalStateException("client parti");
+            }
+        };
+
+        assertThatThrownBy(() -> model(server).stream(request(), parti)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("client parti");
     }
 
     @Test

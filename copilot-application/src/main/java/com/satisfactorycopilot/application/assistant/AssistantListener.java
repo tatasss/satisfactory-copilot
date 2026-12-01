@@ -9,6 +9,13 @@ public interface AssistantListener extends ModelListener {
     /** La réponse est finie. */
     void done(Done done);
 
+    /**
+     * Le cas d'usage s'arrête sur une erreur : {@code usage} est celui des appels déjà terminés. Appelé avant que
+     * l'exception ne remonte à l'adaptateur, qui peut ainsi joindre ce coût à son événement d'erreur.
+     */
+    default void failed(ModelReply.Usage usage) {
+    }
+
     /** Vrai quand le client est parti : la boucle s'arrête, sans nouvel appel ni outil (D-136). */
     boolean cancelled();
 

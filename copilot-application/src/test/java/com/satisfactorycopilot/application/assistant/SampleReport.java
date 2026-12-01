@@ -32,6 +32,10 @@ final class SampleReport {
     /** Nom d'item du catalogue de l'appelant : l'id à défaut, comme le fait l'adaptateur. */
     static final Function<String, String> ITEM_NAME = id -> NAMES.get(id);
 
+    /** Nom de recette du catalogue de l'appelant : {@code null} pour une recette inconnue. */
+    static final Function<String, String> RECIPE_NAME = id -> id.equals("Recipe_Alternate_Plastic_1_C")
+            ? "Plastique alternatif" : null;
+
     private SampleReport() {
     }
 

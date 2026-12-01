@@ -159,7 +159,29 @@ class FactoryDigestTest {
         assertThat(section(digest, "Progression de la sauvegarde"))
                 .contains("- Palier le plus haut : 5 (jalons achetés : 3 sur 4)")
                 .contains("- Recherches du MAM faites : 1")
-                .contains("- Recettes alternatives possédées : 1");
+                .contains("- Recettes alternatives possédées (1) : Recipe_Alternate_Plastic_1_C");
+    }
+
+    @Test
+    void the_owned_alternates_are_listed_by_name_and_by_id_when_the_name_is_unknown() {
+        FactoryReport report = SampleReport.report();
+        FactoryReport.Progress progress = report.progress();
+        FactoryReport two = new FactoryReport(report.balance(), report.underused(), report.extractors(),
+                report.power(), report.unmeasured(), new FactoryReport.Progress(progress.schematicIds(),
+                progress.highestTier(), progress.milestonesBought(), progress.milestonesTotal(),
+                progress.mamResearchCount(), List.of("Recipe_Alternate_Plastic_1_C", "Recipe_Inconnue_C",
+                "Recipe_Pipe_C")), report.ignored());
+
+        String text = FactoryDigest.of(two, SampleReport.ITEM_NAME, id -> id.equals("Recipe_Pipe_C") ? "A | B"
+                : SampleReport.RECIPE_NAME.apply(id));
+
+        assertThat(section(text, "Progression de la sauvegarde")).contains(
+                "- Recettes alternatives possédées (3) : Plastique alternatif, Recipe_Inconnue_C, A \\| B");
+    }
+
+    @Test
+    void the_digest_opens_with_the_unit_line() {
+        assertThat(digest).startsWith("Débits par minute ; les fluides sont en m³.\n");
     }
 
     @Test

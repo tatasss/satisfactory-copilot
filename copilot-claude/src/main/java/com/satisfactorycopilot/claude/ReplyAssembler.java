@@ -83,8 +83,10 @@ final class ReplyAssembler {
                 return true;
             }
             case "error" -> throw ApiErrors.ofStreamEvent(data, requestId);
+            // Le flux est vivant : l'écouteur peut garder sa connexion ouverte pendant une longue réflexion.
+            case "ping" -> listener.alive();
             default -> {
-                // ping, et tout événement que l'API ajouterait un jour : ignorés.
+                // Tout événement que l'API ajouterait un jour : ignoré.
             }
         }
         return false;
@@ -127,6 +129,7 @@ final class ReplyAssembler {
         Pending pending = new Pending(block.path("type").asString(""), block);
         open.put(data.path("index").asInt(), pending);
         if (pending.type.equals("text")) {
+            listener.textBlockStart();
             append(pending, block.path("text").asString(""));
         }
     }
@@ -140,9 +143,18 @@ final class ReplyAssembler {
         }
         switch (delta.path("type").asString("")) {
             case "text_delta" -> append(pending, delta.path("text").asString(""));
-            case "input_json_delta" -> pending.json.append(delta.path("partial_json").asString(""));
-            case "thinking_delta" -> pending.thinking.append(delta.path("thinking").asString(""));
-            case "signature_delta" -> pending.signature.append(delta.path("signature").asString(""));
+            case "input_json_delta" -> {
+                pending.json.append(delta.path("partial_json").asString(""));
+                listener.alive();
+            }
+            case "thinking_delta" -> {
+                pending.thinking.append(delta.path("thinking").asString(""));
+                listener.alive();
+            }
+            case "signature_delta" -> {
+                pending.signature.append(delta.path("signature").asString(""));
+                listener.alive();
+            }
             default -> {
                 // citations_delta et autres : sans effet sur ce que nous rejouons.
             }

@@ -155,11 +155,13 @@ class AssistantControllerTest {
                 type -> assertThat(type).startsWith("text/event-stream"));
         assertThat(response.headers().firstValue("X-Accel-Buffering")).hasValue("no");
         List<Event> events = events(response.body());
-        assertThat(events).extracting(Event::name).containsExactly("text", "tool", "text", "text", "done");
+        assertThat(events).extracting(Event::name).containsExactly("text", "tool", "text", "text", "text", "done");
         assertThat(events.get(0).data().get("delta").asString()).isEqualTo("Je cherche. ");
         assertThat(events.get(1).data().get("name").asString()).isEqualTo("search_items");
         assertThat(events.get(1).data().get("label").asString()).isEqualTo("Recherche d'items…");
-        JsonNode done = events.get(4).data();
+        // Le texte du second appel est précédé d'un saut de paragraphe : « Je cherche. » et « Voici » ne se collent pas.
+        assertThat(events.get(2).data().get("delta").asString()).isEqualTo(String.valueOf((char) 10).repeat(2));
+        JsonNode done = events.get(5).data();
         assertThat(done.get("model").asString()).isEqualTo("claude-sonnet-5-5");
         assertThat(done.get("toolCalls").asInt()).isEqualTo(1);
         assertThat(done.get("stop").asString()).isEqualTo("END");

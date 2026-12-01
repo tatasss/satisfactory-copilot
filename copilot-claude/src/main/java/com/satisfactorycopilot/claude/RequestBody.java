@@ -39,6 +39,7 @@ final class RequestBody {
             body.putObject("tool_choice").put("type", request.toolsEnabled() ? "auto" : "none");
         }
         ArrayNode messages = body.putArray("messages");
+        ArrayNode lastContent = null;
         for (ModelMessage message : request.messages()) {
             ObjectNode node = messages.addObject();
             node.put("role", message.role() == ModelMessage.Role.USER ? "user" : "assistant");
@@ -46,11 +47,28 @@ final class RequestBody {
             for (ModelBlock block : message.blocks()) {
                 content.add(block(block));
             }
+            lastContent = content;
         }
+        cacheLastBlock(lastContent);
         return Json.MAPPER.writeValueAsString(body);
     }
 
-    /** Le cache couvre tout le préfixe jusqu'au marqueur : un seul, sur le dernier outil. */
+    /**
+     * Troisième point de cache (au plus quatre permis) : le dernier bloc du dernier message, pour que les tours d'outils
+     * d'une même question relisent tout ce qui précède. Une réflexion ne peut pas porter le marqueur : elle est passée.
+     */
+    private static void cacheLastBlock(ArrayNode lastContent) {
+        if (lastContent == null || lastContent.isEmpty()) {
+            return;
+        }
+        ObjectNode last = (ObjectNode) lastContent.get(lastContent.size() - 1);
+        String type = last.path("type").asString("");
+        if (!type.equals("thinking") && !type.equals("redacted_thinking")) {
+            ephemeral(last);
+        }
+    }
+
+    /** Le cache couvre tout le préfixe jusqu'au marqueur : un sur le dernier outil (le système et les messages ont le leur). */
     private static ArrayNode tools(ModelRequest request) {
         ArrayNode tools = Json.MAPPER.createArrayNode();
         for (ToolDefinition tool : request.tools()) {

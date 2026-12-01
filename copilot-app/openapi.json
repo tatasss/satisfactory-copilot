@@ -95,9 +95,14 @@
           "type" : {
             "description" : "`/problems/assistant-key-refused`, `-credit-exhausted`, `-spend-limit`, `-rate-limited`, `-overloaded`, `-unreachable`, ou `/problems/internal-error`",
             "type" : "string"
+          },
+          "usage" : {
+            "$ref" : "#/components/schemas/AssistantUsageDto",
+            "description" : "Tokens consommés par les appels au modèle terminés avant l'erreur ; null si aucun",
+            "type" : "null"
           }
         },
-        "required" : [ "detail", "retryAfter", "retryable", "title", "type" ],
+        "required" : [ "detail", "retryAfter", "retryable", "title", "type", "usage" ],
         "type" : "object"
       },
       "AssistantExchangeDto" : {

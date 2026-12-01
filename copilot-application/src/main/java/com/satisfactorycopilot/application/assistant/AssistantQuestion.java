@@ -13,17 +13,20 @@ import java.util.function.Function;
  *
  * @param report   rapport d'usine du client
  * @param itemName nom d'un item par son id, pour le condensé ; le catalogue de l'appelant
+ * @param recipeName nom d'une recette par son id, pour les alternatives du condensé ; son id si inconnue
  * @param history  échanges passés, en texte seul (D-133) ; {@code null} pour aucun
  * @param question la question
  * @param model    modèle choisi, {@code null} pour celui par défaut
  * @param effort   effort choisi, {@code null} pour celui par défaut
  */
-public record AssistantQuestion(FactoryReport report, Function<String, String> itemName, List<Exchange> history,
-                                String question, String model, String effort) {
+public record AssistantQuestion(FactoryReport report, Function<String, String> itemName,
+                                Function<String, String> recipeName, List<Exchange> history, String question,
+                                String model, String effort) {
 
     public AssistantQuestion {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(itemName, "itemName");
+        Objects.requireNonNull(recipeName, "recipeName");
     }
 
     /** Un échange passé : la question et le texte final de la réponse. */

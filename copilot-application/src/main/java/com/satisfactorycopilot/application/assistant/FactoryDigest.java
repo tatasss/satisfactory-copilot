@@ -38,10 +38,13 @@ public final class FactoryDigest {
 
     private final FactoryReport report;
     private final Function<String, String> itemName;
+    private final Function<String, String> recipeName;
 
-    private FactoryDigest(FactoryReport report, Function<String, String> itemName) {
+    private FactoryDigest(FactoryReport report, Function<String, String> itemName,
+                          Function<String, String> recipeName) {
         this.report = report;
         this.itemName = itemName;
+        this.recipeName = recipeName;
     }
 
     /**
@@ -49,7 +52,16 @@ public final class FactoryDigest {
      * @param itemName nom d'un item par son id ; {@code null} ou vide pour un item inconnu, l'id est alors montré
      */
     public static String of(FactoryReport report, Function<String, String> itemName) {
-        return new FactoryDigest(report, itemName).text();
+        return of(report, itemName, id -> id);
+    }
+
+    /**
+     * @param recipeName nom d'une recette par son id, pour les alternatives possédées ; {@code null} ou vide pour une
+     *                   recette inconnue, l'id est alors montré
+     */
+    public static String of(FactoryReport report, Function<String, String> itemName,
+                            Function<String, String> recipeName) {
+        return new FactoryDigest(report, itemName, recipeName).text();
     }
 
     /** Numéro de groupe vu par le modèle : le rang dans {@link FactoryReport#underused()}, à partir de 1. */
@@ -59,8 +71,9 @@ public final class FactoryDigest {
 
     private String text() {
         List<String> lines = new ArrayList<>();
-        lines.add("Condensé de l'usine. Débits par minute, au débit réel mesuré par le jeu ; « Id » est l'identifiant"
-                + " d'item à donner aux outils.");
+        lines.add("Débits par minute ; les fluides sont en m³.");
+        lines.add("Condensé de l'usine. Débits au débit réel mesuré par le jeu ; « Id » est l'identifiant d'item à"
+                + " donner aux outils.");
         balance(lines);
         groups(lines);
         extractors(lines);
@@ -270,7 +283,10 @@ public final class FactoryDigest {
                 : "- Palier le plus haut : " + progress.highestTier() + " (jalons achetés : "
                 + progress.milestonesBought() + " sur " + progress.milestonesTotal() + ")");
         lines.add("- Recherches du MAM faites : " + progress.mamResearchCount());
-        lines.add("- Recettes alternatives possédées : " + progress.alternateRecipeIds().size());
+        List<String> alternates = progress.alternateRecipeIds();
+        lines.add(alternates.isEmpty() ? "- Recettes alternatives possédées : 0"
+                : "- Recettes alternatives possédées (" + alternates.size() + ") : " + alternates.stream()
+                .map(id -> inline(recipeLabel(id))).collect(Collectors.joining(", ")));
     }
 
     private void ignored(List<String> lines) {
@@ -303,6 +319,11 @@ public final class FactoryDigest {
     private String name(String itemId) {
         String name = itemName.apply(itemId);
         return name == null || name.isBlank() ? itemId : name;
+    }
+
+    private String recipeLabel(String recipeId) {
+        String name = recipeName.apply(recipeId);
+        return name == null || name.isBlank() ? recipeId : name;
     }
 
     private static String orId(String name, String id) {

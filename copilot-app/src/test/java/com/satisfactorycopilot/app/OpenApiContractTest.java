@@ -139,7 +139,7 @@ class OpenApiContractTest {
         assertThat(names(schemas.get("AssistantRequestDto").get("required"))).containsExactlyInAnyOrder("report",
                 "question");
         assertThat(names(schemas.get("AssistantErrorEvent").get("required")))
-                .containsExactlyInAnyOrder("type", "title", "detail", "retryAfter", "retryable");
+                .containsExactlyInAnyOrder("type", "title", "detail", "retryAfter", "retryable", "usage");
     }
 
     @Test

@@ -72,6 +72,7 @@ public final class AssistantEvents {
      * @param detail     message français à montrer
      * @param retryAfter secondes avant de réessayer, si le fournisseur les donne
      * @param retryable  vrai si l'utilisateur peut réessayer la même question
+     * @param usage      tokens consommés par les appels finis avant l'erreur ; {@code null} s'il n'y en a pas
      */
     @Schema(name = "AssistantErrorEvent",
             description = "Événement `error` : le flux s'arrête sur une erreur ; le texte déjà reçu reste")
@@ -84,6 +85,9 @@ public final class AssistantEvents {
             @Schema(description = "Secondes avant de réessayer, si le fournisseur les donne ; sinon null",
                     nullable = true)
             Integer retryAfter,
-            @Schema(description = "Vrai si l'utilisateur peut réessayer la même question") boolean retryable) {
+            @Schema(description = "Vrai si l'utilisateur peut réessayer la même question") boolean retryable,
+            @Schema(description = "Tokens consommés par les appels au modèle terminés avant l'erreur ; null si aucun",
+                    nullable = true)
+            UsageDto usage) {
     }
 }

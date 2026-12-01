@@ -110,6 +110,33 @@ class ClaudeRequestTest {
     }
 
     @Test
+    void pose_un_troisieme_cache_sur_le_dernier_bloc_du_dernier_message_seulement() {
+        ModelMessage resultats = new ModelMessage(ModelMessage.Role.USER, List.of(
+                new ModelBlock.ToolResult("toolu_1", "un", false), new ModelBlock.ToolResult("toolu_2", "deux", false)));
+        JsonNode body = envoyer(request(ModelMessage.user("Combien ?"),
+                new ModelMessage(ModelMessage.Role.ASSISTANT, List.of(new ModelBlock.Text("Je regarde."),
+                        new ModelBlock.ToolUse("toolu_1", "search_items", "{}"),
+                        new ModelBlock.ToolUse("toolu_2", "search_items", "{}"))),
+                resultats));
+
+        JsonNode messages = body.path("messages");
+        assertThat(messages.get(0).path("content").get(0).has("cache_control")).isFalse();
+        assertThat(messages.get(1).path("content").get(2).has("cache_control")).isFalse();
+        assertThat(messages.get(2).path("content").get(0).has("cache_control")).isFalse();
+        assertThat(messages.get(2).path("content").get(1).path("cache_control").toString())
+                .isEqualTo("{\"type\":\"ephemeral\"}");
+        // Système, dernier outil et dernier bloc : trois points de cache, quatre au plus permis.
+        assertThat(body.toString().split("cache_control", -1).length - 1).isEqualTo(3);
+    }
+
+    @Test
+    void met_le_cache_du_message_sur_la_question_quand_elle_est_seule() {
+        JsonNode content = envoyer(request()).path("messages").get(0).path("content");
+
+        assertThat(content.get(0).path("cache_control").toString()).isEqualTo("{\"type\":\"ephemeral\"}");
+    }
+
+    @Test
     void laisse_le_choix_d_outil_au_modele_quand_les_outils_sont_permis() {
         assertThat(envoyer(request(true)).path("tool_choice").toString()).isEqualTo("{\"type\":\"auto\"}");
     }

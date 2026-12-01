@@ -27,6 +27,27 @@ final class ScriptedModel implements LanguageModel {
         return this;
     }
 
+    /** La prochaine réponse, dont chaque bloc de texte annonce son début à l'écouteur avant ses morceaux. */
+    ScriptedModel thenBlocks(ModelReply reply, List<List<String>> blocks) {
+        script.add((request, listener) -> {
+            for (List<String> block : blocks) {
+                listener.textBlockStart();
+                block.forEach(listener::text);
+            }
+            return reply;
+        });
+        return this;
+    }
+
+    /** La prochaine réponse, après que le flux a signalé qu'il est vivant sans texte (réflexion). */
+    ScriptedModel thenAlive(ModelReply reply) {
+        script.add((request, listener) -> {
+            listener.alive();
+            return reply;
+        });
+        return this;
+    }
+
     /** La prochaine réponse est une erreur du fournisseur. */
     ScriptedModel thenFail(ModelException error) {
         script.add((request, listener) -> {

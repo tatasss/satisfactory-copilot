@@ -203,3 +203,8 @@ copilot-web ──POST SSE──▶ copilot-app (AssistantController, Spring)
 3. **Protocole d'événements** `text` / `tool` / `done` / `error`, et la forme des deux endpoints.
 4. **Prompt système** tel que résumé ci-dessus.
 5. **Hook `pre-commit` versionné** dans `.githooks/`, à activer une fois par `core.hooksPath`.
+
+## Revues (2026-12-01)
+
+- **Dylan Dog** : aucun critique. Corrigés : échange d'historique à texte blanc (omis, l'API refuse un texte vide) ; bornes de coût (condensé 200 000 caractères, 2 questions simultanées → 429 `assistant-busy`) ; `retry-after` plafonné à 3600 s ; entrée d'outil illisible envoyée en `{}` ; noms nettoyés dans le condensé. Notés sans correction : `not_found`/413 de l'API classés en anomalie ; `Error` dans le fil lecteur → attente du délai ; hook `pre-commit` limité aux lignes indexées ; `actions/checkout` non épinglé par SHA ; `HttpClient` jamais fermé.
+- **Opus** : aucun critique, aucune régression. Corrigés : texte d'historique trop long tronqué au lieu d'être refusé ; signal d'activité (`alive`, commentaire SSE toutes les 5 s) pour voir le départ du client pendant une réflexion ; `\n\n` entre deux blocs de texte ; noms des alternatives possédées dans le condensé, « fluides en m³ », prompt (plafonds de ressources, recherches du MAM inconnues) ; `error` sur délai de l'émetteur et `usage` facultatif dans `error` ; troisième point de cache sur le dernier message ; filtrage de la progression du client déplacé dans `copilot-application`. Non fait : condensé calculé plusieurs fois par question (coût négligeable).

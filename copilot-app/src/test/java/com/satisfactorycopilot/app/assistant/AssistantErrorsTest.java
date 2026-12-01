@@ -17,7 +17,7 @@ class AssistantErrorsTest {
     @Test
     void each_provider_error_has_its_type_french_text_and_retry_flag() {
         assertThat(of(Kind.KEY_REFUSED, null)).isEqualTo(new ErrorEvent("/problems/assistant-key-refused",
-                "Clé API refusée", "La clé API est refusée. Vérifiez ANTHROPIC_API_KEY.", null, false));
+                "Clé API refusée", "La clé API est refusée. Vérifiez ANTHROPIC_API_KEY.", null, false, null));
         assertThat(of(Kind.CREDIT_EXHAUSTED, null).detail())
                 .isEqualTo("Crédit API épuisé. Rechargez votre compte dans la console Anthropic.");
         assertThat(of(Kind.CREDIT_EXHAUSTED, null).type()).isEqualTo("/problems/assistant-credit-exhausted");

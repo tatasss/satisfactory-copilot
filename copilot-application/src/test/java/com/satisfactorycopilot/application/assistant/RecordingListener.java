@@ -10,6 +10,8 @@ final class RecordingListener implements AssistantListener {
     final StringBuilder text = new StringBuilder();
     final List<String> tools = new ArrayList<>();
     final List<Done> done = new ArrayList<>();
+    final List<ModelReply.Usage> failed = new ArrayList<>();
+    int alive;
     private final BooleanSupplier cancelled;
 
     RecordingListener() {
@@ -33,6 +35,16 @@ final class RecordingListener implements AssistantListener {
     @Override
     public void done(Done done) {
         this.done.add(done);
+    }
+
+    @Override
+    public void alive() {
+        alive++;
+    }
+
+    @Override
+    public void failed(ModelReply.Usage usage) {
+        failed.add(usage);
     }
 
     @Override

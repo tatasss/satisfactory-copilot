@@ -90,6 +90,35 @@ class PlanProductionWithSaveProgressTest {
         assertThat(recipeIds(with)).containsExactly("Recipe_Alt_C");
     }
 
+    @Test
+    void unknown_blank_duplicate_and_non_alternate_recipes_of_the_save_are_dropped_before_the_plan() {
+        Map<String, Object> args = targets("Desc_Plate_C", 10);
+
+        ToolOutcome outcome = alternateOnlyTools().planProduction(args, new SaveProgress(List.of(),
+                List.of("Recipe_Alt_C", "Recipe_Nope_C", "", "Recipe_Alt_C", "Desc_Plate_C")));
+
+        assertThat(outcome.error()).isFalse();
+        assertThat(recipeIds(outcome)).containsExactly("Recipe_Alt_C");
+    }
+
+    @Test
+    void a_recipe_of_the_catalog_that_is_not_an_alternate_is_dropped_too() {
+        ToolOutcome outcome = tools.planProduction(targets(RESIDUE, 20), new SaveProgress(List.of(OIL_PROCESSING),
+                List.of("Recipe_Plastic_C")));
+
+        assertThat(outcome.error()).as(outcome.text()).isFalse();
+    }
+
+    @Test
+    void blank_and_duplicate_schematics_are_dropped_and_unknown_ones_are_left_to_the_plan() {
+        ToolOutcome outcome = tools.planProduction(targets(RESIDUE, 20), new SaveProgress(
+                List.of(OIL_PROCESSING, "", "Schematic_Nope_C", OIL_PROCESSING, "Schematic_Nope_C", "  "),
+                List.of()));
+
+        assertThat(outcome.error()).as(outcome.text()).isFalse();
+        assertThat(outcome.structured()).containsEntry("status", "OPTIMAL");
+    }
+
     /** Catalogue écrit à la main : la seule recette de la plaque est une alternative, sans palier ni recherche. */
     private static CopilotTools alternateOnlyTools() {
         Item ore = new Item(ItemId.of("Desc_Ore_C"), "Minerai", ItemForm.SOLID, 1, true, true);

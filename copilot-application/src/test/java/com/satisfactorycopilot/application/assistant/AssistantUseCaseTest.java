@@ -43,11 +43,13 @@ class AssistantUseCaseTest {
     private final RecordingListener listener = new RecordingListener();
 
     private static AssistantQuestion ask(String question) {
-        return new AssistantQuestion(SampleReport.report(), SampleReport.ITEM_NAME, List.of(), question, null, null);
+        return new AssistantQuestion(SampleReport.report(), SampleReport.ITEM_NAME,
+                SampleReport.RECIPE_NAME, List.of(), question, null, null);
     }
 
     private static AssistantQuestion ask(String question, List<Exchange> history, String modelId, String effort) {
-        return new AssistantQuestion(SampleReport.report(), SampleReport.ITEM_NAME, history, question, modelId, effort);
+        return new AssistantQuestion(SampleReport.report(), SampleReport.ITEM_NAME,
+                SampleReport.RECIPE_NAME, history, question, modelId, effort);
     }
 
     private static ModelReply end(String text) {
@@ -174,17 +176,33 @@ class AssistantUseCaseTest {
     }
 
     @Test
-    void a_history_text_over_the_limit_is_refused_and_one_at_the_limit_is_not() {
-        InvalidAssistantRequestException e = refused(ask("Q", List.of(new Exchange("a".repeat(20_001), "R"),
-                new Exchange("Q", "a".repeat(20_001))), null, null));
-
-        assertThat(e.kind()).isEqualTo(InvalidAssistantRequestException.Kind.INVALID_REQUEST);
-        assertThat(e.errors()).extracting(FieldError::field).containsExactly("history[0].question",
-                "history[1].answer");
-
+    void a_history_text_over_the_limit_is_truncated_not_refused() {
         model.then(end("ok"));
-        useCase.answer(ask("Q", List.of(new Exchange("a".repeat(20_000), "a".repeat(20_000))), null, null), listener);
-        assertThat(model.requests).hasSize(1);
+        String longText = "a".repeat(20_001);
+
+        useCase.answer(ask("Q", List.of(new Exchange(longText, "R"), new Exchange("Q", longText)), null, null), listener);
+
+        List<ModelMessage> sent = model.requests.getFirst().messages();
+        String question = ((Text) sent.get(0).blocks().getFirst()).text();
+        String answer = ((Text) sent.get(3).blocks().getFirst()).text();
+        assertThat(question).hasSize(20_000).startsWith("aaaa").endsWith("[…]");
+        assertThat(answer).hasSize(20_000).endsWith(" […]");
+        assertThat(((Text) sent.get(1).blocks().getFirst()).text()).isEqualTo("R");
+    }
+
+    @Test
+    void a_history_text_at_the_limit_is_sent_whole_and_a_cut_never_splits_a_surrogate_pair() {
+        model.then(end("ok"));
+        String atLimit = "a".repeat(20_000);
+        // Le point de coupe (20 000 - 4 = 19 996) tombe au milieu de la paire de substitution d'un emoji.
+        String emoji = "a".repeat(19_995) + "\uD83C\uDFED" + "b".repeat(100);
+
+        useCase.answer(ask("Q", List.of(new Exchange(atLimit, "R"), new Exchange(emoji, "R")), null, null), listener);
+
+        List<ModelMessage> sent = model.requests.getFirst().messages();
+        assertThat(((Text) sent.get(0).blocks().getFirst()).text()).isEqualTo(atLimit);
+        String cut = ((Text) sent.get(2).blocks().getFirst()).text();
+        assertThat(cut).hasSize(19_999).endsWith("a […]").doesNotContain("\uD83C");
     }
 
     @Test
@@ -239,7 +257,8 @@ class AssistantUseCaseTest {
 
         useCase.answer(ask("Pourquoi ?"), listener);
 
-        String expectedDigest = FactoryDigest.of(SampleReport.report(), SampleReport.ITEM_NAME);
+        String expectedDigest = FactoryDigest.of(SampleReport.report(), SampleReport.ITEM_NAME,
+                SampleReport.RECIPE_NAME);
         assertThat(model.requests.getFirst().system())
                 .isEqualTo(AssistantUseCase.SYSTEM_PROMPT + (char) 10 + (char) 10 + expectedDigest);
         assertThat(AssistantUseCase.SYSTEM_PROMPT).contains("français").contains("plan_production")
@@ -280,7 +299,7 @@ class AssistantUseCaseTest {
         useCase.answer(ask("Pourquoi ?"), listener);
 
         assertThat(listener.tools).containsExactly("search_items=Recherche d'items…");
-        assertThat(listener.text).hasToString("Je regarde.Voilà.");
+        assertThat(listener.text).hasToString("Je regarde.\n\nVoilà.");
         assertThat(model.requests).hasSize(2);
         List<ModelMessage> second = model.requests.get(1).messages();
         assertThat(second).hasSize(3);
@@ -295,6 +314,42 @@ class AssistantUseCaseTest {
         });
         assertThat(model.requests.get(1).toolsEnabled()).isTrue();
         assertThat(listener.done).containsExactly(new Done("claude-sonnet-5-5", CALL.plus(CALL), 1, Stop.END));
+    }
+
+    @Test
+    void the_text_of_two_calls_around_a_tool_is_separated_by_a_blank_line() {
+        model.then(List.of("A"), wantsTools(new Text("A"), search("t1"))).then(List.of("B"), end("B"));
+
+        useCase.answer(ask("Pourquoi ?"), listener);
+
+        assertThat(listener.text).hasToString("A\n\nB");
+    }
+
+    @Test
+    void the_text_blocks_of_one_call_are_separated_and_the_first_text_of_the_answer_is_not_preceded_by_anything() {
+        model.thenBlocks(end("ABC"), List.of(List.of("A", "A2"), List.of("B"), List.of("C")));
+
+        useCase.answer(ask("Pourquoi ?"), listener);
+
+        assertThat(listener.text).hasToString("AA2\n\nB\n\nC");
+    }
+
+    @Test
+    void a_call_without_text_adds_no_separator() {
+        model.then(wantsTools(search("t1"))).then(wantsTools(search("t2"))).then(List.of("Seul."), end("Seul."));
+
+        useCase.answer(ask("Pourquoi ?"), listener);
+
+        assertThat(listener.text).hasToString("Seul.");
+    }
+
+    @Test
+    void the_alive_signal_of_the_model_reaches_the_listener() {
+        model.thenAlive(end("ok"));
+
+        useCase.answer(ask("Pourquoi ?"), listener);
+
+        assertThat(listener.alive).isEqualTo(1);
     }
 
     @Test
@@ -477,5 +532,34 @@ class AssistantUseCaseTest {
 
         assertThatThrownBy(() -> useCase.answer(ask("Pourquoi ?"), listener)).isSameAs(error);
         assertThat(listener.done).isEmpty();
+        assertThat(listener.failed).as("l'usage des appels finis avant l'erreur").containsExactly(CALL);
     }
+
+    @Test
+    void an_error_on_the_first_call_reports_a_zero_usage() {
+        model.thenFail(new ModelException(ModelException.Kind.UNREACHABLE, "muet"));
+
+        assertThatThrownBy(() -> useCase.answer(ask("Pourquoi ?"), listener)).isInstanceOf(ModelException.class);
+
+        assertThat(listener.failed).containsExactly(Usage.ZERO);
+    }
+
+    @Test
+    void a_refused_question_does_not_report_a_failure() {
+        refused(ask(" "));
+
+        assertThat(listener.failed).isEmpty();
+    }
+
+    // --- Le prompt
+
+    @Test
+    void the_system_prompt_tells_the_model_about_resource_caps_the_consumed_column_and_the_unknown_mam_research() {
+        assertThat(AssistantUseCase.SYSTEM_PROMPT)
+                .contains("Sans plafond de ressources")
+                .contains("toutes les ressources de la carte")
+                .contains("« Consommé »").contains("minimum").contains("plafond prudent")
+                .contains("recherches du MAM").contains("jamais une recherche comme manquante");
+    }
+
 }

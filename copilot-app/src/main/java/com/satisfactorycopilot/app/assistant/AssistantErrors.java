@@ -26,19 +26,24 @@ final class AssistantErrors {
                             : "Trop de demandes. Réessayez dans " + retryAfter + " s.", retryAfter, e);
             case OVERLOADED -> event("assistant-overloaded", "Service surchargé",
                     "Le service est surchargé. Réessayez dans un instant.", null, e);
-            case UNREACHABLE -> event("assistant-unreachable", "Service injoignable",
-                    "Le service ne répond pas.", null, e);
+            case UNREACHABLE -> unreachable();
             // Une requête refusée par l'API est une anomalie de notre côté : rien d'utile à dire à l'utilisateur.
             case BAD_REQUEST -> internal();
         };
     }
 
+    /** Le fournisseur injoignable ou muet, ou l'émetteur arrivé à son délai : on peut réessayer. */
+    static ErrorEvent unreachable() {
+        return new ErrorEvent("/problems/assistant-unreachable", "Service injoignable", "Le service ne répond pas.",
+                null, true, null);
+    }
+
     /** Toute autre anomalie : générique, la pile est dans le journal. */
     static ErrorEvent internal() {
-        return new ErrorEvent(INTERNAL_TYPE, "Erreur interne", "Erreur interne du serveur.", null, false);
+        return new ErrorEvent(INTERNAL_TYPE, "Erreur interne", "Erreur interne du serveur.", null, false, null);
     }
 
     private static ErrorEvent event(String code, String title, String detail, Integer retryAfter, ModelException e) {
-        return new ErrorEvent("/problems/" + code, title, detail, retryAfter, e.retryable());
+        return new ErrorEvent("/problems/" + code, title, detail, retryAfter, e.retryable(), null);
     }
 }

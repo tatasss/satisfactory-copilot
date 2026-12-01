@@ -17,12 +17,12 @@ Règles propres au client de l'API Claude, adaptateur sortant de l'assistant de 
 ## Protocole
 
 - **Request** (`RequestBody`): headers `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json`, `accept: text/event-stream`. The body has `model`, `max_tokens`, `stream: true`, `thinking: {type: "adaptive"}`, `output_config.effort`, `system` as one text block, `tools`, `tool_choice` and `messages`. A `ToolUse` whose `inputJson` is not a valid JSON object is sent with `input: {}` instead of raising a raw Jackson exception.
-  - `cache_control: {type: "ephemeral"}` on the `system` block and on the **last** tool only.
+  - `cache_control: {type: "ephemeral"}` on the `system` block, on the **last** tool and on the last block of the **last** message (three points, four allowed; a thinking block, which cannot carry it, is skipped).
   - `tool_choice` is `auto`, or `none` when `toolsEnabled` is false: the tools stay declared, so the cache is kept (D-132).
   - **Never** `temperature`, `top_p`, `top_k`, nor `tool_choice` `any` or `tool` (refused by these models with adaptive thinking). Never remove thinking.
   - `ModelBlock.Opaque` is re-injected as the JSON object it holds, untouched: the API checks the signature of a `thinking` block replayed in the same turn.
 - **Stream** (`ClaudeLanguageModel.readStream`, `ReplyAssembler`): `event:` / `data:` lines, one block per blank line; comment lines, `ping` and unknown events are ignored (the API adds some).
-  - `text_delta` goes to the listener as it arrives, on the caller's thread. `input_json_delta` is concatenated per block, `{}` when there is none. `thinking_delta` and `signature_delta` rebuild an `Opaque` `{"type":"thinking","thinking":…,"signature":…}`; `redacted_thinking` and any unknown block type are an `Opaque` of their start block (completed by their deltas). An empty text block is dropped (the API refuses it when replayed).
+  - `text_delta` goes to the listener as it arrives, on the caller's thread; a text `content_block_start` calls `textBlockStart()` first, and `thinking_delta`, `signature_delta`, `input_json_delta` and `ping` call `alive()` (the use case's listener turns the first into a paragraph break and the second into an SSE comment; an exception it throws closes the stream). `input_json_delta` is concatenated per block, `{}` when there is none. `thinking_delta` and `signature_delta` rebuild an `Opaque` `{"type":"thinking","thinking":…,"signature":…}`; `redacted_thinking` and any unknown block type are an `Opaque` of their start block (completed by their deltas). An empty text block is dropped (the API refuses it when replayed).
   - Usage: the largest value seen of each counter (`message_start` then `message_delta` are cumulative).
   - `stop_reason`: `end_turn` / `stop_sequence` → `END`, `tool_use` → `TOOL_USE`, `max_tokens` (and `model_context_window_exceeded`) → `MAX_TOKENS`, `refusal` → `REFUSAL`; `pause_turn` and an unknown reason → `END`, with a warning.
   - A stream that ends before `message_stop` or an unreadable event is `UNREACHABLE`.
@@ -38,7 +38,6 @@ Règles propres au client de l'API Claude, adaptateur sortant de l'assistant de 
   | 402, `billing_error`, or the old 400 « credit balance is too low » | `CREDIT_EXHAUSTED` |
   | 429 with `error.details.error_code` `enforced_spend_limit_reached` | `SPEND_LIMIT` |
   | other 429 (`rate_limit_error`) | `RATE_LIMITED`, with `retry-after` as whole seconds (`null` when absent, a date, unreadable or negative; capped at 3600) |
-
   | 529, 5xx, `overloaded_error`, `api_error`, `timeout_error` | `OVERLOADED` |
   | 400 and other 4xx | `BAD_REQUEST`, API message in the exception message |
   | I/O error, connect or idle timeout, interruption, broken stream | `UNREACHABLE` |

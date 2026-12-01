@@ -30,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -167,9 +168,25 @@ public final class CopilotTools {
             if (!read.errors().isEmpty()) {
                 return invalid("Requête invalide", read.errors());
             }
-            return solve(new PlanQuery(targets, progress.alternateRecipeIds(), null, mode, limits, null,
-                    progress.schematicIds()), true);
+            return solve(new PlanQuery(targets, knownAlternates(progress.alternateRecipeIds()), null, mode, limits,
+                    null, distinctSchematics(progress.schematicIds())), true);
         });
+    }
+
+    /**
+     * La progression vient du client : on ne garde que les alternatives que le catalogue connaît, sans doublon, pour que
+     * le plan ne tombe jamais sur une erreur de validation sur un champ que le modèle n'a pas envoyé.
+     */
+    private List<String> knownAlternates(List<String> ids) {
+        GameCatalog catalog = source.catalog();
+        return new LinkedHashSet<>(ids).stream()
+                .filter(id -> !id.isBlank() && catalog.recipe(RecipeId.of(id)).map(Recipe::alternate).orElse(false))
+                .toList();
+    }
+
+    /** Les schematics vides ou en double sont écartés ; les inconnus sont déjà ignorés par le plan (D-122). */
+    private static List<String> distinctSchematics(List<String> ids) {
+        return new LinkedHashSet<>(ids).stream().filter(id -> !id.isBlank()).toList();
     }
 
     /** Calcule le plan de {@code query}, déjà lue ; {@code forSave} : la variante de l'assistant, sans {@code mamResearchIds}. */

@@ -21,7 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 
@@ -111,13 +110,21 @@ public class AssistantService {
     }
 
     private AssistantQuestion toQuestion(AssistantRequestDto request) {
-        FactoryReport report = known(FactoryReportMapper.toReport(request.report()));
+        FactoryReport report = FactoryReportMapper.toReport(request.report());
         List<Exchange> history = request.history() == null ? null : request.history().stream()
                 .map(exchange -> exchange == null ? null : new Exchange(exchange.question(), exchange.answer()))
                 .toList();
         GameCatalog catalog = catalogSource.catalog();
-        return new AssistantQuestion(report, id -> itemName(catalog, id), history, request.question(),
-                request.model(), request.effort());
+        return new AssistantQuestion(report, id -> itemName(catalog, id), id -> recipeName(catalog, id), history,
+                request.question(), request.model(), request.effort());
+    }
+
+    /** Le nom de la recette dans la langue du catalogue ; son id à défaut. */
+    private static String recipeName(GameCatalog catalog, String id) {
+        if (id == null || id.isBlank()) {
+            return id;
+        }
+        return catalog.recipe(RecipeId.of(id)).map(Recipe::name).orElse(id);
     }
 
     /** Le nom de l'item dans la langue du catalogue ; son id à défaut. */
@@ -126,24 +133,5 @@ public class AssistantService {
             return id;
         }
         return catalog.item(ItemId.of(id)).map(Item::name).orElse(id);
-    }
-
-    /**
-     * Le rapport vient du client : ses schematics vides ou en double sont écartés (les inconnus sont déjà ignorés par
-     * le plan), et on ne garde que les alternatives que le catalogue connaît, pour que le plan de l'assistant ne tombe
-     * jamais sur une erreur de validation sur un champ que le modèle n'a pas envoyé.
-     */
-    private FactoryReport known(FactoryReport report) {
-        GameCatalog catalog = catalogSource.catalog();
-        FactoryReport.Progress progress = report.progress();
-        List<String> alternates = new LinkedHashSet<>(progress.alternateRecipeIds()).stream()
-                .filter(id -> !id.isBlank() && catalog.recipe(RecipeId.of(id)).map(Recipe::alternate).orElse(false))
-                .toList();
-        List<String> schematics = new LinkedHashSet<>(progress.schematicIds()).stream()
-                .filter(id -> !id.isBlank()).toList();
-        return new FactoryReport(report.balance(), report.underused(), report.extractors(), report.power(),
-                report.unmeasured(), new FactoryReport.Progress(schematics, progress.highestTier(),
-                progress.milestonesBought(), progress.milestonesTotal(), progress.mamResearchCount(), alternates),
-                report.ignored());
     }
 }
