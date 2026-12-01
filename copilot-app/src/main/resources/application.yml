@@ -3,6 +3,26 @@ copilot:
     # D-24 : dossier CommunityResources/Docs du jeu (en-US.json + <locale>.json).
     docs-dir: ${SATISFACTORY_DOCS_DIR:}
     locale: fr
+  # D-131 à D-138 : assistant de « Mon usine ». La clé vient de l'environnement, jamais d'un fichier ; vide ou blanche,
+  # l'assistant est indisponible. model et effort vides ou blancs : les défauts de D-132 (claude-sonnet-5-5, medium).
+  assistant:
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${ANTHROPIC_MODEL:}
+    effort: ${ANTHROPIC_EFFORT:}
+    allowed-models:
+      - id: claude-haiku-5-5
+        name: Haiku 5.5
+      - id: claude-sonnet-5-5
+        name: Sonnet 5.5
+      - id: claude-opus-5-5
+        name: Opus 5.5
+    max-tool-rounds: 6
+    max-output-tokens: 8000
+    max-exchanges: 20
+    max-question-length: 2000
+    max-history-text-length: 20000
+    max-digest-length: 200000
+    max-concurrent: 2
   # D-27 : origines du front autorisées sur /api/**.
   cors:
     allowed-origins: http://localhost:4200

@@ -31,6 +31,11 @@ services:
       # D-54 : Swagger UI et /v3/api-docs actifs par défaut, coupables depuis .env.
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
+      # D-126, D-131 : la clé de l'assistant n'est jamais dans l'image, seulement passée ici depuis .env. Vide :
+      # assistant indisponible. Modèle et effort vides : valeurs par défaut du back.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-}
     # Mesuré le 2026-11-28 (D-51) : tas utile sous 144 Mo, mémoire hors tas d'environ 150 Mo sous charge ; avec
     # MaxRAMPercentage=50 (image), 512 Mo laissent 256 Mo de tas au plus et 256 Mo pour le reste.
     mem_limit: 512m

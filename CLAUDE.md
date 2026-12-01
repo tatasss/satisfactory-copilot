@@ -20,13 +20,14 @@ Hexagonal split, enforced by the module boundaries:
 | `copilot-gamedata` | adapter that reads the game's `Docs/*.json` into a `GameCatalog` | [CLAUDE.md](copilot-gamedata/CLAUDE.md) |
 | `copilot-solver` | LP solver (ojAlgo) that computes production plans | [CLAUDE.md](copilot-solver/CLAUDE.md) |
 | `copilot-application` | use cases shared by the inbound adapters (catalog loading, plan query validation, planning, search, factory report) and the tool catalog shared by the MCP server and the assistant, plain Java | [CLAUDE.md](copilot-application/CLAUDE.md) |
+| `copilot-claude` | outbound adapter to the Claude API (JDK `HttpClient`, SSE stream, Jackson 3, no SDK), behind the `LanguageModel` port of the assistant, no Spring | [CLAUDE.md](copilot-claude/CLAUDE.md) |
 | `copilot-app` | inbound REST adapter (Spring Boot), the only module allowed to depend on Spring | [CLAUDE.md](copilot-app/CLAUDE.md) |
 | `copilot-mcp` | inbound MCP adapter (stdio, official MCP Java SDK), no Spring | [CLAUDE.md](copilot-mcp/CLAUDE.md) |
 | `copilot-web` | Angular client of the REST API | [CLAUDE.md](copilot-web/CLAUDE.md) |
 
 ## Java backend
 
-The six Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
+The seven Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
 
 ```bash
 ./mvnw -q verify                    # build + all tests
@@ -41,7 +42,7 @@ The six Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compi
 ## Docker
 
 Two containers, started and stopped separately in Docker Desktop (D-57), built from one `Dockerfile` with two targets:
-- `back` (`--target back`): `copilot-app` only, non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine with the layered jar, healthcheck on `/actuator/health`. The game data is never in the image: the folder holding `en-US.json` and `fr.json` is mounted read-only on `/data/docs`.
+- `back` (`--target back`): `copilot-app` only, non-root (UID 10001) `eclipse-temurin` 25 JRE Alpine with the layered jar, healthcheck on `/actuator/health`. The game data is never in the image: the folder holding `en-US.json` and `fr.json` is mounted read-only on `/data/docs`. The assistant key (`ANTHROPIC_API_KEY`, with `ANTHROPIC_MODEL` and `ANTHROPIC_EFFORT`) comes from `.env` only, never from the image; without it the assistant reports itself unavailable (D-131). Enable the versioned git hook once with `git config core.hooksPath .githooks`.
 - `front` (`--target front`): the built Angular client in `nginxinc/nginx-unprivileged` (UID 101) with `docker/nginx/nginx.conf` (SPA fallback, `no-cache` for `index.html` and a year of `immutable` cache for Angular's hashed files (D-67), gzip), kept outside `copilot-web/` so an nginx change does not rebuild Angular. nginx relays `/api/`, `/v3/api-docs` and `/swagger-ui` to `back` through Docker's DNS (a recreated back is found again) with the `X-Forwarded-*` headers the back needs for its same-origin CORS check; `/actuator` answers 404.
 
 The compose starts `front` once `back` is healthy. Ports, bound to 127.0.0.1 by default: front on `COPILOT_BIND`:`COPILOT_FRONT_PORT` (8090), back on `COPILOT_BACK_BIND`:`COPILOT_BACK_PORT` (8091), away from the dev ports 8080 and 4200. After pulling a compose change that renames or removes a service, run `docker compose up -d --build --remove-orphans` (the former single `copilot` service would otherwise keep running and hold port 8080).

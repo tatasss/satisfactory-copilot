@@ -69,6 +69,25 @@ final class ProblemSchemas {
             @Schema(example = "/api/factory-reports") String instance) {
     }
 
+    @Schema(name = "AssistantUnavailableProblem", description = "503 : type /problems/assistant-unavailable, aucune clé API")
+    record AssistantUnavailableProblem(
+            @Schema(example = "/problems/assistant-unavailable") String type,
+            @Schema(example = "Assistant indisponible") String title,
+            @Schema(example = "503") int status,
+            @Schema(example = "L'assistant n'est pas configuré : aucune clé API (variable ANTHROPIC_API_KEY).")
+            String detail,
+            @Schema(example = "/api/assistant/messages") String instance) {
+    }
+
+    @Schema(name = "AssistantBusyProblem", description = "429 : type /problems/assistant-busy, trop de questions simultanées")
+    record AssistantBusyProblem(
+            @Schema(example = "/problems/assistant-busy") String type,
+            @Schema(example = "Assistant occupé") String title,
+            @Schema(example = "429") int status,
+            @Schema(example = "Une question est déjà en cours. Réessayez quand elle sera finie.") String detail,
+            @Schema(example = "/api/assistant/messages") String instance) {
+    }
+
     @Schema(name = "InternalErrorProblem", description = "500 : type /problems/internal-error, sans détail interne")
     record InternalErrorProblem(
             @Schema(example = "/problems/internal-error") String type,

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.satisfactorycopilot</groupId>
+        <artifactId>satisfactory-copilot</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>copilot-claude</artifactId>
+    <name>Satisfactory Copilot :: Claude</name>
+    <description>Adaptateur sortant vers l'API Claude (HTTP et flux SSE du JDK, Jackson 3, sans Spring) : implémente le port LanguageModel de l'assistant (D-127).</description>
+
+    <dependencies>
+        <!-- Le port LanguageModel et ses types (assistant), les définitions d'outils (tools). -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-application</artifactId>
+        </dependency>
+        <!-- D-25 : Jackson 3 seulement. Le corps de la requête et les événements du flux sont écrits et lus avec. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- Journalisation (type d'erreur, statut, request-id ; jamais la clé) : la liaison est celle de l'appelant. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <!-- Les tests lisent ce que le client écrit sur stderr pour prouver que la clé n'y est jamais. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

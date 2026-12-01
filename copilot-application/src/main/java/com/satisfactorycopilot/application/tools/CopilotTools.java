@@ -4,6 +4,7 @@ import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.application.catalog.InvalidCatalogQueryException;
 import com.satisfactorycopilot.application.planning.FieldError;
+import com.satisfactorycopilot.application.planning.InfeasibleExplanation;
 import com.satisfactorycopilot.application.planning.UnboundedExplanation;
 import com.satisfactorycopilot.application.planning.InvalidPlanQueryException;
 import com.satisfactorycopilot.application.planning.PlanQuery;
@@ -17,6 +18,7 @@ import com.satisfactorycopilot.domain.PowerRange;
 import com.satisfactorycopilot.domain.Rate;
 import com.satisfactorycopilot.domain.Recipe;
 import com.satisfactorycopilot.domain.RecipeId;
+import com.satisfactorycopilot.domain.Schematic;
 import com.satisfactorycopilot.solver.Infeasible;
 import com.satisfactorycopilot.solver.Plan;
 import com.satisfactorycopilot.solver.PlanResult;
@@ -28,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -143,23 +146,68 @@ public final class CopilotTools {
             if (!read.errors().isEmpty()) {
                 return invalid("Requête invalide", read.errors());
             }
-            PlanResult result = planning.plan(query);
-            String mode = query.mode() == null ? "FIXED" : query.mode();
-            GameCatalog catalog = source.catalog();
-            Map<ItemId, Rate> limits = limits(query);
-            return switch (result) {
-                case Plan plan -> success(plan(catalog, plan, "OPTIMAL", mode, limits, null));
-                case Infeasible infeasible when infeasible.partial().isPresent() -> success(plan(catalog,
-                        infeasible.partial().get(), "PARTIAL", mode, limits,
-                        planning.explain(query, infeasible).text()));
-                // λ = 0 : aucun plan à montrer, l'IA doit changer sa demande (palier, alternatives, plafonds).
-                case Infeasible infeasible -> ToolOutcome.failure("Plan impossible : " + impossible(query, infeasible));
-                case Unbounded unbounded -> success(ordered(
-                        "status", "UNBOUNDED",
-                        "mode", mode,
-                        "message", UnboundedExplanation.of(catalog, unbounded)));
-            };
+            return solve(query, false);
         });
+    }
+
+    /**
+     * La variante de l'assistant (D-130, D-138) : seuls {@code targets}, {@code mode} et {@code resourceLimits} sont
+     * acceptés, tout autre argument (palier, recherches, alternatives, schematics) est « argument inconnu ». La
+     * progression de la sauvegarde est imposée : ses schematics et ses alternatives possédées, jamais de palier. En cas
+     * d'échec, l'explication donne les recherches du MAM qui débloqueraient la cible comme un renseignement et non comme
+     * des ids à passer : le modèle ne peut pas les passer.
+     */
+    public ToolOutcome planProduction(Map<String, Object> args, SaveProgress progress) {
+        return guarded(() -> {
+            Arguments read = new Arguments();
+            read.rejectUnknown(args, Set.of("targets", "mode", "resourceLimits"), "");
+            List<PlanQuery.Target> targets = rates(args.get("targets"), "targets", read, PlanQuery.Target::new);
+            List<PlanQuery.Limit> limits = rates(args.get("resourceLimits"), "resourceLimits", read,
+                    PlanQuery.Limit::new);
+            String mode = read.string(args.get("mode"), "mode");
+            if (!read.errors().isEmpty()) {
+                return invalid("Requête invalide", read.errors());
+            }
+            return solve(new PlanQuery(targets, knownAlternates(progress.alternateRecipeIds()), null, mode, limits,
+                    null, distinctSchematics(progress.schematicIds())), true);
+        });
+    }
+
+    /**
+     * La progression vient du client : on ne garde que les alternatives que le catalogue connaît, sans doublon, pour que
+     * le plan ne tombe jamais sur une erreur de validation sur un champ que le modèle n'a pas envoyé.
+     */
+    private List<String> knownAlternates(List<String> ids) {
+        GameCatalog catalog = source.catalog();
+        return new LinkedHashSet<>(ids).stream()
+                .filter(id -> !id.isBlank() && catalog.recipe(RecipeId.of(id)).map(Recipe::alternate).orElse(false))
+                .toList();
+    }
+
+    /** Les schematics vides ou en double sont écartés ; les inconnus sont déjà ignorés par le plan (D-122). */
+    private static List<String> distinctSchematics(List<String> ids) {
+        return new LinkedHashSet<>(ids).stream().filter(id -> !id.isBlank()).toList();
+    }
+
+    /** Calcule le plan de {@code query}, déjà lue ; {@code forSave} : la variante de l'assistant, sans {@code mamResearchIds}. */
+    private ToolOutcome solve(PlanQuery query, boolean forSave) {
+        PlanResult result = planning.plan(query);
+        String mode = query.mode() == null ? "FIXED" : query.mode();
+        GameCatalog catalog = source.catalog();
+        Map<ItemId, Rate> limits = limits(query);
+        return switch (result) {
+            case Plan plan -> success(plan(catalog, plan, "OPTIMAL", mode, limits, null));
+            case Infeasible infeasible when infeasible.partial().isPresent() -> success(plan(catalog,
+                    infeasible.partial().get(), "PARTIAL", mode, limits,
+                    planning.explain(query, infeasible).text()));
+            // λ = 0 : aucun plan à montrer, l'IA doit changer sa demande (palier, alternatives, plafonds).
+            case Infeasible infeasible -> ToolOutcome.failure("Plan impossible : "
+                    + (forSave ? impossibleForSave(query, infeasible) : impossible(query, infeasible)));
+            case Unbounded unbounded -> success(ordered(
+                    "status", "UNBOUNDED",
+                    "mode", mode,
+                    "message", UnboundedExplanation.of(catalog, unbounded)));
+        };
     }
 
     private static PlanQuery readPlanQuery(Map<String, Object> args, Arguments read) {
@@ -310,6 +358,20 @@ public final class CopilotTools {
         }
         return explanation.text() + "\nmamResearchIds à ajouter : " + explanation.missingResearch().stream()
                 .map(schematic -> schematic.id().value()).collect(Collectors.joining(", "));
+    }
+
+    /**
+     * Texte d'un plan impossible pour l'assistant : la cause, puis, s'il manque des recherches du MAM, leurs noms sur une
+     * dernière ligne, sans ids ni consigne de cocher (D-112, D-130).
+     */
+    private String impossibleForSave(PlanQuery query, Infeasible infeasible) {
+        PlanningUseCase.Explanation explanation = planning.explain(query, infeasible);
+        if (explanation.missingResearch().isEmpty()) {
+            return explanation.text();
+        }
+        List<String> names = explanation.missingResearch().stream().map(Schematic::name).toList();
+        return InfeasibleExplanation.cause(source.catalog(), infeasible, names)
+                + "\nRecherches du MAM qui débloqueraient la cible (pas encore faites) : " + String.join(", ", names);
     }
 
     // ---------------------------------------------------------------- outils communs

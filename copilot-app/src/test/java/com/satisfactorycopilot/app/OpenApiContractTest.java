@@ -126,6 +126,23 @@ class OpenApiContractTest {
     }
 
     @Test
+    void the_factory_report_stays_fully_required_although_the_assistant_request_carries_it() throws Exception {
+        JsonNode schemas = MAPPER.readTree(HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
+                HttpResponse.BodyHandlers.ofString()).body()).get("components").get("schemas");
+
+        assertThat(names(schemas.get("FactoryReportDto").get("required")))
+                .containsExactlyInAnyOrder("balance", "underused", "extractors", "power", "unmeasured", "progress",
+                        "ignored");
+        assertThat(names(schemas.get("FactoryProgressDto").get("required"))).hasSize(6);
+        // La requête de l'assistant garde ses propres champs obligatoires ; l'événement d'erreur les a tous.
+        assertThat(names(schemas.get("AssistantRequestDto").get("required"))).containsExactlyInAnyOrder("report",
+                "question");
+        assertThat(names(schemas.get("AssistantErrorEvent").get("required")))
+                .containsExactlyInAnyOrder("type", "title", "detail", "retryAfter", "retryable", "usage");
+    }
+
+    @Test
     void no_two_dto_records_publish_the_same_schema_name() throws Exception {
         java.util.Map<String, String> owners = new java.util.TreeMap<>();
         java.util.List<String> collisions = new java.util.ArrayList<>();

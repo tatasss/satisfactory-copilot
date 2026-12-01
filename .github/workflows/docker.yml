@@ -128,6 +128,11 @@ jobs:
         test "$(code -L "$front/swagger-ui.html")" = 200
         test "$(code "$front/v3/api-docs")" = 200
 
+        # Assistant (D-131) : aucune clé dans la CI, il se déclare indisponible sans faire échouer le démarrage.
+        test "$(code "$front/api/assistant")" = 200
+        assistant=$(curl -fsS "$front/api/assistant")
+        grep -Eq '"available" *: *false' <<< "$assistant"
+
         # Derrière un reverse proxy HTTPS (D-54, D-57) : les maps de nginx.conf et SERVER_FORWARD_HEADERS_STRATEGY
         # doivent faire accepter le POST de même origine, et refuser une autre origine avec les mêmes en-têtes.
         proxied=(-H 'Host: front:8080' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: copilot.example.com')

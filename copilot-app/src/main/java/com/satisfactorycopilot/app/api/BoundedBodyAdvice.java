@@ -13,12 +13,12 @@ import java.io.InputStream;
 import java.lang.reflect.Type;
 
 /**
- * Borne le corps de {@code POST /api/factory-reports} à {@link #MAX_BYTES} (D-121), sans toucher aux autres endpoints.
+ * Borne le corps de {@code POST /api/factory-reports} et de {@code POST /api/assistant/messages} (qui porte un rapport) à {@link #MAX_BYTES} (D-121), sans toucher aux autres endpoints.
  * Un {@code Content-Length} trop grand est refusé sans lire le corps ; sans {@code Content-Length} (transfert par
  * morceaux), la lecture s'arrête à un octet de plus que la limite. Le corps accepté est relu depuis la mémoire par le
  * convertisseur JSON. L'exception part dans {@link ApiExceptionHandler} : même ProblemDetail que les autres erreurs.
  */
-@ControllerAdvice(assignableTypes = FactoryReportController.class)
+@ControllerAdvice(assignableTypes = {FactoryReportController.class, AssistantController.class})
 class BoundedBodyAdvice extends RequestBodyAdviceAdapter {
 
     /**
@@ -37,13 +37,15 @@ class BoundedBodyAdvice extends RequestBodyAdviceAdapter {
     public HttpInputMessage beforeBodyRead(HttpInputMessage inputMessage, MethodParameter parameter, Type targetType,
                                            Class<? extends HttpMessageConverter<?>> converterType) throws IOException {
         HttpHeaders headers = inputMessage.getHeaders();
+        String subject = parameter.getContainingClass() == AssistantController.class ? "La question à l'assistant"
+                : "Le relevé d'usine";
         if (headers.getContentLength() > MAX_BYTES) {
-            throw new PayloadTooLargeException(MAX_BYTES);
+            throw new PayloadTooLargeException(MAX_BYTES, subject);
         }
         try (InputStream in = inputMessage.getBody()) {
             byte[] body = in.readNBytes((int) MAX_BYTES + 1);
             if (body.length > MAX_BYTES) {
-                throw new PayloadTooLargeException(MAX_BYTES);
+                throw new PayloadTooLargeException(MAX_BYTES, subject);
             }
             return new HttpInputMessage() {
                 @Override

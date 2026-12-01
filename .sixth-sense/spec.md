@@ -1,78 +1,210 @@
-# Spec — Catalogue d'outils partagé (feat/assistant-tools)
+# Spec — Back de l'assistant de « Mon usine » (feat/assistant-back)
 
-- Statut : **validée le 2026-12-01**
-- Depuis `master` @ `dee6da7`. PR 1 sur 3 de l'assistant de « Mon usine » (D-137).
-- **Fonctionnalité** (plus de 3 fichiers, refactor entre modules) : `copilot-application`, `copilot-mcp`, la doc. Revues Dylan Dog puis Opus à la fin.
-- Décisions : D-126 à D-137 (roundtable du 2026-12-01), dont D-129 pour cette PR. La doc du roundtable (décisions, index, points ouverts) part avec cette PR.
+- Statut : **validée le 2026-12-01** (les cinq points)
+- Depuis `master` @ `cd6513d` (PR #52 mergée : catalogue d'outils partagé). PR 2 sur 3 (D-137).
+- **Fonctionnalité** : `copilot-application`, nouveau module `copilot-claude`, `copilot-app`, Docker, CI, doc. Revues Dylan Dog puis Opus à la fin.
+- Décisions : D-126 à D-137, avec les précisions de D-129 et D-130 issues de la revue Opus de la PR 1.
 
 ## Objectif
 
-Rendre les outils du copilote indépendants du SDK MCP, pour que l'assistant (PR 2) les donne à l'API Claude sans les dupliquer. **Aucun changement visible du serveur MCP** : mêmes noms, descriptions, schémas, résultats et messages d'erreur.
+Le back sait répondre à une question sur une usine : il reçoit le rapport d'usine, l'historique et la question, appelle l'API Claude avec les outils du copilote, et renvoie la réponse en flux. Le front (PR 3) n'est pas touché, sauf la configuration Docker.
 
-## Aujourd'hui
+## Architecture
 
-- `copilot-mcp/…/CopilotTools.java` (357 lignes) : lit les arguments, appelle les cas d'usage, construit la sortie. Il n'utilise que Jackson 3, SLF4J et nos classes, rien du SDK.
-- `Arguments.java` et `ToolOutcome.java` : lecture des arguments et résultat d'un outil, sans le SDK.
-- `ToolDefinitions.java` : noms, titres, descriptions (en anglais, D-62), schémas d'entrée et de sortie (chaînes JSON), puis branchement sur le SDK (`Tool`, `SyncToolSpecification`, annotations lecture seule, `toResult`).
+```
+copilot-web ──POST SSE──▶ copilot-app (AssistantController, Spring)
+                              │ DTO → FactoryReport, réglages
+                              ▼
+                    copilot-application / assistant
+                    AssistantUseCase : condensé, outils, boucle, limites
+                              │ port LanguageModel
+                              ▼
+                    copilot-claude (ClaudeLanguageModel) ──HTTPS──▶ api.anthropic.com
+```
 
-## Changements
+### `copilot-application`, paquet `application.assistant` (sans Spring, sans HTTP)
 
-### `copilot-application` : nouveau paquet `com.satisfactorycopilot.application.tools`
+- **Port `LanguageModel`** : `ModelReply stream(ModelRequest request, ModelListener listener)`.
+  - `ModelRequest` : modèle, effort, `maxOutputTokens`, `system` (texte), `tools` (liste de `ToolDefinition`), `toolsEnabled` (faux pour le dernier appel, D-133), `messages`.
+  - Les messages et leurs blocs sont neutres : `Text`, `ToolUse(id, name, inputJson)`, `ToolResult(toolUseId, text, error)`, et `Opaque(rawJson)` pour les blocs que l'application ne lit pas mais doit renvoyer **tels quels** dans le même tour (la réflexion du modèle et sa signature).
+  - `ModelListener` reçoit les morceaux de texte au fil de l'eau.
+  - `ModelReply` : les blocs de la réponse, la raison d'arrêt (`END`, `TOOL_USE`, `MAX_TOKENS`, `REFUSAL`) et l'usage (entrée, lue dans le cache, écrite dans le cache, sortie).
+  - Les erreurs du fournisseur sont des `ModelException` avec un genre (`KEY_REFUSED`, `CREDIT_EXHAUSTED`, `SPEND_LIMIT`, `RATE_LIMITED` avec délai, `OVERLOADED`, `UNREACHABLE`, `BAD_REQUEST`), jamais une exception du client HTTP.
+- **`FactoryDigest`** (D-128) : fonction pure `FactoryReport` + noms d'items → texte du condensé, en français, sous forme de tableaux markdown compacts :
+  - le bilan, en déficit d'abord, puis les lignes à production inconnue, puis le reste ;
+  - les groupes de machines sous-utilisées : machine, recette, nombre, perte, cause dominante, avec un numéro de groupe que `factory_machines` reprend ;
+  - les extracteurs ;
+  - l'électricité ;
+  - la progression : palier, jalons, nombre de recherches du MAM, alternatives possédées ;
+  - les éléments ignorés.
 
-- **`CopilotTools`**, **`Arguments`** et **`ToolOutcome`** y sont déplacés tels quels. Seule la visibilité change, là où le MCP doit encore les voir : `ToolOutcome` et ses accesseurs sont publics, ses fabriques `success` et `failure` restent internes au paquet ; `Arguments` reste interne au paquet.
-- **`ToolDefinition`** (nouveau record) : `name`, `title`, `description`, `inputSchema` et `outputSchema` (chaînes JSON, comme aujourd'hui), et `handler` (`Function<Map<String, Object>, ToolOutcome>`). Tous les outils sont en lecture seule et idempotents ; c'est dit dans la Javadoc, pas dans un champ.
-- **`ToolCatalog`** (nouveau) : `static List<ToolDefinition> all(CopilotTools tools)`, les quatre outils dans l'ordre actuel (`search_items`, `list_alternate_recipes`, `list_mam_research`, `plan_production`). Les descriptions et les constantes de schéma (`RATES`, `TARGETS`, `LIMITS`, `NAMED`, `*_INPUT`, `*_OUTPUT`) y passent **mot pour mot**.
-- **SLF4J** : `CopilotTools` journalise une erreur interne (`guarded`). `copilot-application` reçoit `org.slf4j:slf4j-api`, sans liaison : le MCP garde `slf4j-simple`, l'app REST a celle de Spring Boot. La version (2.0.17) devient une propriété `slf4j.version` du pom racine, **hors** du `dependencyManagement` (écart à la spec, vu à l'implémentation) : une entrée héritée y passerait devant le BOM Spring Boot importé par `copilot-app`, qui garde ainsi sa version.
-- Ce n'est **pas** un cas d'usage de plus au sens de REST : `copilot-app` ne l'utilise pas encore (ce sera la PR 2).
+  Le même rapport donne toujours le même texte, au caractère près, sans date, pour le cache.
+- **Outils de l'assistant** (D-129, D-130, précisions de la revue Opus) : `AssistantTools.forSave(CopilotTools tools, FactoryReport report)` donne cinq `ToolDefinition` :
+  - `search_items` : tel quel ;
+  - `list_alternate_recipes` : description sans `mamResearchIds` ;
+  - `list_mam_research` : description sans `mamResearchIds`, présentée comme une liste de ce qui existe ;
+  - `plan_production` (variante) :
+    - schéma : `targets`, `mode`, `resourceLimits` seulement ;
+    - liste d'arguments acceptés propre à la variante (`tier`, `mamResearchIds`, `alternateRecipeIds` ou `schematicIds` envoyés quand même sont des « argument inconnu ») ;
+    - la progression du rapport est imposée : `schematicIds`, et les alternatives possédées en `alternateRecipeIds` ;
+    - en cas d'échec, l'explication ne dit pas « mamResearchIds à ajouter » mais « recherches du MAM qui débloqueraient la cible : … (pas encore faites) » ;
+    - pour cela, `CopilotTools` reçoit une entrée typée `planProduction(args, SaveProgress)`, sans toucher à l'outil du MCP ;
+  - `factory_machines(group)` : les machines d'un groupe du condensé (productivité, horloge, cause, position en mètres), lues dans le rapport, 50 au plus par appel, avec le total.
 
-### `copilot-mcp`
+  Les descriptions de la variante sont dans `copilot-application`, en anglais.
+- **`AssistantUseCase.answer(AssistantQuestion, AssistantListener)`** :
+  - **Entrées** : rapport, historique (paires question et réponse, texte seul, D-133), question, modèle, effort.
+  - **Contrôles avant tout appel**, chaque refus étant une `InvalidAssistantRequestException` avec erreurs par champ :
+    - modèle dans la liste permise, effort dans `low` / `medium` / `high` / `xhigh` / `max` ;
+    - question non vide, d'au plus 2 000 caractères ;
+    - 19 échanges au plus dans l'historique, sinon « Conversation trop longue » (D-133, D-134).
+  - **Requête** :
+    - le `system` est le prompt fixe plus le condensé ;
+    - les messages sont l'historique, en texte seul, puis la question ;
+    - les cinq outils, toujours dans le même ordre ;
+    - au plus 8 000 tokens de sortie.
+  - **Boucle** :
+    - tant que le modèle s'arrête sur `TOOL_USE` et que moins de 6 tours d'outils ont eu lieu, le cas d'usage exécute chaque appel (dans l'ordre, sur le fil de la requête), annonce l'outil à l'écouteur (« Calcul d'un plan… », « Recherche d'items… »…), puis ajoute la réponse complète du modèle (blocs `Opaque` compris) et un seul message de résultats ;
+    - au-delà, il fait un dernier appel avec `toolsEnabled = false`.
+    - Un outil qui échoue renvoie son texte d'erreur au modèle comme résultat en erreur, pas à l'utilisateur.
+  - **Fin** : l'écouteur reçoit `done` avec :
+    - le modèle et l'usage cumulé des appels ;
+    - le nombre d'outils appelés ;
+    - l'arrêt : `END`, `MAX_TOKENS` (« réponse coupée ») ou `REFUSAL` (D-134).
+  - **Interruption** : si l'écouteur signale que le client est parti, la boucle s'arrête, sans nouvel appel ni outil (D-136).
+- **Prompt système** (texte fixe, en français) :
+  - tu es l'assistant de diagnostic de Satisfactory Copilot, pour une usine décrite par le condensé ci-dessous ;
+  - tu réponds en français, concis, en markdown simple (listes, tableaux courts), sans HTML ;
+  - tu n'inventes aucun chiffre : ceux du condensé, ou ceux d'un outil, avec leur unité ;
+  - pour proposer une correction chiffrée, tu appelles `plan_production` ; il suit la progression du joueur ;
+  - tu dis quand une information manque, par exemple la pureté des nœuds (D-117) ou le carburant des générateurs (D-124) ;
+  - tu ne parles que de l'usine et du jeu.
 
-- `ToolDefinitions` ne garde que la traduction : `all(List<ToolDefinition> definitions, McpJsonMapper json)` construit chaque `Tool` (nom, titre, description, schémas, annotations lecture seule) et son `SyncToolSpecification` (`callHandler` vers `definition.handler()`, puis `toResult`).
-- `McpMain` appelle `ToolDefinitions.all(ToolCatalog.all(tools), json)` ; `McpMain.tools(env)` construit toujours `CopilotTools`.
-- `CopilotTools.java`, `Arguments.java`, `ToolOutcome.java` disparaissent du module.
+### Nouveau module `copilot-claude` (adaptateur sortant, sans Spring)
 
-### Hors de cette PR
+- Dépend de `copilot-application` et de Jackson 3. Aucun SDK : `java.net.http.HttpClient` (D-127). Il est soumis aux règles enforcer `pas-de-spring` et `un-seul-jackson`.
+- **`ClaudeLanguageModel implements LanguageModel`**, construit avec la clé, l'URL de base (`https://api.anthropic.com` par défaut, changeable pour les tests) et des délais (connexion 10 s, inactivité du flux 120 s).
+- **Requête** : `POST /v1/messages` avec `stream: true`, en-têtes `x-api-key` et `anthropic-version`. Le corps contient :
+  - `model`, `max_tokens`, `output_config.effort` ;
+  - `thinking: {type: "adaptive"}` ;
+  - `system`, en bloc avec `cache_control` éphémère ;
+  - `tools` (nom, description, `input_schema`), avec `cache_control` sur le dernier ;
+  - `tool_choice` `auto`, ou `none` pour le dernier appel : les outils restent déclarés, pour garder le cache ;
+  - `messages`.
 
-- Le schéma de `plan_production` sans `tier`, `mamResearchIds` ni `schematicIds` pour l'assistant (D-130), et l'outil `factory_machines` (D-128) : PR 2. Le catalogue est conçu pour qu'un adaptateur ajoute ses outils ou dérive une variante d'un schéma, mais aucune variante n'est écrite ici.
+  Il n'y a ni `temperature` ni appel d'outil forcé (D-132).
+- **Flux** : lecture des lignes SSE (`message_start`, `content_block_start` / `_delta` / `_stop`, `message_delta`, `message_stop`, `ping`, `error`).
+  - Le texte part à l'écouteur au fil de l'eau.
+  - `input_json_delta` est assemblé par bloc.
+  - Les blocs `thinking` et leurs `signature_delta` sont reconstitués et rendus en `Opaque` exact.
+  - Un événement `error` en cours de flux devient une `ModelException`.
+- **Erreurs** (D-134) :
+
+  | Réponse de l'API | Genre |
+  |---|---|
+  | 401 | `KEY_REFUSED` |
+  | 402 `billing_error` | `CREDIT_EXHAUSTED` |
+  | 429 avec `enforced_spend_limit_reached` | `SPEND_LIMIT`, nouveau : « Limite de dépense mensuelle atteinte » |
+  | 429 | `RATE_LIMITED`, avec `retry-after` |
+  | 529 et 5xx | `OVERLOADED` |
+  | délai ou réseau | `UNREACHABLE` |
+  | 400 | `BAD_REQUEST`, journalisé en détail |
+
+  Le `request-id` est journalisé, la clé jamais.
+- L'historique allégé est permis par l'API (vérifié dans sa documentation) : retirer **toutes** les réflexions des tours passés laisse la vérification d'historique valide. Dans un même tour, la réponse est rejouée sans retouche.
+
+### `copilot-app`
+
+- **Réglages** `copilot.assistant.*` (`AssistantProperties`), surchargeables par variables :
+
+  | Réglage | Variable | Valeur par défaut |
+  |---|---|---|
+  | `api-key` | `ANTHROPIC_API_KEY` | vide = assistant indisponible |
+  | `model` | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
+  | `effort` | `ANTHROPIC_EFFORT` | `medium` |
+  | `allowed-models` | — | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` |
+  | `max-tool-rounds` | — | 6 |
+  | `max-output-tokens` | — | 8000 |
+  | `max-exchanges` | — | 20 |
+  | `max-question-length` | — | 2000 |
+
+  Un modèle ou un effort par défaut hors liste fait échouer le démarrage, avec un message en français.
+- **`GET /api/assistant`** renvoie `{available, defaultModel, defaultEffort, models: [{id, name}], efforts: [...], maxExchanges, maxQuestionLength}`, sans jamais la clé (D-134).
+- **`POST /api/assistant/messages`** prend `{report: FactoryReportDto, history: [{question, answer}], question, model?, effort?}` et répond en `text/event-stream` :
+  - **Avant le flux**, réponses HTTP en `ProblemDetail` :
+    - 503 `assistant-unavailable` sans clé ;
+    - 400 `invalid-request` pour un mauvais corps, un modèle non permis ou une question trop longue ;
+    - 400 `conversation-too-long` ;
+    - 413 au-delà de 16 Mo (`BoundedBodyAdvice`, comme le rapport).
+  - **Ensuite**, des événements :
+    - `text` `{delta}` ;
+    - `tool` `{name, label}` ;
+    - `done` `{model, usage {input, cacheRead, cacheWrite, output}, toolCalls, stop}` ;
+    - `error` `{type, title, detail, retryAfter?}`, avec les types `/problems/assistant-*` de D-134.
+  - L'en-tête `X-Accel-Buffering: no` est posé pour nginx.
+  - La boucle tourne sur un fil virtuel. Un envoi qui échoue (client parti) arrête la boucle (D-136).
+- **`FactoryReportDto` → `FactoryReport`** : nouvelle correspondance inverse dans `FactoryReportMapper`. Les noms d'items du condensé viennent du catalogue.
+- Les erreurs du fournisseur ne sont **jamais** réessayées par le back (D-134).
+
+### Docker, CI et sécurité (D-131)
+
+- **`compose.yaml`** passe `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` et `ANTHROPIC_EFFORT` au back, avec un défaut vide.
+- **`.env.example`** reçoit les lignes commentées de ces variables, sans valeur, et l'avertissement sur `COPILOT_BIND=0.0.0.0` (le réseau peut poser des questions à vos frais).
+- **nginx** reçoit `location ^~ /api/assistant/` avec `proxy_buffering off`, `proxy_read_timeout 300s` et `client_max_body_size 17m`.
+- **`docker.yml`** : le test de fumée vérifie que `GET /api/assistant` répond `available: false` sans clé, à travers le front.
+- **Fuites de clé** :
+  - `.github/workflows/secrets.yml` lance gitleaks sur chaque PR (action épinglée par SHA) ;
+  - `.githooks/pre-commit`, versionné, refuse un commit dont l'index contient `sk-ant-` ; il s'active une fois par `git config core.hooksPath .githooks`, ce que le README dira (PR 3).
 
 ## Tests (TDD)
 
-- **`CopilotToolsTest` déplacé** dans `copilot-application` (même paquet que la classe), sans changement de ses cas : il tourne déjà sur `FixtureCatalog`, qui est dans les tests de ce module.
-- **`ToolCatalogTest`** (nouveau, dans `copilot-application`) :
-  - les quatre outils, dans l'ordre, avec leurs noms ;
-  - chaque schéma d'entrée et de sortie est un objet JSON valide de `"type": "object"` (lu par Jackson 3) ;
-  - `plan_production` déclare `targets` obligatoire et refuse les propriétés en plus (`additionalProperties: false`) ;
-  - le `handler` de chaque définition appelle le bon outil (un appel sur la fixture renvoie le même résultat que la méthode de `CopilotTools`).
-- **`McpStdioEndToEndTest`** et **`McpMainTest`** restent dans `copilot-mcp` et passent sans changement : ils prouvent que le MCP n'a pas bougé vu du client (`tools/list`, chaque outil, erreurs, stdout propre).
-- **Garde contre la dérive** : un test de `copilot-mcp` compare, outil par outil, la description et les schémas exposés par `ToolDefinitions` à ceux de `ToolCatalog` (aucune réécriture en route).
+- **`copilot-application`** :
+  - `FactoryDigestTest` : chaque section, ordre du bilan, texte stable pour un même rapport ;
+  - `AssistantToolsTest` :
+    - schéma de la variante sans `tier`, `mamResearchIds` ni `alternateRecipeIds` ;
+    - un `tier` envoyé est refusé ;
+    - progression et alternatives imposées : un plan qui demande une recette non débloquée sur la fixture est impossible ;
+    - message d'échec sans `mamResearchIds` ;
+    - `factory_machines` : bornes, groupe inconnu ;
+  - `AssistantUseCaseTest`, avec un faux `LanguageModel` scripté :
+    - contrôles ;
+    - boucle avec outils ;
+    - 6 tours puis dernier appel sans outils ;
+    - blocs `Opaque` rejoués tels quels dans le tour ;
+    - historique en texte seul ;
+    - erreur d'outil rendue au modèle ;
+    - interruption ;
+    - usage cumulé.
+- **`copilot-claude`**, avec un faux serveur HTTP du JDK (`com.sun.net.httpserver`) qui rejoue des flux SSE enregistrés à la main, sans clé et sans appel réel :
+  - corps de requête (cache, `tool_choice`, effort, aucun `temperature`) ;
+  - texte au fil de l'eau ;
+  - outil assemblé depuis `input_json_delta` ;
+  - réflexion restituée à l'identique ;
+  - chaque erreur du tableau ;
+  - erreur en cours de flux ;
+  - délai d'inactivité ;
+  - clé absente des logs.
+- **`copilot-app`** :
+  - `AssistantControllerTest` (MockMvc, `LanguageModel` doublé) : statut avec et sans clé ; flux SSE complet ; erreurs avant le flux ; 413 ; correspondance DTO → rapport sur le rapport d'exemple ;
+  - `ActuatorTest` reste vert (rien de nouveau n'est exposé).
+- `./mvnw -q verify`. **Aucun test n'appelle la vraie API.**
 
 ## Documentation
 
-- `copilot-application/CLAUDE.md` : section `tools` (catalogue neutre, D-129 ; consommé par `copilot-mcp`, bientôt par l'assistant ; descriptions en anglais ; validation par `Arguments`, `PlanQueryValidator` et `CatalogQueries`).
-- `copilot-mcp/CLAUDE.md` : la puce « Tools » renvoie à `copilot-application` pour les outils, et ne garde que la traduction vers le SDK.
-- `CLAUDE.md` racine : la ligne `copilot-application` du tableau mentionne le catalogue d'outils.
-- `CONTEXT.md` : glossaire « Serveur MCP » complété par « Catalogue d'outils ».
-- README : rien dans cette PR (il change avec les PR 2 et 3).
+- `copilot-claude/CLAUDE.md` (nouveau). Mises à jour de `copilot-application/CLAUDE.md` (paquet `assistant`), `copilot-app/CLAUDE.md` (réglages, endpoints, erreurs) et du `CLAUDE.md` racine (tableau des modules, Docker).
+- `CONTEXT.md` : glossaire « Assistant » (condensé, variante d'outil).
+- Nouvelle décision **D-138** si tu valides les choix ci-dessous qui ne sont pas encore écrits : `SPEND_LIMIT`, protocole d'événements, `factory_machines` limité à 50.
+- Le README attend la PR 3, une fois l'assistant visible.
 
-## Vérification
+## À valider
 
-`./mvnw -q verify` (les tests du MCP de bout en bout compris). Rien à vérifier dans `copilot-web`. Sous Windows : désactiver le serveur MCP de la session avant le build (jar verrouillé).
-
-## Livraison
-
-Commit de la doc du roundtable, puis commit du déplacement. Tu pousses, puis j'ouvre la PR avec `gh pr create`.
-
-## Rappel hors code
-
-D-131 conseille une **clé dédiée** à l'appli. Une clé déjà utilisée pour une autre application marche, mais une fuite obligerait à la révoquer pour les deux, et la dépense des deux serait mélangée dans la console.
+1. **`alternateRecipeIds` retiré du schéma de l'assistant**, et tes alternatives possédées imposées (précision de D-130).
+2. **Limite de dépense mensuelle** comme erreur à part, non réessayable : la doc de l'API la distingue du 429 ordinaire.
+3. **Protocole d'événements** `text` / `tool` / `done` / `error`, et la forme des deux endpoints.
+4. **Prompt système** tel que résumé ci-dessus.
+5. **Hook `pre-commit` versionné** dans `.githooks/`, à activer une fois par `core.hooksPath`.
 
 ## Revues (2026-12-01)
 
-- **Dylan Dog** : aucun critique. Corrigé : la garde CI `System.out` ne couvrait plus le code déplacé (étendue à tous les modules que le jar du MCP embarque). Notés sans correction : le texte du catalogue n'est pas figé par un test (seule la non-dérive MCP ↔ catalogue l'est) ; l'E2E ne lance pas le jar shadé (vérifié à la main : classes, `slf4j-simple`, stdout vide).
-- **Opus** : aucun critique, aucune régression. Corrigé : Jackson 3 déclaré dans `copilot-application` ; doc des modules (un adaptateur change le format d'une définition, jamais son contenu ; exception `tools` à « l'adaptateur construit sa sortie » ; dépendances) ; glossaire « Outil MCP » ; précisions de D-129 et D-130. Optionnel, non fait : une règle enforcer qui interdirait le SDK MCP dans `copilot-application`.
-
-## À reprendre dans la spec de la PR 2 (revue Opus)
-
-- La variante `plan_production` de l'assistant est produite dans `copilot-application` (par exemple `ToolCatalog.forSave(tools, progress)`), avec une entrée typée (`CopilotTools.planProduction(args, progress)`), sa propre liste d'arguments acceptés (sinon `tier` ou `mamResearchIds` envoyés quand même donnent une erreur sur `schematicIds`), ses descriptions sans `tier` ni `mamResearchIds` (aussi dans `list_mam_research` et `list_alternate_recipes`), et la ligne « mamResearchIds à ajouter » de D-112 adaptée.
-- `alternateRecipeIds` retiré du schéma de l'assistant, alternatives possédées imposées (précision de D-130), à confirmer.
-- `factory_machines`, la boucle d'outils et le condensé dans un paquet de l'assistant de `copilot-application` ; `copilot-claude` ne fait que sérialiser.
+- **Dylan Dog** : aucun critique. Corrigés : échange d'historique à texte blanc (omis, l'API refuse un texte vide) ; bornes de coût (condensé 200 000 caractères, 2 questions simultanées → 429 `assistant-busy`) ; `retry-after` plafonné à 3600 s ; entrée d'outil illisible envoyée en `{}` ; noms nettoyés dans le condensé. Notés sans correction : `not_found`/413 de l'API classés en anomalie ; `Error` dans le fil lecteur → attente du délai ; hook `pre-commit` limité aux lignes indexées ; `actions/checkout` non épinglé par SHA ; `HttpClient` jamais fermé.
+- **Opus** : aucun critique, aucune régression. Corrigés : texte d'historique trop long tronqué au lieu d'être refusé ; signal d'activité (`alive`, commentaire SSE toutes les 5 s) pour voir le départ du client pendant une réflexion ; `\n\n` entre deux blocs de texte ; noms des alternatives possédées dans le condensé, « fluides en m³ », prompt (plafonds de ressources, recherches du MAM inconnues) ; `error` sur délai de l'émetteur et `usage` facultatif dans `error` ; troisième point de cache sur le dernier message ; filtrage de la progression du client déplacé dans `copilot-application`. Non fait : condensé calculé plusieurs fois par question (coût négligeable).

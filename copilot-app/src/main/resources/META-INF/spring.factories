@@ -1,2 +1,3 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
-com.satisfactorycopilot.app.catalog.GameDataFailureAnalyzer
+com.satisfactorycopilot.app.catalog.GameDataFailureAnalyzer,\
+com.satisfactorycopilot.app.assistant.AssistantFailureAnalyzer

@@ -7,3 +7,7 @@ Dockerfile text eol=lf
 .dockerignore text eol=lf
 compose.yaml text eol=lf
 docker/nginx/*.conf text eol=lf
+# Hook git (D-131) : script sh, toujours en LF, sinon « /bin/sh^M » sous Linux.
+.githooks/* text eol=lf
+# Flux SSE enregistrés de copilot-claude (D-127) : forme exacte du fil, toujours en LF (le test d'un flux tronqué la cherche).
+copilot-claude/src/test/resources/sse/*.sse text eol=lf

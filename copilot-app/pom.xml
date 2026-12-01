@@ -43,6 +43,11 @@
             <groupId>com.satisfactorycopilot</groupId>
             <artifactId>copilot-solver</artifactId>
         </dependency>
+        <!-- Adaptateur sortant de l'assistant : client de l'API Claude (D-127). -->
+        <dependency>
+            <groupId>com.satisfactorycopilot</groupId>
+            <artifactId>copilot-claude</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.satisfactorycopilot</groupId>
             <artifactId>copilot-gamedata</artifactId>

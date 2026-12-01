@@ -27,6 +27,8 @@ COPY copilot-solver/ copilot-solver/
 COPY copilot-application/ copilot-application/
 # Le réacteur Maven lit le POM de chaque module ; le serveur MCP n'est pas dans l'image (D-65), son POM suffit.
 COPY copilot-mcp/pom.xml copilot-mcp/pom.xml
+# Client de l'API Claude : copilot-app en dépend (assistant, D-127), il est compilé dans l'image.
+COPY copilot-claude/ copilot-claude/
 COPY copilot-app/ copilot-app/
 # Tests compilés (copilot-app dépend du test-jar de copilot-gamedata) mais pas lancés (maven.yml, D-56).
 RUN --mount=type=cache,target=/root/.m2 \
