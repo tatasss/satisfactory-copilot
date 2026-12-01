@@ -19,6 +19,8 @@
         <module>copilot-solver</module>
         <!-- Cas d'usage partagés par les adaptateurs entrants, Java pur, sans Spring (D-58, D-64). -->
         <module>copilot-application</module>
+        <!-- Adaptateur sortant : client de l'API Claude (HTTP et SSE du JDK, Jackson 3), sans Spring (D-127). -->
+        <module>copilot-claude</module>
         <!-- Adaptateur entrant : API REST Spring Boot. Seul module qui dépend de Spring (D-26). -->
         <module>copilot-app</module>
         <!-- Adaptateur entrant : serveur MCP en stdio, sans Spring (D-58). -->
@@ -37,7 +39,7 @@
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
         <ojalgo.version>58.0.0</ojalgo.version>
-        <!-- API de log de copilot-application et liaison slf4j-simple de copilot-mcp. Hors du dependencyManagement :
+        <!-- API de log de copilot-application et de copilot-claude, liaison slf4j-simple de copilot-mcp. Hors du dependencyManagement :
              une entrée héritée y passerait devant le BOM Spring Boot importé par copilot-app. -->
         <slf4j.version>2.0.17</slf4j.version>
     </properties>
@@ -75,6 +77,11 @@
                 <artifactId>copilot-application</artifactId>
                 <version>${project.version}</version>
                 <type>test-jar</type>
+            </dependency>
+            <dependency>
+                <groupId>com.satisfactorycopilot</groupId>
+                <artifactId>copilot-claude</artifactId>
+                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.ojalgo</groupId>

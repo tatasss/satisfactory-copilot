@@ -20,13 +20,14 @@ Hexagonal split, enforced by the module boundaries:
 | `copilot-gamedata` | adapter that reads the game's `Docs/*.json` into a `GameCatalog` | [CLAUDE.md](copilot-gamedata/CLAUDE.md) |
 | `copilot-solver` | LP solver (ojAlgo) that computes production plans | [CLAUDE.md](copilot-solver/CLAUDE.md) |
 | `copilot-application` | use cases shared by the inbound adapters (catalog loading, plan query validation, planning, search, factory report) and the tool catalog shared by the MCP server and the assistant, plain Java | [CLAUDE.md](copilot-application/CLAUDE.md) |
+| `copilot-claude` | outbound adapter to the Claude API (JDK `HttpClient`, SSE stream, Jackson 3, no SDK), behind the `LanguageModel` port of the assistant, no Spring | [CLAUDE.md](copilot-claude/CLAUDE.md) |
 | `copilot-app` | inbound REST adapter (Spring Boot), the only module allowed to depend on Spring | [CLAUDE.md](copilot-app/CLAUDE.md) |
 | `copilot-mcp` | inbound MCP adapter (stdio, official MCP Java SDK), no Spring | [CLAUDE.md](copilot-mcp/CLAUDE.md) |
 | `copilot-web` | Angular client of the REST API | [CLAUDE.md](copilot-web/CLAUDE.md) |
 
 ## Java backend
 
-The six Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
+The seven Java modules form a Java 25 multi-module Maven build (ojAlgo 58 is compiled for Java 22+). Use the Maven wrapper (Maven 3.9.16): `mvn` is not on PATH on this machine. Use `./mvnw` from bash and `.\mvnw.cmd` from PowerShell.
 
 ```bash
 ./mvnw -q verify                    # build + all tests

@@ -1,0 +1,94 @@
+package com.satisfactorycopilot.claude;
+
+import com.satisfactorycopilot.application.assistant.ModelBlock;
+import com.satisfactorycopilot.application.assistant.ModelMessage;
+import com.satisfactorycopilot.application.assistant.ModelRequest;
+import com.satisfactorycopilot.application.tools.ToolDefinition;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Le corps JSON de {@code POST /v1/messages} (D-132).
+ *
+ * <p>Ce que le corps ne contient jamais : {@code temperature}, {@code top_p}, {@code top_k} (refusés par les modèles
+ * récents) ni {@code tool_choice} {@code any} ou {@code tool} (la réflexion adaptative les interdit). Le dernier appel
+ * d'une question coupe les outils par {@code tool_choice: none} et non en les retirant, pour garder le cache.
+ */
+final class RequestBody {
+
+    private RequestBody() {
+    }
+
+    static String of(ModelRequest request) {
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        body.put("model", request.model());
+        body.put("max_tokens", request.maxOutputTokens());
+        body.put("stream", true);
+        body.putObject("thinking").put("type", "adaptive");
+        body.putObject("output_config").put("effort", request.effort());
+        if (request.system() != null && !request.system().isBlank()) {
+            ObjectNode system = body.putArray("system").addObject();
+            system.put("type", "text");
+            system.put("text", request.system());
+            ephemeral(system);
+        }
+        if (!request.tools().isEmpty()) {
+            body.set("tools", tools(request));
+            body.putObject("tool_choice").put("type", request.toolsEnabled() ? "auto" : "none");
+        }
+        ArrayNode messages = body.putArray("messages");
+        for (ModelMessage message : request.messages()) {
+            ObjectNode node = messages.addObject();
+            node.put("role", message.role() == ModelMessage.Role.USER ? "user" : "assistant");
+            ArrayNode content = node.putArray("content");
+            for (ModelBlock block : message.blocks()) {
+                content.add(block(block));
+            }
+        }
+        return Json.MAPPER.writeValueAsString(body);
+    }
+
+    /** Le cache couvre tout le préfixe jusqu'au marqueur : un seul, sur le dernier outil. */
+    private static ArrayNode tools(ModelRequest request) {
+        ArrayNode tools = Json.MAPPER.createArrayNode();
+        for (ToolDefinition tool : request.tools()) {
+            ObjectNode node = tools.addObject();
+            node.put("name", tool.name());
+            node.put("description", tool.description());
+            node.set("input_schema", Json.MAPPER.readTree(tool.inputSchema()));
+        }
+        ephemeral((ObjectNode) tools.get(tools.size() - 1));
+        return tools;
+    }
+
+    private static ObjectNode block(ModelBlock block) {
+        ObjectNode node = Json.MAPPER.createObjectNode();
+        switch (block) {
+            case ModelBlock.Text text -> {
+                node.put("type", "text");
+                node.put("text", text.text());
+            }
+            case ModelBlock.ToolUse use -> {
+                node.put("type", "tool_use");
+                node.put("id", use.id());
+                node.put("name", use.name());
+                node.set("input", Json.MAPPER.readTree(use.inputJson()));
+            }
+            case ModelBlock.ToolResult result -> {
+                node.put("type", "tool_result");
+                node.put("tool_use_id", result.toolUseId());
+                node.put("content", result.text());
+                node.put("is_error", result.error());
+            }
+            // Le bloc du fournisseur revient tel qu'il est parti : la signature de la réflexion est vérifiée.
+            case ModelBlock.Opaque opaque -> {
+                return (ObjectNode) Json.MAPPER.readTree(opaque.rawJson());
+            }
+        }
+        return node;
+    }
+
+    private static void ephemeral(ObjectNode node) {
+        node.putObject("cache_control").put("type", "ephemeral");
+    }
+}
