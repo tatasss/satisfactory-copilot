@@ -1,0 +1,158 @@
+@if (assistant.statusFailed()) {
+  <app-problem-banner class="status-problem" [message]="unavailableDetail" [retryable]="true" (retry)="assistant.reloadStatus()" />
+} @else if (assistant.available() === false) {
+  <div class="no-key">
+    <p class="no-key-title">L’assistant n’est pas configuré.</p>
+    <p>
+      Pour l’activer, renseignez <code>ANTHROPIC_API_KEY</code> dans le fichier <code>.env</code> (ou comme variable
+      d’environnement), puis redémarrez le back. Le README explique la démarche pas à pas.
+    </p>
+    <p>Le bilan et les autres sections restent utilisables sans l’assistant.</p>
+  </div>
+} @else if (assistant.status(); as status) {
+  <div class="chat">
+    <div class="bar">
+      <mat-form-field class="choice" subscriptSizing="dynamic">
+        <mat-label>Modèle</mat-label>
+        <mat-select [value]="assistant.model()" (selectionChange)="assistant.setModel($event.value)">
+          @for (model of status.models; track model.id) {
+            <mat-option [value]="model.id">{{ model.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field class="choice" subscriptSizing="dynamic">
+        <mat-label>Effort</mat-label>
+        <mat-select [value]="assistant.effort()" (selectionChange)="assistant.setEffort($event.value)">
+          @for (effort of status.efforts; track effort) {
+            <mat-option [value]="effort">{{ effortLabel(effort) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <button
+        mat-stroked-button
+        type="button"
+        class="new-conversation"
+        [disabled]="assistant.exchanges().length === 0"
+        (click)="newConversation()"
+      >
+        <mat-icon aria-hidden="true">add_comment</mat-icon>
+        Nouvelle conversation
+      </button>
+    </div>
+
+    @if (assistant.notice(); as notice) {
+      <p class="notice">{{ notice }}</p>
+    }
+
+    <!-- Pas de région vivante sur le fil (aria-live="off") : la réponse arrive par petits morceaux et serait relue en
+         entier à chacun. La fin de la réponse est annoncée par la région masquée plus bas. -->
+    <div
+      #thread
+      class="thread"
+      role="log"
+      aria-live="off"
+      aria-label="Conversation avec l’assistant"
+      tabindex="0"
+      (scroll)="scrolled(thread)"
+    >
+      @for (exchange of assistant.exchanges(); track exchange.id; let last = $last) {
+        <article class="exchange">
+          <p class="question"><span class="sr-only">Vous : </span>{{ exchange.question }}</p>
+          <div class="answer">
+            @if (exchange.answer) {
+              <div class="markdown" [innerHTML]="exchange.answer | markdown"></div>
+            }
+            @if (progress(exchange); as label) {
+              <p class="progress"><mat-icon class="spinner" aria-hidden="true">progress_activity</mat-icon>{{ label }}</p>
+            }
+            @if (exchange.stop === 'MAX_TOKENS') {
+              <p class="mark">Réponse coupée</p>
+            }
+            @if (exchange.state === 'interrupted') {
+              <p class="mark">Réponse interrompue</p>
+            }
+            @if (exchange.problem; as problem) {
+              @if (problem.kind === 'refusal') {
+                <p class="mark">{{ problem.message }}</p>
+              } @else {
+                <app-problem-banner
+                  class="exchange-problem"
+                  [message]="problem.message + (problem.retryAfter ? ' (dans ' + problem.retryAfter + ' s)' : '')"
+                  [retryable]="last && assistant.canRetry()"
+                  (retry)="retry()"
+                >
+                  @if (problem.fieldErrors.length > 0) {
+                    <ul class="field-errors">
+                      @for (error of problem.fieldErrors; track $index) {
+                        <li>{{ error.field }} : {{ error.message }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (problem.kind === 'conversation-too-long') {
+                    <button mat-button type="button" class="problem-new-conversation" (click)="newConversation()">
+                      Nouvelle conversation
+                    </button>
+                  }
+                </app-problem-banner>
+              }
+            }
+            @if (cost(exchange); as line) {
+              <p class="cost">{{ line }}</p>
+            }
+          </div>
+        </article>
+      } @empty {
+        <p class="empty">Posez une question sur votre usine : l’assistant s’appuie sur le bilan de la sauvegarde.</p>
+      }
+
+      @if (assistant.limitReached()) {
+        <div class="limit">
+          <p>Limite de {{ status.maxExchanges }} échanges atteinte.</p>
+          <button mat-flat-button type="button" class="limit-new-conversation" (click)="newConversation()">
+            Nouvelle conversation
+          </button>
+        </div>
+      }
+    </div>
+
+    <p class="sr-only" role="status">{{ announcement() }}</p>
+
+    <div class="composer">
+      <mat-form-field class="question-field" subscriptSizing="dynamic">
+        <textarea
+          #field
+          matInput
+          aria-label="Question à l’assistant"
+          placeholder="Posez une question sur votre usine"
+          rows="1"
+          cdkTextareaAutosize
+          cdkAutosizeMinRows="1"
+          cdkAutosizeMaxRows="6"
+          [formField]="draft.question"
+          (keydown.enter)="enter($event)"
+        ></textarea>
+        <mat-hint>Entrée envoie, Maj+Entrée va à la ligne.</mat-hint>
+        <mat-hint align="end" class="counter">{{ length() }} / {{ assistant.maxQuestionLength() }}</mat-hint>
+      </mat-form-field>
+      @if (assistant.streaming()) {
+        <button mat-flat-button type="button" class="stop" (click)="stop()">
+          <mat-icon aria-hidden="true">stop</mat-icon>
+          Arrêter
+        </button>
+      } @else {
+        <button
+          mat-flat-button
+          type="button"
+          class="send"
+          [disabled]="!assistant.canAsk() || empty()"
+          (click)="send()"
+        >
+          <mat-icon aria-hidden="true">send</mat-icon>
+          Envoyer
+        </button>
+      }
+    </div>
+  </div>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Lecture de l’état de l’assistant" />
+}

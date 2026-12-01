@@ -19,6 +19,8 @@ import {
 } from '../../shared/format/factory-format';
 import { ProblemBanner } from '../../shared/problem-banner/problem-banner';
 import { type SavePhase, SaveState } from '../../shared/savegame/save-state';
+import { AssistantPanel } from '../assistant-panel/assistant-panel';
+import { AssistantState } from '../assistant/assistant-state';
 import { BalanceTable } from '../balance-table/balance-table';
 import { IgnoredSummary } from '../ignored-summary/ignored-summary';
 import { type ItemInfos, itemInfos, itemName, itemRate } from '../item-infos';
@@ -26,8 +28,8 @@ import { PowerSummary } from '../power-summary/power-summary';
 import { SaveDrop } from '../save-drop/save-drop';
 import { UnderusedList } from '../underused-list/underused-list';
 
-/** Les trois sections de l'accordéon. */
-type Section = 'balance' | 'underused' | 'power';
+/** Les quatre sections de l'accordéon. */
+type Section = 'assistant' | 'balance' | 'underused' | 'power';
 
 /** Résumé d'un en-tête : ses éléments, et leur texte complet pour l'infobulle quand l'en-tête les tronque. */
 interface Summary {
@@ -38,11 +40,11 @@ interface Summary {
 const summary = (parts: readonly SummaryPart[]): Summary => ({ parts, title: summaryTitle(parts) });
 
 /**
- * Écran « Mon usine » (D-120) : dépôt d'une sauvegarde, puis les trois blocs du rapport d'usine (D-115) : bilan par
- * item, machines sous-utilisées, électricité. L'état (fichier, phase, relevé, rapport) est celui de `SaveState`, partagé
+ * Écran « Mon usine » (D-120) : dépôt d'une sauvegarde, puis l'assistant (D-126) et les trois blocs du rapport d'usine
+ * (D-115) : bilan par item, machines sous-utilisées, électricité. L'état (fichier, phase, relevé, rapport) est celui de `SaveState`, partagé
  * avec le planificateur ; le fichier ne quitte pas le navigateur, seul le relevé part au serveur (D-114).
  *
- * Les blocs forment un accordéon : une seule section ouverte à la fois (le bilan à l'arrivée d'un rapport), qui prend
+ * Les blocs forment un accordéon : une seule section ouverte à la fois (aucune à l'arrivée d'un rapport, D-126), qui prend
  * toute la hauteur laissée sous la barre de dépôt ; les en-têtes repliés restent visibles et résument leur section.
  * Quand la barre de dépôt est compacte, une sauvegarde lâchée n'importe où sur la page est lue.
  */
@@ -50,6 +52,7 @@ const summary = (parts: readonly SummaryPart[]): Summary => ({ parts, title: sum
   selector: 'app-factory-page',
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   imports: [
+    AssistantPanel,
     BalanceTable,
     IgnoredSummary,
     MatAccordion,
@@ -68,6 +71,7 @@ const summary = (parts: readonly SummaryPart[]): Summary => ({ parts, title: sum
 })
 export class FactoryPage {
   protected readonly save = inject(SaveState);
+  protected readonly assistant = inject(AssistantState);
   private readonly catalog = inject(CatalogState);
 
   /**
@@ -88,10 +92,10 @@ export class FactoryPage {
   /** Rapport affiché : seulement une fois prêt, jamais celui d'une sauvegarde que l'on est en train de remplacer. */
   protected readonly report = computed(() => (this.save.phase() === 'ready' ? this.save.report() : undefined));
 
-  /** Section ouverte (aucune si l'on a tout refermé) : le bilan à l'arrivée de chaque rapport. */
+  /** Section ouverte (aucune si l'on a tout refermé) : aucune à l'arrivée de chaque rapport (D-126). */
   protected readonly open = linkedSignal<FactoryReportDto | undefined, Section | null>({
     source: this.report,
-    computation: () => 'balance',
+    computation: () => null,
   });
 
   /** Résumé du bilan, montré sur son en-tête replié. */

@@ -7,18 +7,32 @@ import { provideApi } from '../../api/api.config';
 import { UNAVAILABLE_DETAIL } from '../../api/problem';
 import { SaveState } from '../../shared/savegame/save-state';
 import { ALTERNATES, FACTORY_REPORT, ITEMS, MAM_RESEARCH, RESOURCES } from '../../testing/samples';
-import { type FakeSaveState, fakeSaveState, visibleText } from '../test-helpers';
+import { AssistantState } from '../assistant/assistant-state';
+import {
+  type FakeAssistantState,
+  type FakeSaveState,
+  fakeAssistantState,
+  fakeSaveState,
+  visibleText,
+} from '../test-helpers';
 import { FactoryPage } from './factory-page';
 
 describe('FactoryPage', () => {
   let save: FakeSaveState & SaveState;
+  let assistant: FakeAssistantState & AssistantState;
   let fixture: ComponentFixture<FactoryPage>;
   let element: HTMLElement;
 
   beforeEach(async () => {
     save = fakeSaveState();
+    assistant = fakeAssistantState();
     TestBed.configureTestingModule({
-      providers: [provideApi(), provideHttpClientTesting(), { provide: SaveState, useValue: save }],
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        { provide: SaveState, useValue: save },
+        { provide: AssistantState, useValue: assistant },
+      ],
     });
     const http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(FactoryPage);
@@ -63,11 +77,11 @@ describe('FactoryPage', () => {
     expect(titles()).toEqual([]);
   });
 
-  it('affiche les trois blocs et la ligne des ignorés une fois le rapport prêt', async () => {
+  it('affiche l’assistant, les trois blocs et la ligne des ignorés une fois le rapport prêt', async () => {
     await ready();
 
     expect(status()).toBe('partie.sav · Tableau prêt.');
-    expect(titles()).toEqual(['Bilan par item', 'Machines arrêtées ou sous-utilisées', 'Électricité']);
+    expect(titles()).toEqual(['Assistant', 'Bilan par item', 'Machines arrêtées ou sous-utilisées', 'Électricité']);
     expect(element.querySelector('.empty-state')).toBeNull();
     expect(element.querySelector('app-ignored-summary details')).not.toBeNull();
   });
@@ -135,8 +149,8 @@ describe('FactoryPage', () => {
   });
 
   describe('accordéon', () => {
-    const sectionTitles = ['Bilan par item', 'Machines arrêtées ou sous-utilisées', 'Électricité'];
-    const [BALANCE, UNDERUSED, POWER] = [0, 1, 2];
+    const sectionTitles = ['Assistant', 'Bilan par item', 'Machines arrêtées ou sous-utilisées', 'Électricité'];
+    const [ASSISTANT, BALANCE, UNDERUSED, POWER] = [0, 1, 2, 3];
 
     const panels = () =>
       TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatExpansionPanelHarness.with({ selector: '.section' }));
@@ -146,41 +160,54 @@ describe('FactoryPage', () => {
     const summary = (selector: string) =>
       element.querySelector(`.section.${selector} > mat-expansion-panel-header mat-panel-description`);
 
-    it('range les trois blocs dans un accordéon non multiple de trois panneaux, dans l’ordre de l’écran', async () => {
+    it('range les quatre sections dans un accordéon non multiple de quatre panneaux, dans l’ordre de l’écran', async () => {
       await ready();
 
       expect(titles()).toEqual(sectionTitles);
-      expect(element.querySelectorAll('mat-accordion.accordion > .section')).toHaveLength(3);
+      expect(element.querySelectorAll('mat-accordion.accordion > .section')).toHaveLength(4);
       expect(element.querySelector('mat-accordion.accordion')!.classList).not.toContain('mat-accordion-multi');
     });
 
-    it('ouvre le bilan à l’arrivée d’un rapport', async () => {
+    it('met le chat de l’assistant dans le premier panneau', async () => {
       await ready();
 
-      expect(await expanded()).toEqual([true, false, false]);
+      expect(element.querySelectorAll('.section')[ASSISTANT].querySelector('app-assistant-panel')).not.toBeNull();
+      expect(element.querySelectorAll('app-assistant-panel')).toHaveLength(1);
+    });
+
+    it('n’ouvre aucune section à l’arrivée d’un rapport', async () => {
+      await ready();
+
+      expect(await expanded()).toEqual([false, false, false, false]);
     });
 
     it('ferme la section ouverte quand on en ouvre une autre', async () => {
       await ready();
 
       await toggle(UNDERUSED);
-      expect(await expanded()).toEqual([false, true, false]);
+      expect(await expanded()).toEqual([false, false, true, false]);
 
       await toggle(POWER);
-      expect(await expanded()).toEqual([false, false, true]);
+      expect(await expanded()).toEqual([false, false, false, true]);
+
+      await toggle(ASSISTANT);
+      expect(await expanded()).toEqual([true, false, false, false]);
     });
 
     it('referme une section en recliquant son en-tête, jusqu’à tout refermer', async () => {
       await ready();
 
       await toggle(BALANCE);
+      expect(await expanded()).toEqual([false, true, false, false]);
 
-      expect(await expanded()).toEqual([false, false, false]);
+      await toggle(BALANCE);
+      expect(await expanded()).toEqual([false, false, false, false]);
+
       await toggle(POWER);
-      expect(await expanded()).toEqual([false, false, true]);
+      expect(await expanded()).toEqual([false, false, false, true]);
     });
 
-    it('rouvre le bilan quand une autre sauvegarde est lue', async () => {
+    it('referme tout quand une autre sauvegarde est lue', async () => {
       await ready();
       await toggle(UNDERUSED);
 
@@ -188,7 +215,7 @@ describe('FactoryPage', () => {
       await fixture.whenStable();
       await ready();
 
-      expect(await expanded()).toEqual([true, false, false]);
+      expect(await expanded()).toEqual([false, false, false, false]);
     });
 
     it('garde le focus sur l’en-tête de la section que l’on ouvre, un bouton pour le clavier', async () => {
@@ -229,12 +256,32 @@ describe('FactoryPage', () => {
     });
 
     describe('résumés', () => {
-      it('n’affiche le résumé que sur un en-tête replié : le bilan ouvert n’a que son titre', async () => {
+      it('n’affiche le résumé que sur un en-tête replié : la section ouverte n’a que son titre', async () => {
         await ready();
+        for (const panel of ['assistant-panel', 'balance-panel', 'underused-panel', 'power-panel']) {
+          expect(summary(panel)).not.toBeNull();
+        }
+
+        await toggle(BALANCE);
 
         expect(summary('balance-panel')).toBeNull();
+        expect(summary('assistant-panel')).not.toBeNull();
         expect(summary('underused-panel')).not.toBeNull();
         expect(summary('power-panel')).not.toBeNull();
+      });
+
+      it('résume l’assistant par le résumé de son état, replié seulement, avec l’infobulle', async () => {
+        await ready();
+
+        expect(visibleText(summary('assistant-panel'))).toBe('Posez une question sur votre usine');
+        expect(summary('assistant-panel')!.getAttribute('title')).toBe('Posez une question sur votre usine');
+
+        assistant.summary.set('Réponse en cours…');
+        await fixture.whenStable();
+        expect(visibleText(summary('assistant-panel'))).toBe('Réponse en cours…');
+
+        await toggle(ASSISTANT);
+        expect(summary('assistant-panel')).toBeNull();
       });
 
       it('fait réapparaître le résumé d’une section refermée, et disparaître celui de la section ouverte', async () => {
@@ -246,12 +293,11 @@ describe('FactoryPage', () => {
 
         await toggle(UNDERUSED);
         expect(summary('underused-panel')).not.toBeNull();
-        expect(await expanded()).toEqual([false, false, false]);
+        expect(await expanded()).toEqual([false, false, false, false]);
       });
 
       it('résume le bilan : items en déficit et production inconnue', async () => {
         await ready();
-        await toggle(UNDERUSED);
 
         expect(visibleText(summary('balance-panel'))).toBe('1 item en déficit 2 en production inconnue');
       });
@@ -274,7 +320,6 @@ describe('FactoryPage', () => {
         save.report.set({ ...FACTORY_REPORT, balance: [FACTORY_REPORT.balance[3], FACTORY_REPORT.balance[4]] });
         save.phase.set('ready');
         await fixture.whenStable();
-        await toggle(UNDERUSED);
 
         expect(visibleText(summary('balance-panel'))).toBe('Aucun item en déficit');
       });
@@ -317,28 +362,13 @@ describe('FactoryPage', () => {
 
       it('invite à ouvrir une section quand aucune ne l’est, et seulement alors', async () => {
         await ready();
+        expect(hint()).toBe('Ouvrez une section pour voir son détail.');
+
+        await toggle(BALANCE);
         expect(hint()).toBe('');
 
         await toggle(BALANCE);
         expect(hint()).toBe('Ouvrez une section pour voir son détail.');
-
-        await toggle(POWER);
-        expect(hint()).toBe('');
-      });
-    });
-
-    describe('tout refermé', () => {
-      const hint = () => visibleText(element.querySelector('.all-closed'));
-
-      it('invite à ouvrir une section quand aucune ne l’est, et seulement alors', async () => {
-        await ready();
-        expect(hint()).toBe('');
-
-        await toggle(BALANCE);
-        expect(hint()).toBe('Ouvrez une section pour voir son détail.');
-
-        await toggle(POWER);
-        expect(hint()).toBe('');
       });
     });
   });

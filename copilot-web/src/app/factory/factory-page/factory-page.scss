@@ -20,11 +20,17 @@
   flex: none;
   flex-direction: column;
   gap: 8px;
+  padding: 12px 24px;
+}
+
+// Barre de dépôt, accordéon et ligne d'invite : même colonne centrée de 1200 px.
+.top,
+.accordion,
+.all-closed {
   box-sizing: border-box;
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 12px 24px;
 }
 
 // La place restante sous la barre de dépôt, de hauteur définie. C'est le conteneur de taille dont la requête
@@ -41,11 +47,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  box-sizing: border-box;
-  width: 100%;
   min-height: 0;
-  max-width: 1200px;
-  margin: 0 auto;
   padding: 0 24px 8px;
 }
 
@@ -106,7 +108,10 @@ mat-panel-title {
   font-family: var(--app-font-mono);
 }
 
-.balance-table {
+// Le bilan et le chat prennent toute la place du corps de leur panneau (colonne flex, voir plus bas) ; le fil du chat
+// défile dedans.
+.balance-table,
+.assistant {
   flex: 1;
   min-height: 0;
 }
@@ -139,7 +144,8 @@ mat-panel-title {
     padding: 4px 16px 8px;
   }
 
-  .balance-panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
+  .balance-panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body,
+  .assistant-panel > .mat-expansion-panel-content-wrapper > .mat-expansion-panel-content > .mat-expansion-panel-body {
     display: flex;
     flex-direction: column;
   }
@@ -197,12 +203,12 @@ mat-panel-title {
   }
 }
 
-// Zone très basse (moins de 482 px) : plus de hauteur imposée, les panneaux s'empilent à leur hauteur naturelle,
-// l'accordéon défile (pas la page) et le tableau garde une hauteur fixe (sa place ne dépend plus de celle de la zone). Seuil =
-// 3 en-têtes de 48 + bord du corps (4 + 8) + barre de recherche 40 + espace 8 + en-tête du tableau 56 + bordure 2 +
-// paginateur 56 + marge basse de l'accordéon 8 = 326 px ; 3 lignes de 52 px = 156 px ; soit 482 px. Mesuré dans Chrome :
-// à 1366×768, la zone fait 489 px et garde l'accordéon avec 3 lignes sans défilement.
-@container (max-height: 482px) {
+// Zone très basse (moins de 530 px) : plus de hauteur imposée, les panneaux s'empilent à leur hauteur naturelle,
+// l'accordéon défile (pas la page), le tableau garde une hauteur fixe et le chat aussi (leur place ne dépend plus de
+// celle de la zone). Seuil = 4 en-têtes de 48 + bord du corps (4 + 8) + barre de recherche 40 + espace 8 + en-tête du
+// tableau 56 + bordure 2 + paginateur 56 + marge basse de l'accordéon 8 = 374 px ; 3 lignes de 52 px = 156 px ; soit
+// 530 px (482 px avec trois en-têtes ; à confirmer dans le navigateur).
+@container (max-height: 530px) {
   .accordion {
     overflow-y: auto;
   }
@@ -211,7 +217,8 @@ mat-panel-title {
     flex: none;
   }
 
-  .balance-table {
+  .balance-table,
+  .assistant {
     flex: none;
     height: 32rem;
   }
@@ -247,11 +254,9 @@ mat-panel-title {
     overflow: visible;
   }
 
-  .balance-table {
-    height: auto;
-  }
-
-  .summary {
+  // Les résumés sont masqués, et le chat avec eux : il n'a pas de sens sur papier.
+  .summary,
+  .assistant-panel {
     display: none;
   }
 
@@ -284,10 +289,6 @@ mat-panel-title {
 
 .all-closed {
   flex: none;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
   padding: 0 24px 8px;
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-small);
