@@ -44,6 +44,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 
 ### Tableau de bord des usines (en conception)
 - **Relevé d'usine** : document neutre extrait de la sauvegarde dans le navigateur, indépendant de la bibliothèque de lecture : les machines (classe, recette, horloge, productivité mesurée, position, référence du nœud de ressource) et les schematics achetés. Seule donnée de la sauvegarde envoyée au back (D-114).
+- **Assistant de « Mon usine »** : chat de diagnostic en lecture seule sur une usine (D-126), servi par le back via l'API Claude. Il reçoit le **condensé** du rapport d'usine (texte stable, D-128) et des **outils** : ceux du catalogue, une variante de `plan_production` liée à la progression de la sauvegarde (D-130, D-138) et `factory_machines` pour le détail d'un groupe.
 
 ## Décisions (index)
 
