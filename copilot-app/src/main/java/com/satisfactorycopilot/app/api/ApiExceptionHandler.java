@@ -2,6 +2,7 @@ package com.satisfactorycopilot.app.api;
 
 import com.satisfactorycopilot.app.api.dto.FieldErrorDto;
 import com.satisfactorycopilot.app.api.dto.InfeasibleDto;
+import com.satisfactorycopilot.app.assistant.AssistantBusyException;
 import com.satisfactorycopilot.app.assistant.AssistantUnavailableException;
 import com.satisfactorycopilot.app.planning.InfeasiblePlanException;
 import com.satisfactorycopilot.app.planning.UnboundedPlanException;
@@ -47,6 +48,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static final URI PAYLOAD_TOO_LARGE = URI.create("/problems/payload-too-large");
     static final URI INTERNAL_ERROR = URI.create("/problems/internal-error");
     static final URI ASSISTANT_UNAVAILABLE = URI.create("/problems/assistant-unavailable");
+    static final URI ASSISTANT_BUSY = URI.create("/problems/assistant-busy");
     static final URI CONVERSATION_TOO_LONG = URI.create("/problems/conversation-too-long");
 
     /** Longueur maximale d'un chemin de champ renvoyé au client. */
@@ -94,6 +96,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail assistantUnavailable(AssistantUnavailableException e) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, ASSISTANT_UNAVAILABLE, "Assistant indisponible",
                 "L'assistant n'est pas configuré : aucune clé API (variable ANTHROPIC_API_KEY).");
+    }
+
+    /** Trop de questions simultanées : 429 avant le flux. */
+    @ExceptionHandler(AssistantBusyException.class)
+    ProblemDetail assistantBusy(AssistantBusyException e) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, ASSISTANT_BUSY, "Assistant occupé",
+                "Une question est déjà en cours. Réessayez quand elle sera finie.");
     }
 
     /** Corps au-delà de la limite de son endpoint (D-121) : 413, sans avoir lu le surplus. */

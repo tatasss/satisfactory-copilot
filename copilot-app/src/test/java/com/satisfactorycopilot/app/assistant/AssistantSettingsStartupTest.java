@@ -72,7 +72,7 @@ class AssistantSettingsStartupTest {
     @Test
     void the_key_never_appears_in_the_properties_to_string() {
         AssistantProperties properties = new AssistantProperties("sk-ant-secret-value", "", "",
-                List.of(new AssistantProperties.AllowedModel("claude-sonnet-5-5", "Sonnet 5.5")), 6, 8000, 20, 2000);
+                List.of(new AssistantProperties.AllowedModel("claude-sonnet-5-5", "Sonnet 5.5")), 6, 8000, 20, 2000, 20000, 200000, 2);
 
         assertThat(properties.toString()).doesNotContain("sk-ant-secret-value").contains("définie");
         assertThat(properties.available()).isTrue();

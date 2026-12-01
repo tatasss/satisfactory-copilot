@@ -149,6 +149,60 @@ class AssistantUseCaseTest {
                 "history[1].question");
     }
 
+    @Test
+    void an_exchange_with_a_blank_answer_or_question_is_left_out_of_the_request_but_still_counts() {
+        model.then(end("ok"));
+        List<Exchange> history = List.of(new Exchange("Q1", "R1"), new Exchange("Q2", ""),
+                new Exchange("  ", "R3"), new Exchange("Q4", "R4"));
+
+        useCase.answer(ask("Q5", history, null, null), listener);
+
+        assertThat(model.requests.getFirst().messages()).containsExactly(ModelMessage.user("Q1"),
+                ModelMessage.assistant("R1"), ModelMessage.user("Q4"), ModelMessage.assistant("R4"),
+                ModelMessage.user("Q5"));
+    }
+
+    @Test
+    void a_blank_exchange_counts_in_the_exchange_limit() {
+        List<Exchange> history = new ArrayList<>(exchanges(19));
+        history.set(3, new Exchange("Q", ""));
+        history.add(new Exchange("Q", ""));
+
+        InvalidAssistantRequestException e = refused(ask("Et ensuite ?", history, null, null));
+
+        assertThat(e.kind()).isEqualTo(InvalidAssistantRequestException.Kind.CONVERSATION_TOO_LONG);
+    }
+
+    @Test
+    void a_history_text_over_the_limit_is_refused_and_one_at_the_limit_is_not() {
+        InvalidAssistantRequestException e = refused(ask("Q", List.of(new Exchange("a".repeat(20_001), "R"),
+                new Exchange("Q", "a".repeat(20_001))), null, null));
+
+        assertThat(e.kind()).isEqualTo(InvalidAssistantRequestException.Kind.INVALID_REQUEST);
+        assertThat(e.errors()).extracting(FieldError::field).containsExactly("history[0].question",
+                "history[1].answer");
+
+        model.then(end("ok"));
+        useCase.answer(ask("Q", List.of(new Exchange("a".repeat(20_000), "a".repeat(20_000))), null, null), listener);
+        assertThat(model.requests).hasSize(1);
+    }
+
+    @Test
+    void a_digest_over_the_limit_is_refused_on_the_report() {
+        AssistantSettings small = new AssistantSettings("claude-sonnet-5-5", "medium",
+                List.of("claude-sonnet-5-5"), AssistantSettings.EFFORTS, 6, 8000, 20, 2000, 20_000, 100);
+        AssistantUseCase strict = new AssistantUseCase(model, tools, small);
+
+        InvalidAssistantRequestException e = catchThrowableOfType(InvalidAssistantRequestException.class,
+                () -> strict.answer(ask("Pourquoi ?"), listener));
+
+        assertThat(e).isNotNull();
+        assertThat(e.kind()).isEqualTo(InvalidAssistantRequestException.Kind.INVALID_REQUEST);
+        assertThat(e.errors()).extracting(FieldError::field).containsExactly("report");
+        assertThat(e.errors().getFirst().message()).isEqualTo("Le rapport est trop volumineux pour l'assistant.");
+        assertThat(model.requests).isEmpty();
+    }
+
     // --- La requête
 
     @Test

@@ -22,7 +22,7 @@ import static org.mockito.Mockito.verify;
 class AssistantServiceTest {
 
     private final AssistantProperties properties = new AssistantProperties("cle-de-test", "", "",
-            List.of(new AssistantProperties.AllowedModel("claude-sonnet-5-5", "Sonnet 5.5")), 6, 8000, 20, 2000);
+            List.of(new AssistantProperties.AllowedModel("claude-sonnet-5-5", "Sonnet 5.5")), 6, 8000, 20, 2000, 20000, 200000, 2);
     private final AssistantUseCase useCase = mock(AssistantUseCase.class);
     private final AssistantService service = new AssistantService(properties, properties.settings(), useCase,
             FixtureDocs.catalogSource());
@@ -65,12 +65,41 @@ class AssistantServiceTest {
 
     @Test
     void without_a_key_nothing_is_started() {
-        AssistantProperties noKey = new AssistantProperties("  ", "", "", properties.allowedModels(), 6, 8000, 20,
-                2000);
+        AssistantProperties noKey = new AssistantProperties("  ", "", "", properties.allowedModels(), 6, 8000, 20, 2000, 20000, 200000, 2);
         AssistantService unavailable = new AssistantService(noKey, noKey.settings(), useCase,
                 FixtureDocs.catalogSource());
 
         assertThatThrownBy(() -> unavailable.ask(request(List.of(), List.of())))
                 .isInstanceOf(AssistantUnavailableException.class);
+    }
+
+    @Test
+    void a_third_simultaneous_question_is_refused_as_busy_and_the_slot_is_freed_at_the_end() throws Exception {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(call -> {
+            started.incrementAndGet();
+            release.await();
+            return null;
+        }).when(useCase).answer(any(AssistantQuestion.class), any(AssistantListener.class));
+
+        service.ask(request(List.of(), List.of()));
+        service.ask(request(List.of(), List.of()));
+
+        assertThatThrownBy(() -> service.ask(request(List.of(), List.of())))
+                .isInstanceOf(AssistantBusyException.class);
+
+        release.countDown();
+        RuntimeException last = null;
+        for (int i = 0; i < 100; i++) {
+            try {
+                service.ask(request(List.of(), List.of()));
+                return;
+            } catch (AssistantBusyException e) {
+                last = e;
+                Thread.sleep(50);
+            }
+        }
+        throw last;
     }
 }

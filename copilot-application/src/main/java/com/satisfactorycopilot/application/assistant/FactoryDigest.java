@@ -242,7 +242,7 @@ public final class FactoryDigest {
         }
         if (!power.consumption().isEmpty()) {
             List<String> shown = power.consumption().stream().limit(MAX_CONSUMERS)
-                    .map(c -> c.count() + " × " + orId(c.machineName(), c.machineId()) + " " + number(c.averageMW())
+                    .map(c -> c.count() + " × " + inline(orId(c.machineName(), c.machineId())) + " " + number(c.averageMW())
                             + " MW")
                     .collect(Collectors.toCollection(ArrayList::new));
             if (power.consumption().size() > MAX_CONSUMERS) {
@@ -252,7 +252,7 @@ public final class FactoryDigest {
         }
         if (!power.production().isEmpty()) {
             lines.add("- Production par générateur : " + power.production().stream()
-                    .map(p -> p.count() + " × " + orId(p.machineName(), p.machineId()) + " " + number(p.producedMW())
+                    .map(p -> p.count() + " × " + inline(orId(p.machineName(), p.machineId())) + " " + number(p.producedMW())
                             + " MW")
                     .collect(Collectors.joining(" ; ")));
         }
@@ -310,7 +310,12 @@ public final class FactoryDigest {
     }
 
     private static String counted(IdCount entry) {
-        return entry.count() + " × " + orId(entry.name(), entry.id());
+        return entry.count() + " × " + inline(orId(entry.name(), entry.id()));
+    }
+
+    /** Un nom dans une liste en ligne : sauts de ligne en espaces, trait vertical protégé, comme dans {@link #row}. */
+    private static String inline(String text) {
+        return text.replace("|", "\\|").replace((char) 10, ' ').replace((char) 13, ' ');
     }
 
     private static String countedList(List<IdCount> entries) {

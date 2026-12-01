@@ -23,6 +23,33 @@
         "required" : [ "id", "machine", "name", "outputs" ],
         "type" : "object"
       },
+      "AssistantBusyProblem" : {
+        "description" : "429 : type /problems/assistant-busy, trop de questions simultanées",
+        "properties" : {
+          "detail" : {
+            "example" : "Une question est déjà en cours. Réessayez quand elle sera finie.",
+            "type" : "string"
+          },
+          "instance" : {
+            "example" : "/api/assistant/messages",
+            "type" : "string"
+          },
+          "status" : {
+            "example" : 429,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "example" : "Assistant occupé",
+            "type" : "string"
+          },
+          "type" : {
+            "example" : "/problems/assistant-busy",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AssistantDoneEvent" : {
         "description" : "Événement `done` : la réponse est finie",
         "properties" : {
@@ -1560,6 +1587,16 @@
               }
             },
             "description" : "Corps de plus de 16 Mo (`/problems/payload-too-large`)"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssistantBusyProblem"
+                }
+              }
+            },
+            "description" : "Trop de questions simultanées (`/problems/assistant-busy`)"
           },
           "503" : {
             "content" : {

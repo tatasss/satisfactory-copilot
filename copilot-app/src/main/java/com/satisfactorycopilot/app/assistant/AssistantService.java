@@ -23,6 +23,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 
 /**
  * Traduit une question HTTP, contrôle ce qui doit l'être avant le flux, puis fait tourner la réponse de
@@ -39,6 +40,7 @@ public class AssistantService {
     private final AssistantSettings settings;
     private final AssistantUseCase useCase;
     private final CatalogSource catalogSource;
+    private final Semaphore slots;
 
     public AssistantService(AssistantProperties properties, AssistantSettings settings, AssistantUseCase useCase,
                             CatalogSource catalogSource) {
@@ -46,6 +48,7 @@ public class AssistantService {
         this.settings = settings;
         this.useCase = useCase;
         this.catalogSource = catalogSource;
+        this.slots = new Semaphore(properties.maxConcurrent());
     }
 
     /** Disponibilité, modèles et limites : jamais la clé (D-134). */
@@ -62,6 +65,7 @@ public class AssistantService {
      * Contrôle la question puis lance la réponse : le flux part ensuite, sans plus d'erreur HTTP possible.
      *
      * @throws AssistantUnavailableException    aucune clé API
+     * @throws AssistantBusyException           trop de questions simultanées
      * @throws InvalidAssistantRequestException la demande enfreint une règle
      */
     public SseEmitter ask(AssistantRequestDto request) {
@@ -70,10 +74,18 @@ public class AssistantService {
         }
         AssistantQuestion question = toQuestion(request);
         useCase.validate(question);
-        SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
-        SseAssistantListener listener = new SseAssistantListener(emitter);
-        Thread.ofVirtual().name("assistant-answer").start(() -> run(question, listener, emitter));
-        return emitter;
+        if (!slots.tryAcquire()) {
+            throw new AssistantBusyException();
+        }
+        try {
+            SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
+            SseAssistantListener listener = new SseAssistantListener(emitter);
+            Thread.ofVirtual().name("assistant-answer").start(() -> run(question, listener, emitter));
+            return emitter;
+        } catch (RuntimeException | Error e) {
+            slots.release();
+            throw e;
+        }
     }
 
     private void run(AssistantQuestion question, SseAssistantListener listener, SseEmitter emitter) {
@@ -92,6 +104,8 @@ public class AssistantService {
             LOG.error("Erreur interne pendant la réponse de l'assistant", e);
             listener.error(AssistantErrors.internal());
         } finally {
+            // La place est rendue à la fin de la réponse, quelle qu'en soit la cause (fin, erreur, départ, délai).
+            slots.release();
             emitter.complete();
         }
     }

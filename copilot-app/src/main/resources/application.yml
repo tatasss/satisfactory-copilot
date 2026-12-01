@@ -20,6 +20,9 @@ copilot:
     max-output-tokens: 8000
     max-exchanges: 20
     max-question-length: 2000
+    max-history-text-length: 20000
+    max-digest-length: 200000
+    max-concurrent: 2
   # D-27 : origines du front autorisées sur /api/**.
   cors:
     allowed-origins: http://localhost:4200

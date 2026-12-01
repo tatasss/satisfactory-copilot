@@ -28,6 +28,27 @@ class FactoryDigestTest {
     }
 
     @Test
+    void names_in_inline_lists_are_cleaned_of_line_breaks_and_pipes() {
+        FactoryReport base = SampleReport.report();
+        String bad = "Mach\n| ine\r";
+        Power power = new Power(1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0,
+                List.of(new FactoryReport.Consumption("Build_X_C", bad, 1, 1, 1, 1)),
+                List.of(new FactoryReport.Production("Build_Y_C", bad, 1, 1, 1)));
+        FactoryReport report = new FactoryReport(base.balance(), base.underused(), base.extractors(), power,
+                new FactoryReport.Unmeasured(List.of(new FactoryReport.IdCount("R", bad, 1)),
+                        List.of(new FactoryReport.IdCount("M", bad, 1))), base.progress(),
+                new FactoryReport.Ignored(List.of(new FactoryReport.IdCount("R", bad, 1)),
+                        List.of(new FactoryReport.IdCount("M", bad, 1)), 0,
+                        List.of(new FactoryReport.IdCount("N", bad, 1))));
+
+        String text = FactoryDigest.of(report, SampleReport.ITEM_NAME);
+
+        assertThat(text).doesNotContain("Mach\n").doesNotContain("\r");
+        assertThat(text).contains("1 × Mach \\| ine");
+        assertThat(text.lines().filter(line -> line.contains("ine")).count()).isGreaterThanOrEqualTo(6);
+    }
+
+    @Test
     void the_digest_has_its_sections_in_order() {
         assertThat(digest.lines().filter(line -> line.startsWith("## ")))
                 .containsExactly("## Bilan par item", "## Machines arrêtées ou sous-utilisées", "## Extracteurs",

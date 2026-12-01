@@ -22,6 +22,9 @@ final class ApiErrors {
 
     private static final int MAX_LOGGED_MESSAGE = 500;
 
+    /** Plafond de {@code retry-after} : un en-tête délirant ne doit pas bloquer le client pour des heures. */
+    private static final int MAX_RETRY_AFTER_SECONDS = 3600;
+
     private ApiErrors() {
     }
 
@@ -90,7 +93,7 @@ final class ApiErrors {
         }
         try {
             double seconds = Double.parseDouble(header.strip());
-            return seconds >= 0 && seconds < Integer.MAX_VALUE ? (int) Math.ceil(seconds) : null;
+            return seconds >= 0 ? (int) Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS) : null;
         } catch (NumberFormatException e) {
             return null;
         }

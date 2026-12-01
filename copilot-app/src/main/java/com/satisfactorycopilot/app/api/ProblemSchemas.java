@@ -79,6 +79,15 @@ final class ProblemSchemas {
             @Schema(example = "/api/assistant/messages") String instance) {
     }
 
+    @Schema(name = "AssistantBusyProblem", description = "429 : type /problems/assistant-busy, trop de questions simultanées")
+    record AssistantBusyProblem(
+            @Schema(example = "/problems/assistant-busy") String type,
+            @Schema(example = "Assistant occupé") String title,
+            @Schema(example = "429") int status,
+            @Schema(example = "Une question est déjà en cours. Réessayez quand elle sera finie.") String detail,
+            @Schema(example = "/api/assistant/messages") String instance) {
+    }
+
     @Schema(name = "InternalErrorProblem", description = "500 : type /problems/internal-error, sans détail interne")
     record InternalErrorProblem(
             @Schema(example = "/problems/internal-error") String type,

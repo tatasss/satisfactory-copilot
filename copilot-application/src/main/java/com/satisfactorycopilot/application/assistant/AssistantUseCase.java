@@ -60,16 +60,21 @@ public class AssistantUseCase {
      */
     public void answer(AssistantQuestion question, AssistantListener listener) {
         validate(question);
+        String digest = FactoryDigest.of(question.report(), question.itemName());
         String modelId = question.model() != null ? question.model() : settings.defaultModel();
         String effort = question.effort() != null ? question.effort() : settings.defaultEffort();
         String system = SYSTEM_PROMPT + (char) 10 + (char) 10
-                + FactoryDigest.of(question.report(), question.itemName());
+                + digest;
         List<ToolDefinition> definitions = AssistantTools.forSave(tools, question.report());
         Map<String, ToolDefinition> byName = new LinkedHashMap<>();
         definitions.forEach(definition -> byName.put(definition.name(), definition));
 
         List<ModelMessage> messages = new ArrayList<>();
         for (Exchange exchange : question.history() == null ? List.<Exchange>of() : question.history()) {
+            // L'API refuse un bloc de texte vide : l'échange est omis (réponse refusée ou coupée sans texte).
+            if (exchange.question().isBlank() || exchange.answer().isBlank()) {
+                continue;
+            }
             messages.add(ModelMessage.user(exchange.question()));
             messages.add(ModelMessage.assistant(exchange.answer()));
         }
@@ -155,6 +160,15 @@ public class AssistantUseCase {
 
     // --- Contrôles avant tout appel
 
+    private void checkHistoryText(List<FieldError> errors, String field, String text) {
+        if (text == null) {
+            errors.add(new FieldError(field, "est obligatoire"));
+        } else if (text.length() > settings.maxHistoryTextLength()) {
+            errors.add(new FieldError(field, "dépasse " + settings.maxHistoryTextLength() + " caractères, reçu "
+                    + text.length()));
+        }
+    }
+
     /**
      * Les contrôles de {@link #answer}, seuls : l'adaptateur entrant les fait avant d'ouvrir son flux, pour répondre par
      * une erreur HTTP plutôt que par un événement.
@@ -185,12 +199,12 @@ public class AssistantUseCase {
                 errors.add(new FieldError("history[" + i + "]", "ne doit pas être nul"));
                 continue;
             }
-            if (exchange.question() == null) {
-                errors.add(new FieldError("history[" + i + "].question", "est obligatoire"));
-            }
-            if (exchange.answer() == null) {
-                errors.add(new FieldError("history[" + i + "].answer", "est obligatoire"));
-            }
+            checkHistoryText(errors, "history[" + i + "].question", exchange.question());
+            checkHistoryText(errors, "history[" + i + "].answer", exchange.answer());
+        }
+        if (question.report() != null && FactoryDigest.of(question.report(), question.itemName()).length()
+                > settings.maxDigestLength()) {
+            errors.add(new FieldError("report", "Le rapport est trop volumineux pour l'assistant."));
         }
         if (!errors.isEmpty()) {
             throw new InvalidAssistantRequestException(Kind.INVALID_REQUEST, errors);

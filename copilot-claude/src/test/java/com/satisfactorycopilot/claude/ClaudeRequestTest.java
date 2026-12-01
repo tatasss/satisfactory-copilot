@@ -124,6 +124,21 @@ class ClaudeRequestTest {
     }
 
     @Test
+    void envoie_un_objet_vide_pour_un_tool_use_dont_l_entree_n_est_pas_un_objet_json() {
+        List<ModelBlock> blocs = new java.util.ArrayList<>();
+        for (String illisible : new String[] {"{\"query\":", "[1]", "\"fer\"", "", null}) {
+            blocs.add(new ModelBlock.ToolUse("toolu_1", "search_items", illisible));
+        }
+        ModelMessage assistant = new ModelMessage(ModelMessage.Role.ASSISTANT, blocs);
+
+        JsonNode content = envoyer(request(ModelMessage.user("Combien ?"), assistant)).path("messages").get(1)
+                .path("content");
+
+        assertThat(content).hasSize(5);
+        content.forEach(bloc -> assertThat(bloc.path("input").toString()).isEqualTo("{}"));
+    }
+
+    @Test
     void traduit_chaque_bloc_des_messages() {
         ModelMessage assistant = new ModelMessage(ModelMessage.Role.ASSISTANT, List.of(
                 new ModelBlock.Opaque("{\"type\":\"thinking\",\"thinking\":\"hm\",\"signature\":\"SIG\"}"),

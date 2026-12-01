@@ -19,6 +19,9 @@ import java.util.List;
  * @param maxOutputTokens tokens de sortie au plus par appel
  * @param maxExchanges    échanges au plus par conversation, la question courante comprise
  * @param maxQuestionLength caractères au plus dans une question
+ * @param maxHistoryTextLength caractères au plus dans une question ou une réponse de l'historique
+ * @param maxDigestLength caractères au plus dans le condensé de l'usine
+ * @param maxConcurrent   questions simultanées au plus ; au-delà, 429
  */
 @ConfigurationProperties(AssistantProperties.PREFIX)
 public record AssistantProperties(
@@ -29,7 +32,10 @@ public record AssistantProperties(
         @DefaultValue("6") int maxToolRounds,
         @DefaultValue("8000") int maxOutputTokens,
         @DefaultValue("20") int maxExchanges,
-        @DefaultValue("2000") int maxQuestionLength) {
+        @DefaultValue("2000") int maxQuestionLength,
+        @DefaultValue("20000") int maxHistoryTextLength,
+        @DefaultValue("200000") int maxDigestLength,
+        @DefaultValue("2") int maxConcurrent) {
 
     public static final String PREFIX = "copilot.assistant";
     public static final String DEFAULT_MODEL = "claude-sonnet-5-5";
@@ -40,6 +46,9 @@ public record AssistantProperties(
     }
 
     public AssistantProperties {
+        if (maxConcurrent < 1) {
+            throw new IllegalArgumentException("Les limites de l'assistant doivent valoir au moins 1.");
+        }
         allowedModels = allowedModels == null ? List.of() : List.copyOf(allowedModels);
     }
 
@@ -57,7 +66,7 @@ public record AssistantProperties(
         try {
             return new AssistantSettings(orDefault(model, DEFAULT_MODEL), orDefault(effort, DEFAULT_EFFORT),
                     allowedModels.stream().map(AllowedModel::id).toList(), AssistantSettings.EFFORTS, maxToolRounds,
-                    maxOutputTokens, maxExchanges, maxQuestionLength);
+                    maxOutputTokens, maxExchanges, maxQuestionLength, maxHistoryTextLength, maxDigestLength);
         } catch (IllegalArgumentException e) {
             throw new InvalidAssistantSettingsException(e.getMessage(), e);
         }

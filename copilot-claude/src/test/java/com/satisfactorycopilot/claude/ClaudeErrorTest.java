@@ -98,6 +98,15 @@ class ClaudeErrorTest {
     }
 
     @Test
+    void plafonne_le_retry_after_a_une_heure_et_ignore_un_negatif() {
+        server.error(429, corps("rate_limit_error", "Trop"), "retry-after", "99999");
+        server.error(429, corps("rate_limit_error", "Trop"), "retry-after", "-5");
+
+        assertThat(echec().retryAfterSeconds()).isEqualTo(3600);
+        assertThat(echec().retryAfterSeconds()).isNull();
+    }
+
+    @Test
     void laisse_le_retry_after_inconnu_quand_l_en_tete_manque_ou_est_une_date() {
         server.error(429, corps("rate_limit_error", "Trop"));
         server.error(429, corps("rate_limit_error", "Trop"), "retry-after", "Wed, 21 Oct 2026 07:28:00 GMT");

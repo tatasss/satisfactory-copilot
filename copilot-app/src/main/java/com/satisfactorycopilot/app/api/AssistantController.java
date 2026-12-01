@@ -55,6 +55,9 @@ public class AssistantController {
     @ApiResponse(responseCode = "413", description = "Corps de plus de 16 Mo (`/problems/payload-too-large`)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemSchemas.PayloadTooLargeProblem.class)))
+    @ApiResponse(responseCode = "429", description = "Trop de questions simultanées (`/problems/assistant-busy`)",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemSchemas.AssistantBusyProblem.class)))
     @ApiResponse(responseCode = "503", description = "Aucune clé API (`/problems/assistant-unavailable`)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemSchemas.AssistantUnavailableProblem.class)))

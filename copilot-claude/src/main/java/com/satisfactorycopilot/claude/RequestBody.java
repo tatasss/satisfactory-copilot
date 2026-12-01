@@ -4,6 +4,8 @@ import com.satisfactorycopilot.application.assistant.ModelBlock;
 import com.satisfactorycopilot.application.assistant.ModelMessage;
 import com.satisfactorycopilot.application.assistant.ModelRequest;
 import com.satisfactorycopilot.application.tools.ToolDefinition;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -72,7 +74,7 @@ final class RequestBody {
                 node.put("type", "tool_use");
                 node.put("id", use.id());
                 node.put("name", use.name());
-                node.set("input", Json.MAPPER.readTree(use.inputJson()));
+                node.set("input", input(use.inputJson()));
             }
             case ModelBlock.ToolResult result -> {
                 node.put("type", "tool_result");
@@ -86,6 +88,19 @@ final class RequestBody {
             }
         }
         return node;
+    }
+
+    /** L'entrée d'un outil : un objet JSON, sinon {@code {}} (l'API refuse autre chose, et un test n'a pas à lever). */
+    private static JsonNode input(String json) {
+        try {
+            JsonNode node = json == null ? null : Json.MAPPER.readTree(json);
+            if (node != null && node.isObject()) {
+                return node;
+            }
+        } catch (JacksonException e) {
+            // Entrée illisible : remplacée par un objet vide ci-dessous.
+        }
+        return Json.MAPPER.createObjectNode();
     }
 
     private static void ephemeral(ObjectNode node) {

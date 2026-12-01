@@ -16,7 +16,7 @@ Règles propres au client de l'API Claude, adaptateur sortant de l'assistant de 
 
 ## Protocole
 
-- **Request** (`RequestBody`): headers `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json`, `accept: text/event-stream`. The body has `model`, `max_tokens`, `stream: true`, `thinking: {type: "adaptive"}`, `output_config.effort`, `system` as one text block, `tools`, `tool_choice` and `messages`.
+- **Request** (`RequestBody`): headers `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json`, `accept: text/event-stream`. The body has `model`, `max_tokens`, `stream: true`, `thinking: {type: "adaptive"}`, `output_config.effort`, `system` as one text block, `tools`, `tool_choice` and `messages`. A `ToolUse` whose `inputJson` is not a valid JSON object is sent with `input: {}` instead of raising a raw Jackson exception.
   - `cache_control: {type: "ephemeral"}` on the `system` block and on the **last** tool only.
   - `tool_choice` is `auto`, or `none` when `toolsEnabled` is false: the tools stay declared, so the cache is kept (D-132).
   - **Never** `temperature`, `top_p`, `top_k`, nor `tool_choice` `any` or `tool` (refused by these models with adaptive thinking). Never remove thinking.
@@ -37,7 +37,8 @@ Règles propres au client de l'API Claude, adaptateur sortant de l'assistant de 
   | 401 (`authentication_error`), 403 (`permission_error`) | `KEY_REFUSED` |
   | 402, `billing_error`, or the old 400 « credit balance is too low » | `CREDIT_EXHAUSTED` |
   | 429 with `error.details.error_code` `enforced_spend_limit_reached` | `SPEND_LIMIT` |
-  | other 429 (`rate_limit_error`) | `RATE_LIMITED`, with `retry-after` as whole seconds (`null` when absent or a date) |
+  | other 429 (`rate_limit_error`) | `RATE_LIMITED`, with `retry-after` as whole seconds (`null` when absent, a date, unreadable or negative; capped at 3600) |
+
   | 529, 5xx, `overloaded_error`, `api_error`, `timeout_error` | `OVERLOADED` |
   | 400 and other 4xx | `BAD_REQUEST`, API message in the exception message |
   | I/O error, connect or idle timeout, interruption, broken stream | `UNREACHABLE` |
