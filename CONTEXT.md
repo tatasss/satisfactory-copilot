@@ -3,7 +3,7 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-137, révision de D-04 dans son fichier) ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-138, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111 et D-113, diagnostic du MAM D-112, T6, T8, étape 3) ;
@@ -187,6 +187,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-135](docs/decisions/D-135.md) | Réponse de l'assistant en flux SSE (lue par `fetch`, nginx sans tampon) avec ligne d'état des outils ; markdown par `marked`, assaini, sans HTML brut ni Mermaid. |
 | [D-136](docs/decisions/D-136.md) | Conversation effacée à chaque nouvelle sauvegarde ; résumé de l'en-tête replié « Assistant » ; bouton « Arrêter » pendant la réponse. |
 | [D-137](docs/decisions/D-137.md) | Assistant livré en trois PR : catalogue d'outils partagé, back (`copilot-claude`, SSE, sécurité), front (panneau, README, banc d'essai). |
+| [D-138](docs/decisions/D-138.md) | Back de l'assistant : variante `plan_production` sans progression ni alternatives, limite de dépense à part, événements `text` / `tool` / `done` / `error`, `factory_machines` à 50, hook `pre-commit` versionné. |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 

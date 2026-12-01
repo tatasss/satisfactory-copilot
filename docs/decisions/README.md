@@ -61,4 +61,4 @@ Tableau de bord alimenté par la sauvegarde, sans saisie manuelle. Faisabilité 
 
 Un chat de diagnostic dans « Mon usine », qui lit le rapport d'usine et appelle les outils du copilote par l'API Claude. Branche `feat/assistant-usine`.
 
-[D-126](D-126.md), [D-127](D-127.md), [D-128](D-128.md), [D-129](D-129.md), [D-130](D-130.md), [D-131](D-131.md), [D-132](D-132.md), [D-133](D-133.md), [D-134](D-134.md), [D-135](D-135.md), [D-136](D-136.md), [D-137](D-137.md).
+[D-126](D-126.md), [D-127](D-127.md), [D-128](D-128.md), [D-129](D-129.md), [D-130](D-130.md), [D-131](D-131.md), [D-132](D-132.md), [D-133](D-133.md), [D-134](D-134.md), [D-135](D-135.md), [D-136](D-136.md), [D-137](D-137.md), [D-138](D-138.md).
