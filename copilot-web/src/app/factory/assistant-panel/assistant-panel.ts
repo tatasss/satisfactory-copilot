@@ -163,7 +163,8 @@ export class AssistantPanel {
   protected send(): void {
     if (this.assistant.ask(this.model().question)) {
       this.pinned = true;
-      this.model.set({ question: '' });
+      // reset() réécrit aussi le contrôle natif et sa mémoire de dernière valeur écrite, ce que model.set() laisse à un rendu.
+      this.draft().reset({ question: '' });
       this.focusField();
     }
   }

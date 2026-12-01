@@ -224,7 +224,8 @@ mat-panel-title {
 
   .assistant {
     flex: none;
-    height: max(18rem, calc(100cqh - 4 * 48px - 20px));
+    // 32rem : à 360 px, barre et saisie passent sur plusieurs lignes ; le fil garde environ 180 px (mesuré).
+    height: max(32rem, calc(100cqh - 4 * 48px - 20px));
   }
 
   :host ::ng-deep {

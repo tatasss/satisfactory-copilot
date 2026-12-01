@@ -140,6 +140,32 @@ describe('AssistantPanel', () => {
   });
 
   describe('saisie', () => {
+    it('vide le textarea affiché (DOM) après Entrée, mesures de mise en page comprises', async () => {
+      // jsdom ne mesure rien : sans hauteurs non nulles, cdkTextareaAutosize ne fait rien et ne reproduit pas le navigateur.
+      const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(24);
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(28);
+      try {
+        fixture.destroy();
+        fixture = TestBed.createComponent(AssistantPanel);
+        element = fixture.nativeElement;
+        document.body.append(element);
+        fixture.autoDetectChanges();
+        await fixture.whenStable();
+        await type('Combien de cuivre ?');
+
+        press({});
+        await settle();
+        fixture.detectChanges();
+        await settle();
+
+        expect(assistant.ask).toHaveBeenCalledOnce();
+        expect(field().value).toBe('');
+      } finally {
+        client.mockRestore();
+        scroll.mockRestore();
+      }
+    });
+
     it('envoie la question avec Entrée et vide la saisie quand elle est acceptée', async () => {
       await type('Combien de cuivre ?');
 
