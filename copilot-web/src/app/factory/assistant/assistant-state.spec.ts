@@ -709,9 +709,27 @@ describe('AssistantState', () => {
       await emit(text('R1'), done());
       expect(state.summary()).toBe('1 échange · Sonnet 5.5');
 
-      state.setModel('claude-haiku-5-5');
       await askAndFinish('Q2', 'R2');
-      expect(state.summary()).toBe('2 échanges · Haiku 5.5');
+      expect(state.summary()).toBe('2 échanges · Sonnet 5.5');
+    });
+
+    it('affiche le modèle du dernier échange qui a répondu, pas celui choisi depuis', async () => {
+      await ready();
+      await ask();
+      await emit(text('R1'), done());
+      state.setModel('claude-haiku-5-5');
+
+      expect(state.summary()).toBe('1 échange · Sonnet 5.5');
+    });
+
+    it('retombe sur le modèle choisi tant qu’aucun échange n’a répondu', async () => {
+      await ready();
+      state.setModel('claude-haiku-5-5');
+      await ask();
+      await emit(text('R1'));
+      state.stop();
+
+      expect(state.summary()).toBe('1 échange · Haiku 5.5');
     });
   });
 });

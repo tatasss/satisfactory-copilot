@@ -203,12 +203,12 @@ mat-panel-title {
   }
 }
 
-// Zone très basse (moins de 530 px) : plus de hauteur imposée, les panneaux s'empilent à leur hauteur naturelle,
-// l'accordéon défile (pas la page), le tableau garde une hauteur fixe et le chat aussi (leur place ne dépend plus de
-// celle de la zone). Seuil = 4 en-têtes de 48 + bord du corps (4 + 8) + barre de recherche 40 + espace 8 + en-tête du
-// tableau 56 + bordure 2 + paginateur 56 + marge basse de l'accordéon 8 = 374 px ; 3 lignes de 52 px = 156 px ; soit
-// 530 px (482 px avec trois en-têtes ; à confirmer dans le navigateur).
-@container (max-height: 530px) {
+// Zone très basse (moins de 478 px) : plus de hauteur imposée, les panneaux s'empilent à leur hauteur naturelle,
+// l'accordéon défile (pas la page), le tableau garde une hauteur fixe ; le chat prend la place que les en-têtes
+// laissent (au moins 18 rem). Seuil = 4 en-têtes de 48 + bord du corps (4 + 8) + barre de recherche 40 + espace 8 +
+// en-tête du tableau 56 + bordure 2 + paginateur 56 + marge basse de l'accordéon 8 = 374 px ; 2 lignes de 52 px =
+// 104 px ; soit 478 px. Les zones de référence (489 px à 1366×768, ~521 px à 1280×800) restent au-dessus.
+@container (max-height: 477px) {
   .accordion {
     overflow-y: auto;
   }
@@ -217,10 +217,14 @@ mat-panel-title {
     flex: none;
   }
 
-  .balance-table,
-  .assistant {
+  .balance-table {
     flex: none;
     height: 32rem;
+  }
+
+  .assistant {
+    flex: none;
+    height: max(18rem, calc(100cqh - 4 * 48px - 20px));
   }
 
   :host ::ng-deep {

@@ -213,7 +213,7 @@ export class AssistantState {
     if (count === 0) {
       return 'Posez une question sur votre usine';
     }
-    const model = this.model();
+    const model = [...this.list()].reverse().find(exchange => exchange.model)?.model ?? this.model();
     return `${count} échange${count > 1 ? 's' : ''}` + (model ? ` · ${this.modelName(model)}` : '');
   });
 

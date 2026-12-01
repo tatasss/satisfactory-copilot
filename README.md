@@ -30,7 +30,7 @@ Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/
 
 - **Lecture de la sauvegarde dans le navigateur** : le `.sav` ne quitte jamais la machine. Il est lu dans un Web Worker, et seul un **relevé d'usine** de quelques dizaines de Ko (machines, recettes, horloges, productivité mesurée par le jeu, inventaires, positions) part au serveur, qui calcule le tableau (D-114). Une partie de 165 machines se lit en moins d'une seconde.
 - **Un accordéon de quatre sections**, chacune avec un **résumé chiffré** visible même refermée : l'état de toute l'usine se lit d'un coup d'œil.
-  - **Assistant** : voir plus haut.
+  - **Assistant** : voir plus bas.
   - **Bilan par item** : produit, consommé et net par minute, les items en déficit en tête ; recherche par nom et pagination à la hauteur de l'écran.
   - **Machines arrêtées ou sous-utilisées** : regroupées par recette, avec la production perdue, la **cause** (« En manque d'entrée : Lingot de fer », « Sortie bloquée ») et la position de chaque machine pour la retrouver dans le jeu ; les foreuses et extracteurs avec leur ressource.
   - **Électricité** : production des générateurs, consommation des machines selon la loi de l'horloge, et l'écart entre les deux.
@@ -81,7 +81,7 @@ Outils : `search_items`, `list_alternate_recipes`, `list_mam_research` et `plan_
 
 L'assistant appelle l'API Claude avec **votre** clé, côté back : la clé n'est jamais dans le client. Sans clé, il se déclare indisponible et le reste de l'application marche.
 
-- **Avec Docker** : renseigner `ANTHROPIC_API_KEY` dans `.env`, qui n'est jamais commité. **En développement**, c'est une variable d'environnement du compte ou de la configuration de lancement.
+- **Avec Docker** : renseigner `ANTHROPIC_API_KEY` dans `.env`, qui n'est jamais commité. **`.env` n'est relu qu'à la création du conteneur** : après l'avoir modifié, lancer `docker compose up -d back` (ni « Restart » de Docker Desktop ni `docker compose restart` ne le relisent). **En développement**, c'est une variable d'environnement du compte ou de la configuration de lancement : redémarrer le back avec elle.
 - **Clé** : utiliser une clé dédiée à l'appli, dans un espace de travail de la console Anthropic avec une limite de dépense mensuelle et sans recharge automatique. En cas de fuite, **révoquer la clé** : la supprimer dans un commit suivant ne suffit pas, elle reste dans l'historique.
 - **Modèle et effort** : `ANTHROPIC_MODEL` (`claude-haiku-5-5`, `claude-sonnet-5-5` par défaut, `claude-opus-5-5`) et `ANTHROPIC_EFFORT` (`low`, `medium` par défaut, `high`, `xhigh`, `max`). Les deux se changent aussi dans le chat.
 - **Limites** : 6 tours d'outils par question, 20 échanges par conversation, 2 questions simultanées.
@@ -120,6 +120,7 @@ flowchart LR
         domain["copilot-domain<br/>modèle pur<br/>aucune dépendance"]
         app --> application
         app --> claude
+        claude --> application
         mcp --> application
         application --> solver
         application --> gamedata

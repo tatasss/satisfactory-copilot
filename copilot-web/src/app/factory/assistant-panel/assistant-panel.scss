@@ -56,6 +56,7 @@
 }
 
 .thread {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -125,10 +126,6 @@
   padding-left: 20px;
 }
 
-.cost {
-  font-family: var(--app-font-mono);
-}
-
 .limit {
   display: flex;
   flex: none;
@@ -154,6 +151,7 @@
   min-width: 0;
 }
 
+.cost,
 .counter {
   font-family: var(--app-font-mono);
 }

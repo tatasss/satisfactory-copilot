@@ -59,7 +59,7 @@
 }
 
 // Le tableau défile dans son conteneur, jamais la page ; focalisable au clavier pour le faire défiler (WCAG 2.1.1).
-// Il ne défile que si la page minimale de trois lignes ne tient pas dans la place laissée.
+// Il ne défile que si la page minimale de deux lignes ne tient pas dans la place laissée.
 .scroller {
   flex: 0 1 auto;
   min-height: 0;

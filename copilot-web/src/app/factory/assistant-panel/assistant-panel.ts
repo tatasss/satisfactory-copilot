@@ -89,6 +89,10 @@ export class AssistantPanel {
   /** Annonce vocale de la fin d'une réponse (région masquée) ; vide pendant la réponse. */
   protected readonly announcement = computed(() => {
     const last = this.assistant.exchanges().at(-1);
+    // Un problème déjà affiché dans un bandeau role="alert" n'est pas relu ici (pas de double lecture).
+    if (last?.problem && last.problem.kind !== 'refusal') {
+      return '';
+    }
     switch (last?.state) {
       case 'done':
         return last.problem?.message ?? (last.stop === 'MAX_TOKENS' ? 'Réponse coupée.' : 'Réponse terminée.');
@@ -130,7 +134,14 @@ export class AssistantPanel {
     return exchange.toolLabel ?? (exchange.answer === '' ? 'Réflexion…' : undefined);
   }
 
+  protected costUnknown(exchange: AssistantExchange): boolean {
+    return exchange.state === 'interrupted' && !exchange.usage;
+  }
+
   protected cost(exchange: AssistantExchange): string {
+    if (this.costUnknown(exchange)) {
+      return 'coût inconnu (réponse arrêtée)';
+    }
     return formatCostLine({
       modelName: exchange.model ? this.assistant.modelName(exchange.model) : undefined,
       toolCalls: exchange.toolCalls,

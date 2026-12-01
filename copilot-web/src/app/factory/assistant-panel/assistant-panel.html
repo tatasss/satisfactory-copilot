@@ -5,7 +5,7 @@
     <p class="no-key-title">L’assistant n’est pas configuré.</p>
     <p>
       Pour l’activer, renseignez <code>ANTHROPIC_API_KEY</code> dans le fichier <code>.env</code> (ou comme variable
-      d’environnement), puis redémarrez le back. Le README explique la démarche pas à pas.
+      d’environnement), puis recréez le back : <code>docker compose up -d back</code> (le fichier <code>.env</code> n’est relu qu’à la création du conteneur : ni « Restart » de Docker Desktop ni <code>docker compose restart</code> ne suffisent). En développement, redémarrez le back avec la variable d’environnement. Le README explique la démarche pas à pas.
     </p>
     <p>Le bilan et les autres sections restent utilisables sans l’assistant.</p>
   </div>
@@ -77,7 +77,7 @@
               } @else {
                 <app-problem-banner
                   class="exchange-problem"
-                  [message]="problem.message + (problem.retryAfter ? ' (dans ' + problem.retryAfter + ' s)' : '')"
+                  [message]="problem.message"
                   [retryable]="last && assistant.canRetry()"
                   (retry)="retry()"
                 >

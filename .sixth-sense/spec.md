@@ -126,3 +126,8 @@ Une dizaine de vraies questions sur ta partie, posées à Sonnet 5.5 puis à Hai
 2. **Panneau ouvrable sans clé**, avec l'explication, au lieu d'un panneau désactivé qu'on ne peut pas lire.
 3. **Ligne de coût** : en tokens seulement, sans prix en euros. Un prix demanderait de tenir une table de tarifs à jour.
 4. **Banc d'essai** sur ta clé, après la PR et avant le merge, avec ton accord le moment venu.
+
+## Revues (2026-12-01)
+
+- **Dylan Dog** : aucun critique ; markdown éprouvé sur 25 charges XSS. Corrigés : notice « Nouvelle sauvegarde » perdue en passant par `reading` ; réponse arrêtée et statut relu avec `factory-page` (service racine gardé, comme `SaveState`) ; Entrée pendant une composition IME ; limite comptée sur les seuls échanges envoyés ; « Réponse coupée » annoncée. Notés sans correction : réponse re-rendue en entier à chaque morceau (sélection perdue pendant le flux) ; focus perdu à la dernière question permise ; `GET /api/assistant` en double à la première visite.
+- **Opus** : aucun critique, contrat avec le back respecté. Corrigés : seuil bas recalculé (478 px, bilan à 2 lignes au minimum) pour ne pas basculer en repli à 1280×800 et 1366×768, assistant en repli à la hauteur de la zone ; délai « (dans N s) » en double ; `docker compose up -d back` pour relire `.env` ; README (renvoi, flèche `copilot-claude → copilot-application`) ; `shared/markdown` interdit dans `shell/` ; modèle du résumé = celui qui a répondu ; « coût inconnu (réponse arrêtée) » ; pas de double annonce d'une erreur. Notés sans correction : panneau replié au retour du planificateur (conforme à D-126) ; notice visible seulement panneau ouvert ; budget de style 4 kB proche.

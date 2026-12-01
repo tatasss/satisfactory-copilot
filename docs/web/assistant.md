@@ -20,7 +20,7 @@ Le chat est le premier panneau de l'accordéon de `/usine` (D-126). Il ne fait a
 
 - **Sans clé** (`available` faux) : le panneau s'ouvre, mais au lieu du chat il explique `ANTHROPIC_API_KEY` (fichier `.env` ou variable d'environnement, redémarrage du back), renvoie au README et rappelle que le bilan reste utilisable.
 - **Statut injoignable** (`statusFailed`) : un bandeau « Le serveur ne répond pas. » avec « Réessayer » (`reloadStatus()`), dans le panneau. Tant que le statut n'est pas lu, une barre de progression remplace le chat.
-- **Erreurs d'un échange** : un `app-problem-banner` (`role="alert"`) sous la réponse, avec le message, « (dans N s) » si `retryAfter`, les erreurs de champ (« champ : message ») et « Nouvelle conversation » pour `conversation-too-long`. « Réessayer » seulement sur le dernier échange et si `canRetry()`.
+- **Erreurs d'un échange** : un `app-problem-banner` (`role="alert"`) sous la réponse, avec le message (le `detail` du back contient déjà le délai : « Réessayez dans 30 s. », rien n'est ajouté), les erreurs de champ (« champ : message ») et « Nouvelle conversation » pour `conversation-too-long`. « Réessayer » seulement sur le dernier échange et si `canRetry()`.
 
 ## Erreurs
 
@@ -31,7 +31,7 @@ Le chat est le premier panneau de l'accordéon de `/usine` (D-126). Il ne fait a
   - 429 `assistant-busy` : le `detail` et « Réessayer » ;
   - 503 `assistant-unavailable` : le statut est relu et le panneau passe en mode « sans clé » ;
   - réseau ou 5xx : « Le serveur ne répond pas. » et « Réessayer ».
-- **Pendant le flux** (événement `error`) : le texte reçu reste, marqué « réponse interrompue », puis le `detail` ; « Réessayer » seulement si `retryable`, avec « (dans N s) » quand `retryAfter` est connu.
+- **Pendant le flux** (événement `error`) : le texte reçu reste, marqué « réponse interrompue », puis le `detail` ; « Réessayer » seulement si `retryable`, sans suffixe de délai (le `detail` le porte).
 - **Fin sans `done` ni `error`** (coupure, délai) : réponse interrompue, « Le service ne répond pas. », « Réessayer ».
 - **« Réessayer »** repose la même question avec l'historique d'avant. L'échange en erreur est remplacé, pas dupliqué. Aucun nouvel essai automatique : rien n'est payé deux fois sans que l'utilisateur le sache (D-134).
 

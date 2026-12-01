@@ -299,6 +299,20 @@ describe('AssistantPanel', () => {
       expect(visibleText(element.querySelector('.mark'))).toBe('Réponse coupée');
     });
 
+    it('écrit « coût inconnu (réponse arrêtée) » (mono, comme toute la ligne de coût) sous une réponse arrêtée sans usage', async () => {
+      await show(exchange({ state: 'interrupted', answer: 'Il manque' }));
+
+      const cost = element.querySelector('.cost')!;
+      expect(visibleText(cost)).toBe('coût inconnu (réponse arrêtée)');
+    });
+
+    it('n’annonce pas dans la région vocale le problème déjà porté par un bandeau d’alerte', async () => {
+      await show(exchange({ state: 'error', answer: '', problem: problem() }));
+
+      expect(element.querySelector('app-problem-banner[role="alert"]')).not.toBeNull();
+      expect(visibleText(element.querySelector('[role="status"]'))).toBe('');
+    });
+
     it('marque une réponse interrompue', async () => {
       await show(exchange({ state: 'interrupted', answer: 'Il manque' }));
 
@@ -331,12 +345,12 @@ describe('AssistantPanel', () => {
   });
 
   describe('erreurs', () => {
-    it('affiche le message, « (dans N s) » et « Réessayer » sur le dernier échange', async () => {
+    it('affiche le message tel que le back l’écrit (délai compris, sans suffixe) et « Réessayer » sur le dernier échange', async () => {
       assistant.canRetry.set(true);
-      await show(exchange({ state: 'error', answer: '', problem: problem({ retryAfter: 5 }) }));
+      await show(exchange({ state: 'error', answer: '', problem: problem({ message: 'Trop de demandes. Réessayez dans 30 s.', retryAfter: 30 }) }));
 
       const banner = element.querySelector('app-problem-banner[role="alert"]')!;
-      expect(visibleText(banner)).toBe('error L’assistant est occupé. (dans 5 s) Réessayer');
+      expect(visibleText(banner)).toBe('error Trop de demandes. Réessayez dans 30 s. Réessayer');
 
       banner.querySelector<HTMLButtonElement>('.retry')!.click();
 
