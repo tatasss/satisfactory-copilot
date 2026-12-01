@@ -24,12 +24,20 @@ public final class InfeasibleExplanation {
      * recherches (revue Opus).
      */
     public static String of(GameCatalog catalog, Infeasible infeasible, List<String> missingResearchNames) {
+        return cause(catalog, infeasible, missingResearchNames) + researchSentence(missingResearchNames);
+    }
+
+    /**
+     * {@link #of(GameCatalog, Infeasible, List)} sans la phrase qui dit de cocher les recherches : pour un adaptateur
+     * qui les donne à sa façon, comme l'assistant, dont le modèle ne coche rien (D-130).
+     */
+    public static String cause(GameCatalog catalog, Infeasible infeasible, List<String> missingResearchNames) {
         if (missingResearchNames.isEmpty()) {
             return of(catalog, infeasible);
         }
         return "Objectif inatteignable : il manque " + (missingResearchNames.size() == 1
                 ? "une recherche du MAM" : "des recherches du MAM") + " pour produire "
-                + names(catalog, infeasible.unreachableTargets()) + "." + researchSentence(missingResearchNames);
+                + names(catalog, infeasible.unreachableTargets()) + ".";
     }
 
     /** « Coche la recherche du MAM « A » pour débloquer l'objectif. », au pluriel pour plusieurs ; vide sans recherche. */
