@@ -65,3 +65,14 @@ Commit de la doc du roundtable, puis commit du déplacement. Tu pousses, puis j'
 ## Rappel hors code
 
 D-131 conseille une **clé dédiée** à l'appli. Une clé déjà utilisée pour une autre application marche, mais une fuite obligerait à la révoquer pour les deux, et la dépense des deux serait mélangée dans la console.
+
+## Revues (2026-12-01)
+
+- **Dylan Dog** : aucun critique. Corrigé : la garde CI `System.out` ne couvrait plus le code déplacé (étendue à tous les modules que le jar du MCP embarque). Notés sans correction : le texte du catalogue n'est pas figé par un test (seule la non-dérive MCP ↔ catalogue l'est) ; l'E2E ne lance pas le jar shadé (vérifié à la main : classes, `slf4j-simple`, stdout vide).
+- **Opus** : aucun critique, aucune régression. Corrigé : Jackson 3 déclaré dans `copilot-application` ; doc des modules (un adaptateur change le format d'une définition, jamais son contenu ; exception `tools` à « l'adaptateur construit sa sortie » ; dépendances) ; glossaire « Outil MCP » ; précisions de D-129 et D-130. Optionnel, non fait : une règle enforcer qui interdirait le SDK MCP dans `copilot-application`.
+
+## À reprendre dans la spec de la PR 2 (revue Opus)
+
+- La variante `plan_production` de l'assistant est produite dans `copilot-application` (par exemple `ToolCatalog.forSave(tools, progress)`), avec une entrée typée (`CopilotTools.planProduction(args, progress)`), sa propre liste d'arguments acceptés (sinon `tier` ou `mamResearchIds` envoyés quand même donnent une erreur sur `schematicIds`), ses descriptions sans `tier` ni `mamResearchIds` (aussi dans `list_mam_research` et `list_alternate_recipes`), et la ligne « mamResearchIds à ajouter » de D-112 adaptée.
+- `alternateRecipeIds` retiré du schéma de l'assistant, alternatives possédées imposées (précision de D-130), à confirmer.
+- `factory_machines`, la boucle d'outils et le condensé dans un paquet de l'assistant de `copilot-application` ; `copilot-claude` ne fait que sérialiser.

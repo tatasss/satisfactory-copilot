@@ -39,7 +39,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - **Cas d'usage** : orchestration sans Spring partagée par les adaptateurs entrants (`PlanningUseCase`, `CatalogQueries` dans `copilot-application`, D-64).
 - **PlanQuery** : demande de plan neutre vis-à-vis du protocole (cibles, mode, palier, alternatives, plafonds), traduite en `PlanRequest` du solveur.
 - **Plafond saisi** (`resourceLimits`) : débit maximal d'une source libre fourni par l'appelant, à la place du maximum de la carte (D-08b, D-59).
-- **Outil MCP** : opération que l'IA appelle (`search_items`, `list_alternate_recipes`, `plan_production`, D-59), via le transport stdio (D-61).
+- **Outil MCP** : opération que l'IA appelle (`search_items`, `list_alternate_recipes`, `list_mam_research`, `plan_production`, D-59, D-95), via le transport stdio (D-61).
 - **Catalogue d'outils** : les outils du copilote décrits sans protocole (nom, description, schémas, fonction) dans `copilot-application`, traduits par chaque adaptateur : le serveur MCP, l'assistant de « Mon usine » (D-129).
 
 ### Tableau de bord des usines (en conception)
@@ -178,8 +178,8 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-126](docs/decisions/D-126.md) | Assistant de « Mon usine » : chat de diagnostic en lecture seule par l'API Claude, premier panneau de l'accordéon, vide au départ ; aucune section ouverte à l'arrivée d'un rapport. |
 | [D-127](docs/decisions/D-127.md) | Client de l'API Claude écrit à la main (JDK, Jackson 3) derrière un port de `copilot-application`, module `copilot-claude` ; SDK officiel écarté (Jackson 2). |
 | [D-128](docs/decisions/D-128.md) | Contexte de l'assistant : rapport condensé dans le prompt (bilan, groupes, électricité), outil `factory_machines` pour le détail ; le front renvoie le rapport à chaque question. |
-| [D-129](docs/decisions/D-129.md) | Catalogue d'outils neutre dans `copilot-application` (`application.tools`), traduit par `copilot-mcp` et `copilot-claude` ; outils propres à un adaptateur permis. |
-| [D-130](docs/decisions/D-130.md) | Les plans de l'assistant reçoivent toujours la progression du rapport (`schematicIds`), retirée du schéma vu par le modèle ; « et si » hors v1. |
+| [D-129](docs/decisions/D-129.md) | Catalogue d'outils neutre dans `copilot-application` (`application.tools`), traduit sans réécriture par `copilot-mcp` et `copilot-claude` ; variantes et outils de l'assistant produits dans `copilot-application` (précisée). |
+| [D-130](docs/decisions/D-130.md) | Les plans de l'assistant reçoivent toujours la progression du rapport (`schematicIds` et alternatives possédées), retirées du schéma vu par le modèle ; « et si » hors v1 (précisée). |
 | [D-131](docs/decisions/D-131.md) | Clé de l'API dans `ANTHROPIC_API_KEY` (`.env` ignoré, variable en dev), jamais loggée ni renvoyée ; hook `pre-commit` et push protection GitHub avant le push, gitleaks en CI en filet, aucun secret dans Actions (révisée). |
 | [D-132](docs/decisions/D-132.md) | Modèle de l'assistant : Sonnet 5.5 à effort `medium` par défaut (`.env`), modèle et effort changeables dans le chat parmi une liste autorisée ; modèle et tokens sous chaque réponse. |
 | [D-133](docs/decisions/D-133.md) | Garde-fous de l'assistant : historique en texte seul, cache des outils et du condensé, 6 tours d'outils, 8 000 tokens, 20 échanges, 2 000 caractères. |
