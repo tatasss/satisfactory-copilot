@@ -16,7 +16,6 @@
 
     <properties>
         <mcp-sdk.version>2.2.0</mcp-sdk.version>
-        <slf4j.version>2.0.17</slf4j.version>
         <!-- Le SDK 2.2.0 tire reactor-core 3.9.0-RC1 : épinglé sur la version finale. -->
         <reactor.version>3.9.0</reactor.version>
     </properties>

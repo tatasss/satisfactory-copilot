@@ -19,7 +19,7 @@ Hexagonal split, enforced by the module boundaries:
 | `copilot-domain` | pure domain model, no dependencies except test ones | [CLAUDE.md](copilot-domain/CLAUDE.md) |
 | `copilot-gamedata` | adapter that reads the game's `Docs/*.json` into a `GameCatalog` | [CLAUDE.md](copilot-gamedata/CLAUDE.md) |
 | `copilot-solver` | LP solver (ojAlgo) that computes production plans | [CLAUDE.md](copilot-solver/CLAUDE.md) |
-| `copilot-application` | use cases shared by the inbound adapters (catalog loading, plan query validation, planning, search), plain Java | [CLAUDE.md](copilot-application/CLAUDE.md) |
+| `copilot-application` | use cases shared by the inbound adapters (catalog loading, plan query validation, planning, search, factory report) and the tool catalog shared by the MCP server and the assistant, plain Java | [CLAUDE.md](copilot-application/CLAUDE.md) |
 | `copilot-app` | inbound REST adapter (Spring Boot), the only module allowed to depend on Spring | [CLAUDE.md](copilot-app/CLAUDE.md) |
 | `copilot-mcp` | inbound MCP adapter (stdio, official MCP Java SDK), no Spring | [CLAUDE.md](copilot-mcp/CLAUDE.md) |
 | `copilot-web` | Angular client of the REST API | [CLAUDE.md](copilot-web/CLAUDE.md) |

@@ -40,6 +40,7 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 - **PlanQuery** : demande de plan neutre vis-à-vis du protocole (cibles, mode, palier, alternatives, plafonds), traduite en `PlanRequest` du solveur.
 - **Plafond saisi** (`resourceLimits`) : débit maximal d'une source libre fourni par l'appelant, à la place du maximum de la carte (D-08b, D-59).
 - **Outil MCP** : opération que l'IA appelle (`search_items`, `list_alternate_recipes`, `plan_production`, D-59), via le transport stdio (D-61).
+- **Catalogue d'outils** : les outils du copilote décrits sans protocole (nom, description, schémas, fonction) dans `copilot-application`, traduits par chaque adaptateur : le serveur MCP, l'assistant de « Mon usine » (D-129).
 
 ### Tableau de bord des usines (en conception)
 - **Relevé d'usine** : document neutre extrait de la sauvegarde dans le navigateur, indépendant de la bibliothèque de lecture : les machines (classe, recette, horloge, productivité mesurée, position, référence du nœud de ressource) et les schematics achetés. Seule donnée de la sauvegarde envoyée au back (D-114).
