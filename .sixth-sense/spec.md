@@ -1,50 +1,67 @@
-# Spec — « Mon usine » en accordéon avec résumés (feat/factory-accordion)
+# Spec — Catalogue d'outils partagé (feat/assistant-tools)
 
-- Statut : **validée le 2026-11-30** (section refermable : choix de l'utilisateur)
-- Depuis `master` @ `872f577` (PR #49 mergée : sections plein écran, recherche et pagination du bilan).
-- **Fonctionnalité** (plus de 3 fichiers, aucune logique métier) : `copilot-web/src/app/factory/` et la doc. Revues Dylan Dog puis Opus à la fin.
+- Statut : **validée le 2026-12-01**
+- Depuis `master` @ `dee6da7`. PR 1 sur 3 de l'assistant de « Mon usine » (D-137).
+- **Fonctionnalité** (plus de 3 fichiers, refactor entre modules) : `copilot-application`, `copilot-mcp`, la doc. Revues Dylan Dog puis Opus à la fin.
+- Décisions : D-126 à D-137 (roundtable du 2026-12-01), dont D-129 pour cette PR. La doc du roundtable (décisions, index, points ouverts) part avec cette PR.
 
 ## Objectif
 
-Voir l'état de toute l'usine d'un coup d'œil, sans rien faire défiler : les trois sections deviennent un accordéon dont les en-têtes restent toujours visibles avec un résumé chiffré ; une seule section est ouverte à la fois et prend toute la hauteur restante. Remplace la section par écran avec aimantation de la PR #49.
+Rendre les outils du copilote indépendants du SDK MCP, pour que l'assistant (PR 2) les donne à l'API Claude sans les dupliquer. **Aucun changement visible du serveur MCP** : mêmes noms, descriptions, schémas, résultats et messages d'erreur.
 
-## 1. Accordéon (`factory-page`)
+## Aujourd'hui
 
-- `mat-accordion` (non `multi`) de trois `mat-expansion-panel` : « Bilan par item », « Machines arrêtées ou sous-utilisées », « Électricité ». Le bilan est ouvert à l'arrivée d'un rapport.
-- Ouvrir une section referme la précédente. Les en-têtes repliés restent empilés en haut et en bas de la section ouverte ; la section ouverte prend toute la hauteur restante (flex), sans défilement de la fenêtre.
-- **Une section se referme** en recliquant son en-tête. Toutes refermées, les trois en-têtes et leurs résumés forment la vue d'ensemble de l'usine.
-- **Le résumé n'apparaît que sur un en-tête replié** : ouvert, l'en-tête ne montre que le titre (le détail est dessous) ; refermé, le résumé réapparaît.
-- **Section ouverte plus haute que la place** (machines sous-utilisées dépliées) : elle défile à l'intérieur de son panneau, en-têtes toujours visibles.
-- **Retirés** : l'aimantation (`scroll-snap`), le sommaire de trois points et son `IntersectionObserver`, la région `.sections` défilante. Gardés : la barre de dépôt compacte fixe, le dépôt n'importe où sur la page, la requête de conteneur pour les fenêtres très basses (sous le seuil de 482 px de zone, les panneaux s'empilent et c'est l'accordéon qui défile, pas la page), l'impression.
-- Au clavier : les en-têtes sont les boutons de `mat-expansion-panel` (Entrée, Espace) ; le focus reste sur l'en-tête ouvert.
+- `copilot-mcp/…/CopilotTools.java` (357 lignes) : lit les arguments, appelle les cas d'usage, construit la sortie. Il n'utilise que Jackson 3, SLF4J et nos classes, rien du SDK.
+- `Arguments.java` et `ToolOutcome.java` : lecture des arguments et résultat d'un outil, sans le SDK.
+- `ToolDefinitions.java` : noms, titres, descriptions (en anglais, D-62), schémas d'entrée et de sortie (chaînes JSON), puis branchement sur le SDK (`Tool`, `SyncToolSpecification`, annotations lecture seule, `toResult`).
 
-## 2. Résumés dans les en-têtes
+## Changements
 
-Calculés dans le composant (`computed`, fonctions pures de `shared/format/` testées), à partir du rapport ; nombres en `var(--app-font-mono)`.
+### `copilot-application` : nouveau paquet `com.satisfactorycopilot.application.tools`
 
-- **Bilan par item** : « N items en déficit » (net < 0 après arrondi affiché, production connue), sinon « Aucun item en déficit » ; et « M en production inconnue » s'il y en a.
-- **Machines arrêtées ou sous-utilisées** : « N machines » (somme des `count` des groupes) et la plus grosse perte (« −540 m³/min d'Eau », groupe en tête du tri du serveur), sinon « Toutes les machines tournent ».
-- **Électricité** : l'écart signé (« +405 MW », en `--mat-sys-error` s'il est négatif) et « 1 030 produits / 625 consommés ».
+- **`CopilotTools`**, **`Arguments`** et **`ToolOutcome`** y sont déplacés tels quels. Seule la visibilité change, là où le MCP doit encore les voir : `ToolOutcome` et ses accesseurs sont publics, ses fabriques `success` et `failure` restent internes au paquet ; `Arguments` reste interne au paquet.
+- **`ToolDefinition`** (nouveau record) : `name`, `title`, `description`, `inputSchema` et `outputSchema` (chaînes JSON, comme aujourd'hui), et `handler` (`Function<Map<String, Object>, ToolOutcome>`). Tous les outils sont en lecture seule et idempotents ; c'est dit dans la Javadoc, pas dans un champ.
+- **`ToolCatalog`** (nouveau) : `static List<ToolDefinition> all(CopilotTools tools)`, les quatre outils dans l'ordre actuel (`search_items`, `list_alternate_recipes`, `list_mam_research`, `plan_production`). Les descriptions et les constantes de schéma (`RATES`, `TARGETS`, `LIMITS`, `NAMED`, `*_INPUT`, `*_OUTPUT`) y passent **mot pour mot**.
+- **SLF4J** : `CopilotTools` journalise une erreur interne (`guarded`). `copilot-application` reçoit `org.slf4j:slf4j-api`, sans liaison : le MCP garde `slf4j-simple`, l'app REST a celle de Spring Boot. La version (2.0.17, aujourd'hui une propriété de `copilot-mcp/pom.xml`) passe dans le `dependencyManagement` du pom racine. À vérifier : la version que gère le BOM Spring Boot dans `copilot-app`, pour ne pas en avoir deux.
+- Ce n'est **pas** un cas d'usage de plus au sens de REST : `copilot-app` ne l'utilise pas encore (ce sera la PR 2).
 
-## 3. Bilan et pagination
+### `copilot-mcp`
 
-- Le bilan garde sa recherche et sa pagination ; la hauteur disponible est celle du panneau ouvert. Le `ResizeObserver` recalcule à l'ouverture du panneau ; un panneau replié (hauteur 0) ne recalcule pas (garde la taille d'avant au lieu du repli à 15).
-- Impression : tous les panneaux s'impriment ouverts (le contenu replié de `mat-expansion-panel` est forcé visible en `@media print`), bilan complet comme aujourd'hui.
+- `ToolDefinitions` ne garde que la traduction : `all(List<ToolDefinition> definitions, McpJsonMapper json)` construit chaque `Tool` (nom, titre, description, schémas, annotations lecture seule) et son `SyncToolSpecification` (`callHandler` vers `definition.handler()`, puis `toResult`).
+- `McpMain` appelle `ToolDefinitions.all(ToolCatalog.all(tools), json)` ; `McpMain.tools(env)` construit toujours `CopilotTools`.
+- `CopilotTools.java`, `Arguments.java`, `ToolOutcome.java` disparaissent du module.
 
-## Tests (Vitest, harnesses Material)
+### Hors de cette PR
 
-- Accordéon : bilan ouvert au départ, ouvrir une section ferme l'autre, une section ouverte se referme sur son en-tête, toutes refermées possible ; résumé visible seulement sur un en-tête replié.
-- Résumés : chaque cas (déficit / aucun, production inconnue, aucune machine sous-utilisée, écart négatif en erreur), fonctions de format testées à part.
-- Bilan : pas de recalcul quand le panneau est replié.
-- Les anciens tests de l'aimantation et du sommaire sont retirés.
-- Vérification à la main dans le navigateur à 1280×800 et 1366×768 : aucun défilement de la fenêtre, bilan sans défilement interne, résumés corrects.
+- Le schéma de `plan_production` sans `tier`, `mamResearchIds` ni `schematicIds` pour l'assistant (D-130), et l'outil `factory_machines` (D-128) : PR 2. Le catalogue est conçu pour qu'un adaptateur ajoute ses outils ou dérive une variante d'un schéma, mais aucune variante n'est écrite ici.
+
+## Tests (TDD)
+
+- **`CopilotToolsTest` déplacé** dans `copilot-application` (même paquet que la classe), sans changement de ses cas : il tourne déjà sur `FixtureCatalog`, qui est dans les tests de ce module.
+- **`ToolCatalogTest`** (nouveau, dans `copilot-application`) :
+  - les quatre outils, dans l'ordre, avec leurs noms ;
+  - chaque schéma d'entrée et de sortie est un objet JSON valide de `"type": "object"` (lu par Jackson 3) ;
+  - `plan_production` déclare `targets` obligatoire et refuse les propriétés en plus (`additionalProperties: false`) ;
+  - le `handler` de chaque définition appelle le bon outil (un appel sur la fixture renvoie le même résultat que la méthode de `CopilotTools`).
+- **`McpStdioEndToEndTest`** et **`McpMainTest`** restent dans `copilot-mcp` et passent sans changement : ils prouvent que le MCP n'a pas bougé vu du client (`tools/list`, chaque outil, erreurs, stdout propre).
+- **Garde contre la dérive** : un test de `copilot-mcp` compare, outil par outil, la description et les schémas exposés par `ToolDefinitions` à ceux de `ToolCatalog` (aucune réécriture en route).
 
 ## Documentation
 
-`docs/web/tableau-de-bord.md` (accordéon, résumés, ce qui est retiré) ; `docs/points-ouverts/web.md` : retirer les notes devenues sans objet (molette hors zone, point du sommaire de 24 px, point « Électricité » en bas de défilement).
+- `copilot-application/CLAUDE.md` : section `tools` (catalogue neutre, D-129 ; consommé par `copilot-mcp`, bientôt par l'assistant ; descriptions en anglais ; validation par `Arguments`, `PlanQueryValidator` et `CatalogQueries`).
+- `copilot-mcp/CLAUDE.md` : la puce « Tools » renvoie à `copilot-application` pour les outils, et ne garde que la traduction vers le SDK.
+- `CLAUDE.md` racine : la ligne `copilot-application` du tableau mentionne le catalogue d'outils.
+- `CONTEXT.md` : glossaire « Serveur MCP » complété par « Catalogue d'outils ».
+- README : rien dans cette PR (il change avec les PR 2 et 3).
 
-## Choix validés
+## Vérification
 
-1. Une section se referme ; refermée, son résumé réapparaît.
-2. Bilan ouvert par défaut (santé principale de la production).
-3. Résumés de la section 2.
+`./mvnw -q verify` (les tests du MCP de bout en bout compris). Rien à vérifier dans `copilot-web`. Sous Windows : désactiver le serveur MCP de la session avant le build (jar verrouillé).
+
+## Livraison
+
+Commit de la doc du roundtable, puis commit du déplacement. Tu pousses, puis j'ouvre la PR avec `gh pr create`.
+
+## Rappel hors code
+
+D-131 conseille une **clé dédiée** à l'appli. Une clé déjà utilisée pour une autre application marche, mais une fuite obligerait à la révoquer pour les deux, et la dépense des deux serait mélangée dans la console.

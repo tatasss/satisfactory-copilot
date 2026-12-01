@@ -3,7 +3,7 @@
 Langage du domaine et index des décisions. Chaque décision porte un identifiant `D-xx`
 qu'on retrouve dans le code ; l'index en donne le sujet en une ligne, la règle est dans `docs/decisions/D-xx.md`.
 Le détail est dans `docs/`, à lire seulement quand on en a besoin :
-- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-125, révision de D-04 dans son fichier) ;
+- [`docs/decisions/`](docs/decisions/README.md) : une décision par fichier, `D-xx.md` (D-01 à D-137, révision de D-04 dans son fichier) ;
 - [`docs/points-ouverts.md`](docs/points-ouverts.md) : sommaire des questions à trancher et des limites connues, un fichier par thème (conception, solveur, REST et MCP, client, conteneurisation) ;
 - [`docs/premortem-solveur.md`](docs/premortem-solveur.md) : risques R-01 à R-11 et leurs mitigations ;
 - [`docs/historique.md`](docs/historique.md) : points ouverts clos (graphe D-87 à D-93 et D-103 à D-107, formulaire D-108, finitions D-109 et D-110, MCP D-111 et D-113, diagnostic du MAM D-112, T6, T8, étape 3) ;
@@ -174,6 +174,18 @@ Le détail est dans `docs/`, à lire seulement quand on en a besoin :
 | [D-123](docs/decisions/D-123.md) | Cause d'un arrêt par élimination sur les inventaires : « En manque d'entrée » ou « Sortie bloquée » ; révise D-115. |
 | [D-124](docs/decisions/D-124.md) | Production électrique des générateurs (capacité × productivité) et écart à la consommation ; carburant des générateurs hors v1. |
 | [D-125](docs/decisions/D-125.md) | Rapport d'usine avec les noms des machines et des recettes ; corps borné à 16 Mo, nginx à 17 Mo. |
+| [D-126](docs/decisions/D-126.md) | Assistant de « Mon usine » : chat de diagnostic en lecture seule par l'API Claude, premier panneau de l'accordéon, vide au départ ; aucune section ouverte à l'arrivée d'un rapport. |
+| [D-127](docs/decisions/D-127.md) | Client de l'API Claude écrit à la main (JDK, Jackson 3) derrière un port de `copilot-application`, module `copilot-claude` ; SDK officiel écarté (Jackson 2). |
+| [D-128](docs/decisions/D-128.md) | Contexte de l'assistant : rapport condensé dans le prompt (bilan, groupes, électricité), outil `factory_machines` pour le détail ; le front renvoie le rapport à chaque question. |
+| [D-129](docs/decisions/D-129.md) | Catalogue d'outils neutre dans `copilot-application` (`application.tools`), traduit par `copilot-mcp` et `copilot-claude` ; outils propres à un adaptateur permis. |
+| [D-130](docs/decisions/D-130.md) | Les plans de l'assistant reçoivent toujours la progression du rapport (`schematicIds`), retirée du schéma vu par le modèle ; « et si » hors v1. |
+| [D-131](docs/decisions/D-131.md) | Clé de l'API dans `ANTHROPIC_API_KEY` (`.env` ignoré, variable en dev), jamais loggée ni renvoyée ; hook `pre-commit` et push protection GitHub avant le push, gitleaks en CI en filet, aucun secret dans Actions (révisée). |
+| [D-132](docs/decisions/D-132.md) | Modèle de l'assistant : Sonnet 5.5 à effort `medium` par défaut (`.env`), modèle et effort changeables dans le chat parmi une liste autorisée ; modèle et tokens sous chaque réponse. |
+| [D-133](docs/decisions/D-133.md) | Garde-fous de l'assistant : historique en texte seul, cache des outils et du condensé, 6 tours d'outils, 8 000 tokens, 20 échanges, 2 000 caractères. |
+| [D-134](docs/decisions/D-134.md) | Erreurs de l'assistant en `Problem` français dans le fil (clé absente ou refusée, crédit épuisé, 429, surcharge, réseau, refus) ; aucun nouvel essai automatique ; statut par un `GET`. |
+| [D-135](docs/decisions/D-135.md) | Réponse de l'assistant en flux SSE (lue par `fetch`, nginx sans tampon) avec ligne d'état des outils ; markdown par `marked`, assaini, sans HTML brut ni Mermaid. |
+| [D-136](docs/decisions/D-136.md) | Conversation effacée à chaque nouvelle sauvegarde ; résumé de l'en-tête replié « Assistant » ; bouton « Arrêter » pendant la réponse. |
+| [D-137](docs/decisions/D-137.md) | Assistant livré en trois PR : catalogue d'outils partagé, back (`copilot-claude`, SSE, sécurité), front (panneau, README, banc d'essai). |
 
 Risques du premortem du solveur (R-01 à R-11) : voir [`docs/premortem-solveur.md`](docs/premortem-solveur.md).
 
