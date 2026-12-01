@@ -55,6 +55,8 @@ Ce que contient le `.sav` (classes de machines, recette, productivité, inventai
 
 L'écran « Mon usine » (`factory/`, route `/usine`, D-115 à D-125) : [docs/web/tableau-de-bord.md](../docs/web/tableau-de-bord.md), à lire avant de toucher à `factory-page`, `save-drop`, `balance-table`, `underused-list`, `power-summary`, `ignored-summary` ou aux liens de la barre du haut.
 
+L'assistant de « Mon usine » (`factory/assistant/`, `factory/assistant-panel/`, `shared/markdown/`, D-126 à D-138) : [docs/web/assistant.md](../docs/web/assistant.md), à lire avant d'y toucher.
+
 ## Recherches du MAM (D-99 à D-101)
 
 Règles détaillées dans [docs/web/mam.md](../docs/web/mam.md) : à lire avant de toucher aux recherches du MAM.

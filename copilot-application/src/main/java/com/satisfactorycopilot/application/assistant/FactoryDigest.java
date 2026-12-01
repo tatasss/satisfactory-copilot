@@ -255,17 +255,17 @@ public final class FactoryDigest {
         }
         if (!power.consumption().isEmpty()) {
             List<String> shown = power.consumption().stream().limit(MAX_CONSUMERS)
-                    .map(c -> c.count() + " × " + inline(orId(c.machineName(), c.machineId())) + " " + number(c.averageMW())
+                    .map(c -> c.count() + " × " + inline(orId(c.machineName(), c.machineId())) + " : " + number(c.averageMW())
                             + " MW")
                     .collect(Collectors.toCollection(ArrayList::new));
             if (power.consumption().size() > MAX_CONSUMERS) {
                 shown.add("… et " + (power.consumption().size() - MAX_CONSUMERS) + " autres");
             }
-            lines.add("- Consommation par machine : " + String.join(" ; ", shown));
+            lines.add("- Consommation par type de machine (total du type, pas par machine) : " + String.join(" ; ", shown));
         }
         if (!power.production().isEmpty()) {
-            lines.add("- Production par générateur : " + power.production().stream()
-                    .map(p -> p.count() + " × " + inline(orId(p.machineName(), p.machineId())) + " " + number(p.producedMW())
+            lines.add("- Production par type de générateur (total du type) : " + power.production().stream()
+                    .map(p -> p.count() + " × " + inline(orId(p.machineName(), p.machineId())) + " : " + number(p.producedMW())
                             + " MW")
                     .collect(Collectors.joining(" ; ")));
         }

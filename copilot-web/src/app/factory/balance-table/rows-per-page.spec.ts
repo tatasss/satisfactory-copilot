@@ -7,7 +7,7 @@ describe('rowsPerPage', () => {
     expect(rowsPerPage(1000, 56, 56, 52)).toBe(17);
   });
 
-  it('garde au moins trois lignes, même sur une place minuscule', () => {
+  it('garde au moins deux lignes, même sur une place minuscule', () => {
     expect(rowsPerPage(200, 56, 56, 52)).toBe(MIN_ROWS_PER_PAGE);
     expect(rowsPerPage(50, 56, 56, 52)).toBe(MIN_ROWS_PER_PAGE);
   });

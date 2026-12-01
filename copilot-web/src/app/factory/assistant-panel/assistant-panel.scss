@@ -1,0 +1,286 @@
+@use '@angular/material' as mat;
+
+// Le panneau remplit la hauteur que le corps de la section lui donne (voir factory-page.scss) : la barre et la saisie
+// gardent leur hauteur, le fil prend le reste et défile.
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.bar,
+.composer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.bar {
+  align-items: center;
+}
+
+// Champs compacts de 40 px, sans zone d'indice (`subscriptSizing="dynamic"`).
+.choice {
+  flex: 0 1 12rem;
+  min-width: 8rem;
+
+  @include mat.form-field-overrides(
+    (
+      container-height: 40px,
+      container-vertical-padding: 8px,
+    )
+  );
+}
+
+.new-conversation {
+  margin-left: auto;
+}
+
+.notice,
+.progress,
+.mark,
+.cost,
+.field-errors {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.thread {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+.empty {
+  margin: auto;
+  color: var(--mat-sys-on-surface-variant);
+  text-align: center;
+}
+
+.exchange,
+.answer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.question {
+  align-self: flex-end;
+  max-width: min(100%, 40rem);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+.field-errors {
+  padding-left: 20px;
+}
+
+.limit {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+
+  p {
+    margin: 0;
+  }
+}
+
+.composer {
+  align-items: flex-start;
+}
+
+.question-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.cost,
+.counter {
+  font-family: var(--app-font-mono);
+}
+
+.send,
+.stop {
+  flex: none;
+  height: 56px;
+}
+
+.no-key {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 60rem;
+  padding: 12px 16px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
+
+  p {
+    margin: 0;
+  }
+}
+
+.no-key-title {
+  font: var(--mat-sys-title-small);
+}
+
+// Texte réservé aux lecteurs d'écran.
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.thread:focus-visible,
+.thread ::ng-deep .md-table:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+}
+
+// Le markdown de l'assistant est inséré par `[innerHTML]` : l'encapsulation ne le touche pas, d'où `::ng-deep`, limité au fil.
+.thread ::ng-deep {
+  .markdown {
+    overflow-wrap: anywhere;
+
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      margin: 16px 0 8px;
+      font: var(--mat-sys-title-medium);
+    }
+
+    p,
+    ul,
+    ol,
+    blockquote,
+    pre {
+      margin: 8px 0;
+    }
+
+    ul,
+    ol {
+      padding-left: 24px;
+    }
+
+    a {
+      color: var(--mat-sys-primary);
+    }
+
+    blockquote {
+      padding-left: 12px;
+      border-left: 3px solid var(--mat-sys-outline);
+    }
+
+    code {
+      padding: 1px 4px;
+      border-radius: var(--mat-sys-corner-extra-small);
+      background: var(--mat-sys-surface-container-highest);
+      font-family: var(--app-font-mono);
+    }
+
+    // Les blocs de code passent à la ligne plutôt que de défiler : pas de zone défilante de plus à atteindre au clavier.
+    pre {
+      padding: 8px 12px;
+      border-radius: var(--mat-sys-corner-small);
+      background: var(--mat-sys-surface-container-highest);
+      white-space: pre-wrap;
+
+      code {
+        padding: 0;
+        background: none;
+      }
+    }
+  }
+
+  // Tableau enveloppé par le rendu markdown : défilant et focalisable au clavier.
+  .md-table {
+    margin: 8px 0;
+    overflow-x: auto;
+    border: 1px solid var(--mat-sys-outline-variant);
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font: var(--mat-sys-body-small);
+    }
+
+    th,
+    td {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+      overflow-wrap: normal;
+    }
+
+    th {
+      background: var(--mat-sys-surface-container-high);
+      white-space: nowrap;
+    }
+  }
+}

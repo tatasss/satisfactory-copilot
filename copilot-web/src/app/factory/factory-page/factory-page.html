@@ -31,6 +31,22 @@
     @if (report(); as report) {
       <mat-accordion class="accordion" displayMode="flat">
         <mat-expansion-panel
+          class="section panel assistant-panel"
+          [expanded]="open() === 'assistant'"
+          (expandedChange)="toggled('assistant', $event)"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>Assistant</mat-panel-title>
+            @if (open() !== 'assistant') {
+              <mat-panel-description class="summary" [attr.title]="assistant.summary()">
+                <span class="part">{{ assistant.summary() }}</span>
+              </mat-panel-description>
+            }
+          </mat-expansion-panel-header>
+          <app-assistant-panel class="assistant" />
+        </mat-expansion-panel>
+
+        <mat-expansion-panel
           class="section panel balance-panel"
           [expanded]="open() === 'balance'"
           (expandedChange)="toggled('balance', $event)"

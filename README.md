@@ -29,12 +29,14 @@ Les données viennent directement des fichiers du jeu (`CommunityResources/Docs/
 ### Mon usine
 
 - **Lecture de la sauvegarde dans le navigateur** : le `.sav` ne quitte jamais la machine. Il est lu dans un Web Worker, et seul un **relevé d'usine** de quelques dizaines de Ko (machines, recettes, horloges, productivité mesurée par le jeu, inventaires, positions) part au serveur, qui calcule le tableau (D-114). Une partie de 165 machines se lit en moins d'une seconde.
-- **Un accordéon de trois sections**, chacune avec un **résumé chiffré** visible même refermée : l'état de toute l'usine se lit d'un coup d'œil.
+- **Un accordéon de quatre sections**, chacune avec un **résumé chiffré** visible même refermée : l'état de toute l'usine se lit d'un coup d'œil.
+  - **Assistant** : voir plus bas.
   - **Bilan par item** : produit, consommé et net par minute, les items en déficit en tête ; recherche par nom et pagination à la hauteur de l'écran.
   - **Machines arrêtées ou sous-utilisées** : regroupées par recette, avec la production perdue, la **cause** (« En manque d'entrée : Lingot de fer », « Sortie bloquée ») et la position de chaque machine pour la retrouver dans le jeu ; les foreuses et extracteurs avec leur ressource.
   - **Électricité** : production des générateurs, consommation des machines selon la loi de l'horloge, et l'écart entre les deux.
 - **Honnête sur ce qu'il ne sait pas** : la pureté des nœuds n'est pas dans la sauvegarde, donc la production des foreuses est affichée « inconnue » plutôt que fausse ; les machines non mesurées ou inconnues du catalogue sont comptées à part, jamais cachées.
 - **Impression** en noir sur blanc, bilan complet.
+- **Assistant** : un chat de diagnostic sur la sauvegarde chargée, en lecture seule, premier panneau de l'accordéon. Il s'appuie sur les mêmes outils que le serveur MCP : les plans sont calculés par le solveur, jamais par le modèle. Réponses en français, modèle et effort au choix, coût en tokens affiché sous chaque réponse. Il demande une clé API (voir « Configurer l'assistant »).
 
 ### Pour les développeurs et les IA
 
@@ -75,6 +77,27 @@ Le serveur MCP est un jar lancé par le client en stdio. Il faut Java 25 sur le 
 
 Outils : `search_items`, `list_alternate_recipes`, `list_mam_research` et `plan_production`. Ce dernier accepte les modes `FIXED` et `MAXIMISE`, des plafonds `resourceLimits`, et les recherches du MAM faites (`mamResearchIds`), cochées une à une. Le détail est dans [copilot-mcp/CLAUDE.md](copilot-mcp/CLAUDE.md).
 
+## Configurer l'assistant
+
+L'assistant appelle l'API Claude avec **votre** clé, côté back : la clé n'est jamais dans le client. Sans clé, il se déclare indisponible et le reste de l'application marche.
+
+- **Avec Docker** : renseigner `ANTHROPIC_API_KEY` dans `.env`, qui n'est jamais commité. **`.env` n'est relu qu'à la création du conteneur** : après l'avoir modifié, lancer `docker compose up -d back` (ni « Restart » de Docker Desktop ni `docker compose restart` ne le relisent). **En développement**, c'est une variable d'environnement du compte ou de la configuration de lancement : redémarrer le back avec elle.
+- **Clé** : utiliser une clé dédiée à l'appli, dans un espace de travail de la console Anthropic avec une limite de dépense mensuelle et sans recharge automatique. En cas de fuite, **révoquer la clé** : la supprimer dans un commit suivant ne suffit pas, elle reste dans l'historique.
+- **Modèle et effort** : `ANTHROPIC_MODEL` (`claude-haiku-5-5`, `claude-sonnet-5-5` par défaut, `claude-opus-5-5`) et `ANTHROPIC_EFFORT` (`low`, `medium` par défaut, `high`, `xhigh`, `max`). Les deux se changent aussi dans le chat.
+- **Limites** : 6 tours d'outils par question, 20 échanges par conversation, 2 questions simultanées.
+- **Attention** : avec `COPILOT_BIND` ou `COPILOT_BACK_BIND` à `0.0.0.0`, tout le réseau peut poser des questions à l'assistant à vos frais. Il n'y a pas d'authentification.
+
+```powershell
+# dans .env
+ANTHROPIC_API_KEY=<votre clé>
+```
+
+Pour contribuer, activer une fois le hook qui refuse un commit contenant une clé Anthropic :
+
+```powershell
+git config core.hooksPath .githooks
+```
+
 ## Architecture
 
 ### Une architecture hexagonale découpée en modules
@@ -86,20 +109,25 @@ flowchart LR
     sav[(".sav<br/>sauvegarde")] -. lu dans un Web Worker .-> web
     web["copilot-web<br/>Angular 22"] -- "HTTP / JSON<br/>(contrat OpenAPI)" --> app
     ai["IA<br/>Claude Code, Desktop"] -- "MCP<br/>(stdio)" --> mcp
+    web -- "SSE<br/>(assistant)" --> app
     subgraph backend [Back-end Java 25]
         app["copilot-app<br/>adaptateur REST<br/>Spring Boot"]
         mcp["copilot-mcp<br/>adaptateur MCP<br/>SDK MCP Java"]
-        application["copilot-application<br/>cas d'usage partagés<br/>Java pur"]
+        claude["copilot-claude<br/>adaptateur sortant<br/>API Claude"]
+        application["copilot-application<br/>cas d'usage et catalogue d'outils partagés<br/>Java pur"]
         gamedata["copilot-gamedata<br/>adaptateur des fichiers du jeu<br/>Jackson 3"]
         solver["copilot-solver<br/>programmation linéaire<br/>ojAlgo"]
         domain["copilot-domain<br/>modèle pur<br/>aucune dépendance"]
         app --> application
+        app --> claude
+        claude --> application
         mcp --> application
         application --> solver
         application --> gamedata
         solver --> domain
         gamedata --> domain
     end
+    claude -. HTTPS .-> api[("API Claude<br/>clé de l'utilisateur")]
     docs[("Docs/*.json<br/>du jeu")] -. lu par .-> gamedata
 ```
 
@@ -108,7 +136,8 @@ flowchart LR
 | [`copilot-domain`](copilot-domain/CLAUDE.md) | items, machines, recettes, schematics, progression | le langage du jeu, ses invariants |
 | [`copilot-gamedata`](copilot-gamedata/CLAUDE.md) | lit les `Docs/*.json` et construit un `GameCatalog` | le format des fichiers du jeu (UTF-16, chaînes Unreal, litres) |
 | [`copilot-solver`](copilot-solver/CLAUDE.md) | calcule les plans de production | ojAlgo et le modèle linéaire |
-| [`copilot-application`](copilot-application/CLAUDE.md) | cas d'usage partagés par les adaptateurs entrants : chargement du catalogue, validation et calcul d'un plan, recherche, calcul du tableau d'une usine à partir d'un relevé | les règles d'une demande de plan (palier, alternatives une à une, plafonds) et du tableau d'usine (débit réel, cause d'un arrêt) |
+| [`copilot-application`](copilot-application/CLAUDE.md) | cas d'usage partagés par les adaptateurs entrants : chargement du catalogue, validation et calcul d'un plan, recherche, calcul du tableau d'une usine à partir d'un relevé, catalogue d'outils (`CopilotTools`) partagé par le MCP et l'assistant | les règles d'une demande de plan (palier, alternatives une à une, plafonds) et du tableau d'usine (débit réel, cause d'un arrêt) |
+| [`copilot-claude`](copilot-claude/CLAUDE.md) | adaptateur sortant vers l'API Claude (client HTTP du JDK, flux SSE, sans SDK), appelé par `copilot-app` pour l'assistant | l'API Claude : la requête, la clé et la traduction des erreurs |
 | [`copilot-app`](copilot-app/CLAUDE.md) | expose l'API REST | Spring, HTTP, les DTO, les erreurs `ProblemDetail` |
 | [`copilot-mcp`](copilot-mcp/CLAUDE.md) | expose le solveur à une IA en MCP (stdio) | le SDK MCP, les schémas et les réponses des outils |
 | [`copilot-web`](copilot-web/CLAUDE.md) | client Angular | l'affichage, sans aucun calcul métier, et la lecture de la sauvegarde (bibliothèque `@etothepii/satisfactory-file-parser`, isolée dans le chunk de son Web Worker) |
@@ -211,12 +240,12 @@ Les leçons générales tirées des revues sont gardées dans `.sixth-sense/lear
 
 | Fichier | Contenu |
 |---------|---------|
-| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-125 |
+| [CONTEXT.md](CONTEXT.md) | glossaire, index des décisions D-01 à D-138 |
 | [docs/points-ouverts.md](docs/points-ouverts.md) | questions de conception à trancher et limites connues |
 | [docs/decisions/](docs/decisions/README.md) | texte complet des décisions, un fichier par décision |
 | [docs/adr/](docs/adr/) | ADR |
 | [docs/premortem-solveur.md](docs/premortem-solveur.md) | risques du solveur et mitigations |
-| [docs/web/sauvegarde.md](docs/web/sauvegarde.md) et [docs/web/tableau-de-bord.md](docs/web/tableau-de-bord.md) | ce que contient une sauvegarde, et l'écran « Mon usine » |
+| [docs/web/sauvegarde.md](docs/web/sauvegarde.md) et [docs/web/tableau-de-bord.md](docs/web/tableau-de-bord.md) | ce que contient une sauvegarde, et l'écran « Mon usine » ; l'assistant : [docs/web/assistant.md](docs/web/assistant.md) |
 | [docs/extension.md](docs/extension.md) | ce qu'il faudra faire à la sortie de l'extension du jeu |
 | [CLAUDE.md](CLAUDE.md) et `*/CLAUDE.md` | règles générales, puis règles de chaque module |
 | `.sixth-sense/specs/` | les specs de chaque étape |

@@ -126,8 +126,8 @@ class FactoryDigestTest {
                 .contains("- Consommée : 400–450 MW, moyenne 425 MW")
                 .contains("- Écart (produite - consommée en moyenne) : +75 MW")
                 .contains("- Hors mesure, non comptées : machines 5–6 MW à l'horloge ; générateurs 100 MW de capacité")
-                .contains("- Consommation par machine : 3 × Raffinerie 315 MW ; 1 × Build_Unknown_C 110 MW")
-                .contains("- Production par générateur : 2 × Générateur au charbon 500 MW")
+                .contains("- Consommation par type de machine (total du type, pas par machine) : 3 × Raffinerie : 315 MW ; 1 × Build_Unknown_C : 110 MW")
+                .contains("- Production par type de générateur (total du type) : 2 × Générateur au charbon : 500 MW")
                 .contains("carburant");
     }
 
