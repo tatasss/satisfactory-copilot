@@ -37,13 +37,13 @@ Le chat est le premier panneau de l'accordéon de `/usine` (D-126). Il ne fait a
 
 ## AssistantState
 
-Service d'écran (`factory/assistant/`), fourni par `factory-page` comme `SaveState`.
+Service racine (`factory/assistant/`), comme `SaveState` : la conversation survit au changement de page. À la destruction de `factory-page` (on quitte `/usine`), une réponse en cours est arrêtée (`stop()`) ; à chaque création de `factory-page`, le statut est relu (`reloadStatus()`), pour sortir du mode « sans clé » après l'ajout d'une clé sans recharger la page.
 
 - **Signals** : le statut (`httpResource` généré sur `GET /api/assistant`), les échanges (question, réponse, état `streaming` / `done` / `interrupted` / `error`, outil en cours, usage, modèle, nombre d'outils, arrêt, problème), le modèle et l'effort choisis. Méthodes : `ask`, `stop`, `retry`, `reset`.
 - **Mémoire seule** : la conversation n'est dans aucun stockage, ni `sessionStorage` ni `localStorage`, comme la sauvegarde (D-120).
 - **Préférences** : seuls le modèle et l'effort sont gardés dans `localStorage` (D-132). Chaque lecture et chaque écriture est dans un `try/catch` (stockage absent ou plein) ; une valeur absente de la liste du statut revient au défaut.
 - **Historique envoyé** (D-133) : les échanges terminés, en texte seul (question et réponse), sans outils ni usage. La réponse d'un échange interrompu est envoyée telle quelle ; le back omet les textes vides.
-- **Nouveau rapport ou « Retirer la sauvegarde »** : la conversation est effacée et une réponse en cours est arrêtée. Si elle n'était pas vide, une ligne « Nouvelle sauvegarde : la conversation précédente a été effacée. » s'affiche (D-136).
+- **Nouveau rapport ou « Retirer la sauvegarde »** : la conversation est effacée et une réponse en cours est arrêtée. Si elle n'était pas vide, une ligne « Nouvelle sauvegarde : la conversation précédente a été effacée. » s'affiche (D-136) ; elle survit au passage par la lecture du rapport suivant et ne s'efface qu'à la prochaine question, au réessai ou à « Nouvelle conversation ».
 
 ## AssistantStream
 

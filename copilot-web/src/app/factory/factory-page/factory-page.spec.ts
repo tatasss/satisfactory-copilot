@@ -56,6 +56,18 @@ describe('FactoryPage', () => {
     await fixture.whenStable();
   };
 
+  it('relit le statut de l’assistant à sa création', () => {
+    expect(assistant.reloadStatus).toHaveBeenCalledOnce();
+  });
+
+  it('arrête la réponse en cours de l’assistant quand la page est détruite', () => {
+    expect(assistant.stop).not.toHaveBeenCalled();
+
+    fixture.destroy();
+
+    expect(assistant.stop).toHaveBeenCalledOnce();
+  });
+
   it('invite à choisir une sauvegarde tant qu’aucune n’est chargée', () => {
     expect(visibleText(element.querySelector('.empty-state'))).toBe('Choisissez une sauvegarde pour voir l’état de votre usine.');
     expect(status()).toBe('Aucune sauvegarde chargée.');

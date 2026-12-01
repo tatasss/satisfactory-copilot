@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, linkedSignal } from '@angular/core';
 import {
   MatAccordion,
   MatExpansionPanel,
@@ -73,6 +73,13 @@ export class FactoryPage {
   protected readonly save = inject(SaveState);
   protected readonly assistant = inject(AssistantState);
   private readonly catalog = inject(CatalogState);
+
+  constructor() {
+    // Le service est à la racine : la conversation survit à la page, mais une réponse en cours s'arrête quand on la quitte,
+    // et le statut est relu à chaque arrivée (une clé a pu être ajoutée entre-temps).
+    this.assistant.reloadStatus();
+    inject(DestroyRef).onDestroy(() => this.assistant.stop());
+  }
 
   /**
    * Barre de dépôt sur une ligne : une fois la sauvegarde lue, et pendant la relecture d'une sauvegarde déjà affichée

@@ -171,14 +171,14 @@ export class AssistantState {
 
   /** La conversation, du plus ancien au plus récent échange. */
   readonly exchanges = this.list.asReadonly();
-  /** Ligne d'information (D-136) ; effacée à la prochaine question ou à « Nouvelle conversation ». */
+  /** Ligne d'information (D-136) ; effacée à la prochaine question, au réessai ou à « Nouvelle conversation ». */
   readonly notice = this.noticeText.asReadonly();
   /** Une réponse est en cours. */
   readonly streaming = computed(() => this.list().at(-1)?.state === 'streaming');
-  /** La conversation a atteint `maxExchanges` : plus de saisie, seulement « Nouvelle conversation » (D-133). */
+  /** La conversation a atteint `maxExchanges` échanges envoyés en historique (finis ou interrompus) : plus de saisie, seulement « Nouvelle conversation » (D-133). */
   readonly limitReached = computed(() => {
     const max = this.status()?.maxExchanges;
-    return max !== undefined && this.list().length >= max;
+    return max !== undefined && this.list().filter(({ state }) => state === 'done' || state === 'interrupted').length >= max;
   });
   /** On peut poser une question : clé présente, rapport prêt, rien en cours, limite non atteinte. */
   readonly canAsk = computed(
@@ -298,8 +298,12 @@ export class AssistantState {
     }
     this.reportSeen = report;
     const hadConversation = this.list().length > 0;
-    this.reset();
-    this.noticeText.set(hadConversation ? NEW_REPORT_NOTICE : undefined);
+    this.abort();
+    this.list.set([]);
+    // La ligne survit au passage par « lecture » (rapport absent) : seul le prochain échange, un réessai ou reset() l'efface.
+    if (hadConversation) {
+      this.noticeText.set(NEW_REPORT_NOTICE);
+    }
   }
 
   private abort(): void {

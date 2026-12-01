@@ -162,15 +162,17 @@ describe('AssistantPanel', () => {
       expect(field().value).toBe('Combien de cuivre ?');
     });
 
-    it('ne fait qu’aller à la ligne avec Maj+Entrée', async () => {
-      await type('Combien de cuivre ?');
+    it('n’envoie rien pendant une composition IME', async () => {
+      await type('にほん');
 
-      const event = press({ shiftKey: true });
+      const event = press({ isComposing: true });
+      const legacy = press({ keyCode: 229 });
       await settle();
 
       expect(assistant.ask).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
-      expect(field().value).toBe('Combien de cuivre ?');
+      expect(legacy.defaultPrevented).toBe(false);
+      expect(field().value).toBe('にほん');
     });
 
     it('compte les caractères face à la limite du statut, et la pose sur le champ', async () => {
@@ -234,6 +236,12 @@ describe('AssistantPanel', () => {
 
       await show(exchange());
       expect(visibleText(element.querySelector('[role="status"]'))).toBe('Réponse terminée.');
+    });
+
+    it('annonce une réponse coupée par la limite de tokens', async () => {
+      await show(exchange({ stop: 'MAX_TOKENS' }));
+
+      expect(visibleText(element.querySelector('[role="status"]'))).toBe('Réponse coupée.');
     });
 
     it('invite à poser une question quand la conversation est vide', () => {

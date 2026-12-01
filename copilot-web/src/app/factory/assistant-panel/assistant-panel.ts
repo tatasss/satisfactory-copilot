@@ -91,7 +91,7 @@ export class AssistantPanel {
     const last = this.assistant.exchanges().at(-1);
     switch (last?.state) {
       case 'done':
-        return last.problem?.message ?? 'Réponse terminée.';
+        return last.problem?.message ?? (last.stop === 'MAX_TOKENS' ? 'Réponse coupée.' : 'Réponse terminée.');
       case 'interrupted':
         return 'Réponse interrompue.';
       case 'error':
@@ -140,7 +140,8 @@ export class AssistantPanel {
 
   /** Entrée envoie ; Maj+Entrée va à la ligne ; une validation de composition (IME) n'envoie rien. */
   protected enter(event: Event): void {
-    if (!(event instanceof KeyboardEvent) || event.shiftKey || event.isComposing) {
+    // `(keydown.enter)` ne se déclenche pas avec Maj : seule la composition (IME, keyCode 229) reste à écarter.
+    if (!(event instanceof KeyboardEvent) || event.isComposing || event.keyCode === 229) {
       return;
     }
     event.preventDefault();

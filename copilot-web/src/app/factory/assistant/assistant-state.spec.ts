@@ -395,6 +395,27 @@ describe('AssistantState', () => {
     });
   });
 
+  describe('limite d’échanges', () => {
+    beforeEach(() => ready());
+
+    it('ne compte que les échanges finis ou interrompus, ni la réponse en cours ni une erreur', async () => {
+      await askAndFinish('Q1', 'R1');
+      await askAndFinish('Q2', 'R2');
+      await ask('Q3');
+      expect(state.exchanges()).toHaveLength(3);
+      expect(state.limitReached()).toBe(false);
+
+      await emit({ event: 'interrupted' });
+      expect(lastExchange().state).toBe('error');
+      expect(state.limitReached()).toBe(false);
+
+      state.retry();
+      await settle();
+      await emit(text('R3'), done());
+      expect(state.limitReached()).toBe(true);
+    });
+  });
+
   describe('arrêt et nouvelle conversation', () => {
     beforeEach(() => ready());
 
@@ -471,6 +492,18 @@ describe('AssistantState', () => {
       expect(state.exchanges()).toEqual([]);
       expect(state.notice()).toBe(NEW_REPORT_NOTICE);
       expect(state.canAsk()).toBe(false);
+    });
+
+    it('garde la ligne d’information quand le rapport repasse par la lecture avant le nouveau', async () => {
+      await askAndFinish('Q1', 'R1');
+
+      save.phase.set('reading');
+      save.report.set(undefined);
+      await settle();
+      await showReport(OTHER_REPORT);
+
+      expect(state.exchanges()).toEqual([]);
+      expect(state.notice()).toBe(NEW_REPORT_NOTICE);
     });
 
     it('ne dit rien quand la conversation était vide', async () => {
