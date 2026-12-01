@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.mcp;
+package com.satisfactorycopilot.application.tools;
 
 import com.satisfactorycopilot.application.FixtureCatalog;
 import com.satisfactorycopilot.application.catalog.CatalogQueries;

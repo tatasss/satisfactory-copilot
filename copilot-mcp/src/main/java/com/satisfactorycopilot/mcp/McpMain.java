@@ -5,6 +5,8 @@ import com.satisfactorycopilot.application.catalog.CatalogSource;
 import com.satisfactorycopilot.application.catalog.CatalogUnavailableException;
 import com.satisfactorycopilot.application.catalog.DocsDirectoryCatalogSource;
 import com.satisfactorycopilot.application.planning.PlanningUseCase;
+import com.satisfactorycopilot.application.tools.CopilotTools;
+import com.satisfactorycopilot.application.tools.ToolCatalog;
 import com.satisfactorycopilot.domain.GameCatalog;
 import com.satisfactorycopilot.domain.Item;
 import com.satisfactorycopilot.domain.ItemId;
@@ -107,7 +109,7 @@ public final class McpMain {
                 // PlanQueryValidator, dont les messages français nomment chaque champ (D-63). Celle du SDK passerait
                 // avant, avec ses propres messages (revue Dylan Dog).
                 .validateToolInputs(false)
-                .tools(ToolDefinitions.all(tools, json))
+                .tools(ToolDefinitions.all(ToolCatalog.all(tools), json))
                 .build();
         LoggerFactory.getLogger(McpMain.class).info("Serveur MCP prêt");
         closed.await();

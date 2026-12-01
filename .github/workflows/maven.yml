@@ -34,12 +34,14 @@ jobs:
         cache: maven
     - name: Build with Maven
       run: mvn -B verify --file pom.xml
-    # D-65 : le jar du serveur MCP est produit ; D-61 : stdout est le canal du protocole, rien n'y écrit directement.
+    # D-65 : le jar du serveur MCP est produit ; D-61 : stdout est le canal du protocole, rien n'y écrit directement,
+    # ni le MCP ni le code qu'il embarque (domaine, données du jeu, solveur, cas d'usage et outils, D-129).
     - name: Check the MCP server jar and stdout
       run: |
         test -f copilot-mcp/target/copilot-mcp.jar
-        if grep -rn 'System\.out\.' copilot-mcp/src/main/java; then
-          echo "::error::copilot-mcp ne doit jamais écrire sur System.out (D-61)"
+        if grep -rn 'System\.out\.' copilot-mcp/src/main/java copilot-application/src/main/java copilot-solver/src/main/java \
+            copilot-gamedata/src/main/java copilot-domain/src/main/java; then
+          echo "::error::le code du serveur MCP ne doit jamais écrire sur System.out (D-61)"
           exit 1
         fi
 

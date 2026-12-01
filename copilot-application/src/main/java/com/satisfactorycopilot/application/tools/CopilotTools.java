@@ -1,4 +1,4 @@
-package com.satisfactorycopilot.mcp;
+package com.satisfactorycopilot.application.tools;
 
 import com.satisfactorycopilot.application.catalog.CatalogQueries;
 import com.satisfactorycopilot.application.catalog.CatalogSource;
@@ -36,7 +36,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Les trois outils MCP (D-59), sans dépendre du SDK : arguments JSON → cas d'usage → {@link ToolOutcome} (D-63).
+ * Les outils du copilote (D-59), sans dépendre d'un protocole : arguments JSON → cas d'usage → {@link ToolOutcome}
+ * (D-63). Décrits par {@link ToolCatalog} et partagés par les adaptateurs (D-129).
  * Une requête invalide, un plan sans rien de productible et une anomalie sont des erreurs ; un plan partiel et une
  * maximisation non bornée sont des résultats.
  */
@@ -330,7 +331,7 @@ public final class CopilotTools {
         } catch (InvalidCatalogQueryException e) {
             return ToolOutcome.failure("Requête invalide :\n- " + e.getMessage());
         } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
-            // D-61 : la trace part sur stderr, jamais sur stdout.
+            // Trace dans le log de l'adaptateur (stderr pour le MCP, jamais stdout : D-61).
             LOG.error("Erreur interne pendant un appel d'outil", e);
             return ToolOutcome.failure("Erreur interne du serveur.");
         }

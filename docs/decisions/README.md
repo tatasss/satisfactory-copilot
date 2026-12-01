@@ -56,3 +56,9 @@ Point ouvert « Recherches du MAM inaccessibles par l'API ». Sur les vraies don
 Tableau de bord alimenté par la sauvegarde, sans saisie manuelle. Faisabilité vérifiée le 2026-11-30 sur une vraie partie (`docs/extension.md`) : 11 982 objets lus en 0,3 s, 136 machines et extracteurs avec recette, horloge et productivité mesurée ; la ressource des foreuses n'est qu'une référence au nœud de la carte.
 
 [D-114](D-114.md), [D-115](D-115.md), [D-116](D-116.md), [D-117](D-117.md), [D-118](D-118.md), [D-119](D-119.md), [D-120](D-120.md), [D-121](D-121.md), [D-122](D-122.md), [D-123](D-123.md), [D-124](D-124.md), [D-125](D-125.md).
+
+### Assistant de « Mon usine » (roundtable du 2026-12-01, D-126 et suivantes)
+
+Un chat de diagnostic dans « Mon usine », qui lit le rapport d'usine et appelle les outils du copilote par l'API Claude. Branche `feat/assistant-usine`.
+
+[D-126](D-126.md), [D-127](D-127.md), [D-128](D-128.md), [D-129](D-129.md), [D-130](D-130.md), [D-131](D-131.md), [D-132](D-132.md), [D-133](D-133.md), [D-134](D-134.md), [D-135](D-135.md), [D-136](D-136.md), [D-137](D-137.md).

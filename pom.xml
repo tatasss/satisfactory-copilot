@@ -37,6 +37,9 @@
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
         <ojalgo.version>58.0.0</ojalgo.version>
+        <!-- API de log de copilot-application et liaison slf4j-simple de copilot-mcp. Hors du dependencyManagement :
+             une entrée héritée y passerait devant le BOM Spring Boot importé par copilot-app. -->
+        <slf4j.version>2.0.17</slf4j.version>
     </properties>
 
     <dependencyManagement>

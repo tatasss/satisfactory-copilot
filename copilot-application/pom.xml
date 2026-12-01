@@ -12,7 +12,7 @@
 
     <artifactId>copilot-application</artifactId>
     <name>Satisfactory Copilot :: Application</name>
-    <description>Cas d'usage partagés par les adaptateurs entrants (REST, MCP), en Java pur, sans Spring (D-58, D-64).</description>
+    <description>Cas d'usage et outils du copilote partagés par les adaptateurs (REST, MCP, assistant), en Java pur, sans Spring (D-58, D-64, D-129).</description>
 
     <dependencies>
         <dependency>
@@ -22,6 +22,17 @@
         <dependency>
             <groupId>com.satisfactorycopilot</groupId>
             <artifactId>copilot-gamedata</artifactId>
+        </dependency>
+        <!-- D-129 : CopilotTools lit les arguments et écrit ses résultats en JSON (Jackson 3, D-25). -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- D-129 : CopilotTools journalise ses erreurs internes ; la liaison est celle de chaque adaptateur. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
         </dependency>
         <!-- Fixture docs-sample.*.json (D-26). -->
         <dependency>
