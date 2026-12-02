@@ -15,6 +15,10 @@ Java 25 en architecture hexagonale (7 modules Maven), Spring Boot, client Angula
 
 > **In English.** A production planner for the game *Satisfactory*. Ask for "10 computers per minute" and a linear-programming solver computes the whole production chain (recipes, machine counts, clock speeds, power, by-products). Drop your save file and the app shows the real state of your factory, with an AI assistant to diagnose what is stuck. Java 25 hexagonal architecture (7 Maven modules), Spring Boot, Angular, an MCP server for AI clients, built with Claude Code in an agentic workflow. The UI and docs are in French.
 
+![Démo : plan de 10 ordinateurs par minute en graphe et en tableau, puis lecture d'une sauvegarde et question à l'assistant](docs/images/demo.gif)
+
+*Démo : 10 ordinateurs/min (graphe puis tableau), puis « Mon usine » sur une vraie sauvegarde, et une question à l'assistant.*
+
 Deux écrans :
 - **Planificateur** : on choisit un item et un débit et l'application calcule la chaîne de production : quelles recettes utiliser, combien de machines, à quelle horloge, quelle puissance consommer, quelles ressources extraire et que faire des sous-produits.
 - **Mon usine** : on dépose sa sauvegarde (`.sav`) et l'application montre l'état réel de son usine, **sans aucune saisie** : ce qui est produit et consommé, les machines arrêtées et pourquoi, l'électricité. La même sauvegarde remplit la progression du planificateur.
