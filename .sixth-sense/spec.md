@@ -16,7 +16,7 @@ Un recruteur qui ouvre le dépôt doit comprendre le produit en 30 secondes. Le 
 ## Hors périmètre
 
 - Description et topics GitHub : modification publique, à faire avec `gh repo edit` sur accord explicite.
-- GIF de démo : à enregistrer (planificateur → graphe → assistant), puis à ajouter dans `docs/images/demo.gif` et en tête du README.
+- GIF de démo : enregistré ensuite avec Playwright (Edge) sur une copie de sauvegarde renommée `demo.sav`, dans `docs/images/demo.gif`.
 - Sauvegarde d'exemple : l'application lit de toute façon les `Docs/*.json` du jeu, une sauvegarde seule ne permet pas de la tester sans le jeu.
 
 ## Vérification
