@@ -1,17 +1,24 @@
-# Spec — Fausse clé de test découpée (feat/test-key-split)
+# Spec — README vitrine (docs/readme-vitrine)
 
-- Statut : **validée le 2026-12-01** (demande directe de l'utilisateur)
-- Depuis `master` @ `d622e6a`. **Petite tâche** : un fichier de test, sans logique métier, pas de revue.
+- Statut : **validée le 2026-12-02** (demande directe de l'utilisateur : « met à jour le README »)
+- Depuis `master` @ `3437a28`. Documentation seule, sans logique métier : pas de roundtable ni de revue.
 
 ## Objectif
 
-La clé factice de `copilot-claude/src/test/java/com/satisfactorycopilot/claude/TestRequests.java` a la forme d'une vraie clé (`sk-ant-…` suivi de plus de 20 caractères). Le hook `.githooks/pre-commit` (D-131) refuserait un commit qui touche cette ligne, et gitleaks pourrait la signaler. Elle est écrite en deux morceaux concaténés : la valeur à l'exécution ne change pas, le texte du fichier ne ressemble plus à une clé.
+Un recruteur qui ouvre le dépôt doit comprendre le produit en 30 secondes. Le README commence donc par le produit, et le process de travail (roundtables, Dylan Dog, D-xx) passe dans un document à part, résumé par un paragraphe.
 
 ## Fichiers
 
-- `TestRequests.java` : `KEY` en deux littéraux concaténés, avec un commentaire qui dit pourquoi.
+- `README.md` : badges (CI Maven, CI Web, Docker, licence, Java 25, Angular) ; accroche produit ; court résumé en anglais ; la section « Comment ce projet est construit » réduite à un paragraphe avec un lien ; une section « Licence » ; nombre de tests mis à jour.
+- `docs/workflow-agentique.md` : le contenu déplacé (cycle d'une fonctionnalité, arbitrages, agents, leçons), liens relatifs corrigés.
+- `LICENSE` : MIT.
 
-## Tests
+## Hors périmètre
 
-- Les tests de `copilot-claude` passent sans changement (ils comparent à `KEY`, dont la valeur est la même).
-- `grep -E 'sk-ant-[A-Za-z0-9_-]{20,}'` ne trouve plus rien dans le dépôt (hors `node_modules`).
+- Description et topics GitHub : modification publique, à faire avec `gh repo edit` sur accord explicite.
+- GIF de démo : à enregistrer (planificateur → graphe → assistant), puis à ajouter dans `docs/images/demo.gif` et en tête du README.
+- Sauvegarde d'exemple : l'application lit de toute façon les `Docs/*.json` du jeu, une sauvegarde seule ne permet pas de la tester sans le jeu.
+
+## Vérification
+
+- Tous les liens relatifs de `README.md` et de `docs/workflow-agentique.md` pointent vers des fichiers existants.
