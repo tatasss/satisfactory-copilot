@@ -1,24 +1,20 @@
-# Spec — README vitrine (docs/readme-vitrine)
+# Spec — Correctifs à prévoir après l'issue #58 d'ojAlgo (docs/points-ouverts-ojalgo)
 
-- Statut : **validée le 2026-12-02** (demande directe de l'utilisateur : « met à jour le README »)
-- Depuis `master` @ `3437a28`. Documentation seule, sans logique métier : pas de roundtable ni de revue.
+- Statut : **validée le 2026-12-06**
+- Depuis `master` @ `0ba64b8`. Petite tâche de documentation, sans logique métier : pas de roundtable ni de revue.
 
 ## Objectif
 
-Un recruteur qui ouvre le dépôt doit comprendre le produit en 30 secondes. Le README commence donc par le produit, et le process de travail (roundtables, Dylan Dog, D-xx) passe dans un document à part, résumé par un paragraphe.
+Garder une trace de ce que le mainteneur d'ojAlgo a établi dans l'issue #58 et des correctifs à faire à la prochaine mise à jour d'ojAlgo, pour ne pas les perdre d'ici là.
 
 ## Fichiers
 
-- `README.md` : badges (CI Maven, CI Web, Docker, licence, Java 25, Angular) ; accroche produit ; court résumé en anglais ; la section « Comment ce projet est construit » réduite à un paragraphe avec un lien ; une section « Licence » ; nombre de tests mis à jour.
-- `docs/workflow-agentique.md` : le contenu déplacé (cycle d'une fonctionnalité, arbitrages, agents, leçons), liens relatifs corrigés.
-- `LICENSE` : MIT.
+- `docs/points-ouverts/solveur.md` :
+  - nouveau point **Faux UNBOUNDED d'ojAlgo 58 (T8, U-01)** : corrigé dans ojAlgo (commit `3413173`, prochaine version). Cause établie par le mainteneur : les cycles de recettes à effet net nul (emballer puis déballer, alternatives qui se compensent) sont des directions non bornées à coût réduit nul ; les coûts réduits mis à jour par incréments avaient dérivé à −3,3 × 10⁻⁷, et le cycle passait pour améliorant. La borne λ ≤ 1 n'était pas la cause : elle changeait seulement le point de départ. La cause « rapport des cibles » notée par T8 dans l'historique est donc infirmée. À faire à la mise à jour : la sentinelle de `RealGameSolverTest` (`a_fixed_scale_lp_wrongly_unbounded_is_solved_again_without_the_unit_bound`) échouera ; la retirer, et garder la reprise (conseil du mainteneur).
+  - nouveau point **Petits modèles en tableau dense** : ojAlgo résout les petits modèles avec un tableau dense, où le même défaut reste possible, rarement. `model.options.sparse = Boolean.TRUE` force le simplexe révisé creux ; à évaluer sur toute la suite avec la mise à jour, puisque ça change la résolution de tous les modèles.
+  - point existant **Reprise sans presolve (T6)** : ajouter que le modèle du niveau MACHINES de {QuartzCrystal 10⁻³} (INFEASIBLE avec presolve, OPTIMAL sans) a été transmis au mainteneur dans l'issue #58, réponse en attente.
+- `.sixth-sense/specs/readme-vitrine.md` : la spec précédente, archivée.
 
-## Hors périmètre
+## Tests
 
-- Description et topics GitHub : modification publique, à faire avec `gh repo edit` sur accord explicite.
-- GIF de démo : enregistré ensuite avec Playwright (Edge) sur une copie de sauvegarde renommée `demo.sav`, dans `docs/images/demo.gif`.
-- Sauvegarde d'exemple : l'application lit de toute façon les `Docs/*.json` du jeu, une sauvegarde seule ne permet pas de la tester sans le jeu.
-
-## Vérification
-
-- Tous les liens relatifs de `README.md` et de `docs/workflow-agentique.md` pointent vers des fichiers existants.
+Aucun : documentation seule. `./mvnw -q verify` n'est pas concerné.
