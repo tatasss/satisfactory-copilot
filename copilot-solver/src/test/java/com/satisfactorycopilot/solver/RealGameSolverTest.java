@@ -150,9 +150,11 @@ class RealGameSolverTest {
     }
 
     @Test
-    void the_scale_ladder_steps_down_when_a_later_level_breaks_down_numerically() {
-        // T7 (E-01) : cibles de 10⁷ et 10⁻³ ; aux paliers λ* × (1 − 1e-6) et (1 − 1e-4), le niveau POWER restait
-        // infaisable même sans presolve, et l'exception sortait de l'échelle au lieu d'essayer le palier suivant.
+    void the_t7_request_reaches_the_first_scale_step_without_a_numerical_breakdown() {
+        // T7 (E-01) : cibles de 10⁷ et 10⁻³ ; en ojAlgo 58.0.0, aux paliers λ* × (1 − 1e-6) et (1 − 1e-4), le niveau
+        // POWER restait infaisable même sans presolve, et l'échelle descendait au troisième palier (−1 % de λ).
+        // Sentinelle : depuis ojAlgo 58.1.0, le premier palier aboutit, comme en base MIN. La descente n'est plus
+        // exercée que par ScaleLadderTest (essais simulés).
         Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
         GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
         Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
@@ -168,7 +170,10 @@ class RealGameSolverTest {
         Infeasible infeasible = (Infeasible) new ProductionPlanner().plan(catalog, request);
 
         assertThat(infeasible.reason()).isEqualTo(Infeasible.Reason.LP_INFEASIBLE);
-        assertThat(infeasible.lambda()).isBetween(0.98 * best, best);
+        assertThat(infeasible.lambda())
+                .as("l'échelle de λ redescend : rupture numérique revenue ? si ojAlgo ou les données du jeu ont changé,"
+                        + " rejouer le cas avant de conclure")
+                .isCloseTo(best, within(1e-9 * best));
         assertThat(PlanVerifier.verify(catalog, request, infeasible.partial().orElseThrow())).isEmpty();
     }
 
