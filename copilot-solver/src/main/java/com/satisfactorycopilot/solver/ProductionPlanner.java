@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Collectors;
 
 /**
@@ -73,6 +74,13 @@ public final class ProductionPlanner {
      * la rendait dépendante de l'échelle des proportions (revue finale : 1e-6/min passait pour illimité).
      */
     static final double MAX_THROUGHPUT = 1e9;
+
+    /**
+     * Nombre de reprises d'un niveau sans presolve (T6) depuis le chargement de la classe : observation seulement, pour
+     * les sentinelles du presolve d'ojAlgo (issue #58) et pour les balayages. Jamais remis à zéro : un test lit l'écart
+     * avant et après, ce qui ne vaut qu'en exécution séquentielle des tests.
+     */
+    static final LongAdder PRESOLVE_RETRIES = new LongAdder();
 
     public PlanResult plan(GameCatalog catalog, PlanRequest request) {
         List<Item> sources = catalog.freeSources();
@@ -311,9 +319,11 @@ public final class ProductionPlanner {
             }
             result = lp.minimise(level);
             if (k > 0 && !result.getState().isOptimal()) {
-                // T6 (Q-01) : avec une cible minuscule, le presolve d'ojAlgo peut fixer la dernière recette au-delà du
-                // figement ; le même modèle sans presolve aboutit. Le presolve reste la règle : sans lui, d'autres cas
-                // échouent (balayage de T6).
+                // T6 (Q-01) : avec une cible minuscule, le presolve d'ojAlgo peut rendre INFEASIBLE un niveau suivant ;
+                // le même modèle sans presolve aboutit. 58.1.0 a corrigé le cas de T6 (issue #58) mais d'autres cibles
+                // minuscules en déclenchent encore (balayage de la montée). Le presolve reste la règle : sans lui,
+                // d'autres cas échouent (balayage de T6).
+                PRESOLVE_RETRIES.increment();
                 lp = LpModel.withoutPresolve(catalog, request, recipes, sources, free, frozen, fixed);
                 result = lp.minimise(level);
             }

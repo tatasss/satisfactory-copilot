@@ -174,8 +174,10 @@ class RealGameSolverTest {
 
     @Test
     void a_fixed_scale_lp_wrongly_unbounded_is_solved_again_without_the_unit_bound() {
-        // T8 (U-01) : avec la borne λ ≤ 1, ojAlgo rendait UNBOUNDED et le mode fixe levait une IllegalStateException ;
-        // le mode maximiser, sans cette borne, trouve λ et le goulot. Le mode fixe doit annoncer les mêmes.
+        // T8 (U-01) : avec la borne λ ≤ 1, ojAlgo 58.0.0 rendait UNBOUNDED et le mode fixe levait une
+        // IllegalStateException ; le mode maximiser, sans cette borne, trouve λ et le goulot. Le mode fixe doit annoncer
+        // les mêmes. Corrigé dans ojAlgo 58.1.0 (issue #58) : le test reste une non-régression, la reprise sans la borne
+        // n'y est plus exercée (elle l'est sur des états simulés).
         Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
         GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
         Set<SchematicId> unlocked = new HashSet<>(Progression.upToTier(catalog, 9).unlocked());
@@ -186,12 +188,6 @@ class RealGameSolverTest {
         PlanRequest request = PlanRequest.of(targets, new Progression(unlocked), MapMaxima.load())
                 .withCriteria(Criterion.POWER).withPowerBasis(PowerBasis.MAX).withFreezeTolerance(0.01);
         Plan maximised = (Plan) new ProductionPlanner().plan(catalog, request.withMode(PlanMode.MAXIMISE));
-        // Sentinelle (revue de T8) : le faux UNBOUNDED d'ojAlgo 58 est bien là, donc la reprise est exercée. Si une
-        // mise à jour d'ojAlgo le supprime, ce test le signale au lieu de passer sans plus rien couvrir.
-        LpModel capped = LpModel.maxScale(catalog, request, catalog.availableRecipes(request.progression()),
-                catalog.freeSources(), catalog.freeSources().stream().map(com.satisfactorycopilot.domain.Item::id)
-                        .collect(java.util.stream.Collectors.toSet()));
-        assertThat(capped.maximiseScale().getState()).isEqualTo(org.ojalgo.optimisation.Optimisation.State.UNBOUNDED);
 
         PlanResult result = new ProductionPlanner().plan(catalog, request);
 
@@ -206,11 +202,13 @@ class RealGameSolverTest {
 
     @Test
     void a_tiny_target_survives_the_presolve_fixing_its_last_recipe() {
-        // T6 (Q-01) : 0,001 cristal de quartz/min. Le presolve d'ojAlgo fixait la seule recette restante au milieu d'un
-        // intervalle de 3e-10 machine, au-delà du figement : INFEASIBLE au niveau MACHINES. Le niveau est repris sans
-        // presolve.
+        // T6 (Q-01) : 0,001 cristal de quartz/min. Le presolve d'ojAlgo 58.0.0 fixait la seule recette restante au milieu
+        // d'un intervalle de 3e-10 machine, au-delà du figement : INFEASIBLE au niveau MACHINES, repris sans presolve.
+        // Sentinelle (issue #58) : corrigé dans 58.1.0, le cas aboutit sans reprise ; si une mise à jour d'ojAlgo
+        // rétablit le défaut, le compteur le signale.
         Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
         GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        long before = ProductionPlanner.PRESOLVE_RETRIES.sum();
         for (PowerBasis basis : PowerBasis.values()) {
             PlanRequest request = PlanRequest.of(Map.of(ItemId.of("Desc_QuartzCrystal_C"), Rate.perMinute(0.001)),
                             Progression.upToTier(catalog, 9), MapMaxima.load())
@@ -222,6 +220,33 @@ class RealGameSolverTest {
                     plan -> assertThat(PlanVerifier.verify(catalog, request, plan)).isEmpty());
             assertThat(new ProductionPlanner().plan(catalog, request)).isEqualTo(first);
         }
+        assertThat(ProductionPlanner.PRESOLVE_RETRIES.sum())
+                .as("reprise sans presolve revenue : défaut d'ojAlgo rétabli ? si ojAlgo ou les données du jeu ont changé,"
+                        + " rejouer le balayage avant de conclure")
+                .isEqualTo(before);
+    }
+
+    @Test
+    void a_tiny_target_still_broken_by_the_presolve_is_solved_again_without_it() {
+        // Balayage de la montée en ojAlgo 58.1.0 : 0,0034 ciment/min au tier 9, base MIN. Le niveau MACHINES sort
+        // INFEASIBLE avec presolve, OPTIMAL sans : la reprise sert encore. Si une mise à jour d'ojAlgo corrige ce cas,
+        // le compteur ne bouge plus et ce test le signale (la reprise serait peut-être devenue inutile).
+        Path docs = Path.of(System.getenv("SATISFACTORY_DOCS_DIR"));
+        GameCatalog catalog = DocsCatalogLoader.load(docs.resolve("en-US.json"), docs.resolve("fr.json"));
+        PlanRequest request = PlanRequest.of(Map.of(ItemId.of("Desc_Cement_C"), Rate.perMinute(0.0034370711598156085)),
+                        Progression.upToTier(catalog, 9), MapMaxima.load())
+                .withCriteria(Criterion.WEIGHTED_RESOURCES, Criterion.POWER, Criterion.MACHINES)
+                .withPowerBasis(PowerBasis.MIN);
+        long before = ProductionPlanner.PRESOLVE_RETRIES.sum();
+
+        PlanResult result = new ProductionPlanner().plan(catalog, request);
+
+        assertThat(ProductionPlanner.PRESOLVE_RETRIES.sum())
+                .as("plus de reprise sans presolve : si ojAlgo ou les données du jeu ont changé, rejouer le balayage avant"
+                        + " de conclure que la reprise est inutile ; ce test est la seule couverture réelle de la reprise")
+                .isGreaterThan(before);
+        assertThat(result).isInstanceOfSatisfying(Plan.class,
+                plan -> assertThat(PlanVerifier.verify(catalog, request, plan)).isEmpty());
     }
 
     @Test

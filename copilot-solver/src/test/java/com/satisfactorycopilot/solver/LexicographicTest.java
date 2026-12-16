@@ -291,7 +291,8 @@ class LexicographicTest {
     @Test
     void a_later_level_survives_the_presolve_fixing_the_last_recipe_of_a_tiny_target() {
         // T6 (Q-01) : 0,001 Crystal/min. Les coûts réduits écartent Alt (plus chère en quartz) ; il ne reste que Crystal,
-        // dans un intervalle si étroit que le presolve d'ojAlgo la fixait au milieu, au-delà du figement des ressources.
+        // dans un intervalle si étroit que le presolve d'ojAlgo 58.0.0 la fixait au milieu, au-delà du figement des
+        // ressources. Depuis 58.1.0, le cas ne déclenche plus la reprise sans presolve : non-régression du plan seulement.
         GameCatalog catalog = new Fixture().raw("Quartz").solid("Crystal", 50)
                 .recipe("Recipe_Crystal_C", 8, of("Quartz", 5), of("Crystal", 3)).power("Recipe_Crystal_C", 22)
                 .recipe("Recipe_Alt_C", 8, of("Quartz", 6), of("Crystal", 3)).power("Recipe_Alt_C", 1)

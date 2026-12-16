@@ -37,8 +37,9 @@
              le BOM Spring Boot utilisé par copilot-app ; à monter à la main en même temps que Boot. -->
         <jackson.version>3.1.8</jackson.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
-        <!-- R-11 : 58.0.0, licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). -->
-        <ojalgo.version>58.0.0</ojalgo.version>
+        <!-- R-11 : licence MIT, aucune dépendance (Maven Central, relevé du 2026-11-21). 58.1.0 corrige les deux défauts
+             de l'issue #58 (presolve de T6, faux UNBOUNDED de T8). -->
+        <ojalgo.version>58.1.0</ojalgo.version>
         <!-- API de log de copilot-application et de copilot-claude, liaison slf4j-simple de copilot-mcp. Hors du dependencyManagement :
              une entrée héritée y passerait devant le BOM Spring Boot importé par copilot-app. -->
         <slf4j.version>2.0.17</slf4j.version>
